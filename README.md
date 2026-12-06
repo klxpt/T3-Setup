@@ -15,7 +15,8 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
 - **The same rules for every agent** (`agent-usage --install` writes them from one template):
   project files, co-author lines, spec and mockups, questions first and in a choice box, away mode
   (keep building without questions overnight), a ponytail review of the previous agent's work
-  after every handoff, and Opus by default with Fable only where the owner chose it.
+  after every handoff, a deep review of the whole branch before every pull request (and of a
+  weaker model's work when taking over), and Opus by default with Fable only where the owner chose it.
 - **ponytail** (simplest working code) in every agent.
 - **More providers in one place.** The provider list, its order, models and rule files are in
   `providers.json`; OpenCode (free models) and Grok Build are ready there, switched off.

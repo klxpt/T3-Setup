@@ -337,11 +337,16 @@ When a continuation prompt hands you work from another agent or model, before an
 A second pair of eyes from a different model is the point: don't skip it, even when the work
 looks fine.
 
-### Deep review (work from a weaker model)
-Work done in {deep} (its commits' co-author lines name it, and its continuation prompt says so)
-needs a **deep review** instead of the normal one: its model is the weakest in the rotation.
-Trust nothing it wrote or claimed:
-1. Review **every commit** of its range one by one with ponytail's review, not only the overall
+## Deep review
+Do a **deep review** in two cases:
+- **Before every pull request**, whoever wrote the work: of the whole branch, every commit since
+  it left its base branch (`git log <base>..HEAD`), your own included.
+- **When taking over work done in {deep}** (its commits' co-author lines name it, and its
+  continuation prompt says so), instead of the normal review: its model is the weakest in the
+  rotation. Here the range is that agent's commits.
+
+Trust nothing that was written or claimed, by you or anyone else:
+1. Review **every commit** of the range one by one with ponytail's review, not only the overall
    diff, and read every changed file in full, plus the code that calls it.
 2. Check all of it against the spec, the mockups and the project's rules: behaviour, edge cases,
    security (input validation, permissions, secrets, injection), data safety, i18n, accessibility.
@@ -349,8 +354,10 @@ Trust nothing it wrote or claimed:
    run) and add the tests it skipped.
 4. Check that its handover, progress notes and continuation prompt match what the code really does.
 5. Fix or redo everything that falls short; where its approach is wrong, replace it rather than
-   patch it. Commit as "Deep review of <model>'s work: ...", and list what you found and fixed
-   in the handover notes.
+   patch it. Commit as "Deep review of <model>'s work: ..." (before a pull request: "Deep review
+   before the pull request: ..."), and list what you found and fixed in the handover notes and,
+   for a pull request, in its description.
+Open the pull request only after the deep review and its fixes are committed.
 
 ## Claude models
 Claude work runs on Claude Opus 5.5. Use Claude Fable 5.2 only for a part of a project the owner
@@ -418,7 +425,7 @@ def self_test():
     assert next_provider("codex", dict(f(**full), oc=0.99), False) is None
     assert "oc" in ORDER + LAST and "oc" not in ORDER
     assert "deep review" in handoff_text("oc", None, "codex") and "deep review" not in handoff_text("codex", 0.99, "oc")
-    assert "Deep review of" in RULE.format(me="x", app="y", deep="OpenCode")
+    assert "Deep review of" in RULE.format(me="x", app="y", deep="OpenCode") and "Before every pull request" in RULE
     assert "last resort" in handoff_text("oc", None, "codex") and "--check codex" in handoff_text("oc", None, "codex")
     assert next_provider("claude", {"claude": 0.99, "codex": None, "antigravity": 0.99, "antigravity-claude": 0.99}, True) == "codex"
     assert _used([(0.99, 100), (0.5, None)], now=200) == 0.5  # a reset window counts 0
