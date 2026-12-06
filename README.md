@@ -1,7 +1,7 @@
 # agent-setup
 
 The coding-agent setup from the RailRiders server, ready to copy to another Linux server
-(Ubuntu/Debian, ARM64 or x86_64). It makes Claude Code, Codex and Antigravity work as one team in
+(Ubuntu/Debian, ARM64 or x86_64). It makes Claude Code, Codex and Antigravity (and optionally OpenCode and Grok Build) work as one team in
 [T3 Code](https://t3.codes):
 
 - **One pool of Claude subscriptions.** [teamclaude](https://github.com/KarpelesLab/teamclaude) puts
@@ -15,7 +15,9 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
   project files, co-author lines, spec and mockups, questions first and in a choice box, away mode
   (keep building without questions overnight), a ponytail review of the previous agent's work
   after every handoff, and Opus by default with Fable only where the owner chose it.
-- **ponytail** (simplest working code) in all three agents.
+- **ponytail** (simplest working code) in every agent.
+- **More providers in one place.** The provider list, its order, models and rule files are in
+  `providers.json`; OpenCode (free models) and Grok Build are ready there, switched off.
 
 Nothing secret is in this repository. Logins and keys are made on each server (step 3).
 
@@ -24,7 +26,8 @@ Nothing secret is in this repository. Logins and keys are made on each server (s
 | File | Installed to | What it does |
 |---|---|---|
 | `bin/agent-usage` | `~/.local/bin/agent-usage` | Reads every provider's usage, decides handoffs, warns from hooks, writes the global rules (the rule text is `RULE` in this file). `--help` lists its commands. |
-| (written by `agent-usage --install`) | `~/.claude-max/CLAUDE.md`, `~/.claude-pro/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md` | Every agent's global rules. |
+| `config/providers.json` | `~/.config/agent-usage/providers.json` (copied once, then yours) | The providers: handoff order, T3 Code instance and model, how usage is read, rule files. |
+| (written by `agent-usage --install`) | every enabled provider's `rules` files | Every agent's global rules. |
 | (written by `install.sh`) | `~/.claude-*/settings.json` | Sends Claude through teamclaude (`ANTHROPIC_BASE_URL`), the handoff hook, the ponytail status line. |
 | `config/codex-hooks.json` | `~/.codex/hooks.json` | Codex's handoff hook. |
 | `systemd/*` | `~/.config/systemd/user/` | teamclaude as a service, plus a watchdog that restarts it when it stops answering (checked every minute). |
@@ -80,8 +83,8 @@ hook.
 3. **Claude plugins** come from your claude.ai account (ponytail was uploaded under "My Uploads";
    superpowers is in Anthropic's directory), so each Claude folder gets them after its first login.
 4. **Model ids:** if T3 Code names its providers or models differently on the new server, change
-   the `T3` table at the top of `bin/agent-usage` (provider instance, model, options), copy it again
-   and run `agent-usage --install`.
+   `t3` in `~/.config/agent-usage/providers.json` (ask an agent to call `orchestrator_capabilities`
+   to see the ids).
 
 ### 5. Check it
 
@@ -95,12 +98,44 @@ whom. It never starts an agent.
 
 - `agent-usage`: every provider's usage and the handoff order.
 - `teamclaude status`: the Claude accounts, their limits and login dates.
-- `agent-usage --check <claude|codex|antigravity|antigravity-claude>`: what agents run before each
-  commit.
+- `agent-usage --check <name>` (a provider's `name`): what agents run before each commit.
 - Change a rule: edit `RULE` in `bin/agent-usage`, copy it to `~/.local/bin/`, run
   `agent-usage --install`, then commit it here.
 - Test a handoff without a real limit: `AGENT_USAGE_FORCE=codex agent-usage --check codex` (in a
   throwaway project; the agent will follow it).
+
+## Adding a provider
+
+1. Install its command line tool, sign in, and add ponytail if it has plugins.
+2. Enable it in T3 Code (Settings → Providers) and find its instance and model ids (ask an agent
+   to call `orchestrator_capabilities`, or start a thread with it).
+3. Add an entry (without the `//` comments: the file is plain JSON) to
+   `~/.config/agent-usage/providers.json` and to `config/providers.json` here:
+
+   ```jsonc
+   {
+     "name": "opencode",                     // what agents pass to agent-usage --check
+     "app": "OpenCode",                      // used in co-author lines
+     "enabled": true,
+     "usage": {"type": "none"},              // teamclaude | codex-log | agy (+ "pool") | none
+     "t3": {"instanceId": "opencode", "model": "opencode/big-pickle", "options": {}},
+     "rules": ["~/.config/opencode/AGENTS.md"] // its global rules file(s)
+   }
+   ```
+   Its place in the list is its place in the handoff order. `"usage": {"type": "none"}` means
+   "unknown", which counts as free: it is always a possible next provider and never hands off by
+   itself. A tool that reports its usage somehow gets a reader function in `USAGE_READERS` in
+   `bin/agent-usage`. Optional: `owner_choice_model` (a model only used where the owner chose it,
+   like Fable) and `model_lookup` (where the app records its model; only `codex-log` so far).
+4. Run `agent-usage --install` (writes its rules) and `./check.sh`.
+
+**Ready but off:**
+- **OpenCode** uses OpenCode Zen's free models (`opencode/big-pickle` by default; `opencode
+  models` lists them; "free for a limited time"). It needs no login. To switch it on, enable
+  OpenCode in T3 Code, then set `"enabled": true`.
+- **Grok Build** (`grok`, T3 Code's `cursor` instance) needs `grok login` with an X/xAI account;
+  its free tier is small. After logging in and enabling it in T3 Code, set its `t3.model` and
+  `"enabled": true`.
 
 ## Things to know
 

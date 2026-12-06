@@ -28,14 +28,26 @@ check "Codex hooks.json" grep -q 'agent-usage --hook codex' "$HOME/.codex/hooks.
 if grep -q 'hooks.json:post_tool_use' "$HOME/.codex/config.toml" 2>/dev/null; then pass "Codex trusts the hook"
 else fail "Codex trusts the hook (open codex, /hooks, trust it)"; fi
 
-echo "Global rules"
-for f in .claude-max/CLAUDE.md .claude-pro/CLAUDE.md .codex/AGENTS.md .gemini/GEMINI.md; do
-  check "~/$f" grep -q 'agent-usage --check' "$HOME/$f"
-done
+echo "Providers and global rules (~/.config/agent-usage/providers.json)"
+CONF="${AGENT_USAGE_CONFIG:-$HOME/.config/agent-usage/providers.json}"
+check "providers.json readable" python3 -I -c "import json,sys; json.load(open(sys.argv[1]))" "$CONF"
+rules=$(python3 -I -c "
+import json, os, sys
+for p in json.load(open(sys.argv[1]))['providers']:
+    for f in p.get('rules', []) if p.get('enabled', True) else []:
+        print(os.path.expanduser(f))
+    if not p.get('enabled', True): print('off', p['name'], file=sys.stderr)
+" "$CONF" 2>/tmp/agent-check-off.$$)
+while read -r f; do
+  if grep -q 'agent-usage --check' "$f" 2>/dev/null; then pass "$f"; else fail "$f (run agent-usage --install)"; fi
+done <<< "$rules"
+sed 's/^off /    off: /' /tmp/agent-check-off.$$; rm -f /tmp/agent-check-off.$$
 
 echo "Ponytail"
 check "in Codex" sh -c 'codex plugin list 2>/dev/null | grep -q ponytail@ponytail'
 check "in Antigravity" sh -c "cd \$HOME && $BIN/agy plugin list 2>/dev/null | grep -q ponytail"
+command -v opencode >/dev/null && check "in OpenCode" grep -q ponytail "$HOME/.config/opencode/opencode.jsonc"
+command -v grok >/dev/null && check "in Grok Build" grep -q 'enabled = \[.*ponytail' "$HOME/.grok/config.toml"
 
 echo "teamclaude"
 check "service running" systemctl --user is-active teamclaude

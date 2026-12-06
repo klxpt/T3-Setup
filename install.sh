@@ -51,7 +51,11 @@ have gh || echo "   GitHub CLI missing: sudo apt install gh (needed for pull req
 
 say "3. agent-usage and every agent's global rules"
 install -m 755 "$HERE/bin/agent-usage" "$BIN/agent-usage"
-mkdir -p "$HOME/.codex" "$HOME/.gemini" "${CLAUDE_DIRS[@]/#/$HOME/}"
+# The provider list is yours to edit: copied once, never overwritten.
+CONF="$HOME/.config/agent-usage/providers.json"
+if [ -f "$CONF" ]; then ok "$CONF kept (compare with config/providers.json)"
+else mkdir -p "$(dirname "$CONF")"; cp "$HERE/config/providers.json" "$CONF"; ok "$CONF"; fi
+mkdir -p "${CLAUDE_DIRS[@]/#/$HOME/}"
 "$BIN/agent-usage" --self-test
 "$BIN/agent-usage" --install
 
@@ -80,6 +84,24 @@ else codex plugin marketplace add DietrichGebert/ponytail && codex plugin add po
 say "6. Antigravity: ponytail"
 if (cd "$HOME" && "$BIN/agy" plugin list 2>/dev/null | grep -q ponytail); then ok "ponytail already in Antigravity"
 else (cd "$HOME" && "$BIN/agy" plugin install https://github.com/DietrichGebert/ponytail); ok "ponytail added to Antigravity"; fi
+
+say "6b. Optional providers (off in providers.json until you enable them in T3 Code too)"
+if [ ! -x "$HOME/.opencode/bin/opencode" ] && ask "Install OpenCode (has free models, no login needed)?"; then
+  curl -fsSL https://opencode.ai/install -o "$HOME/.cache/opencode-install.sh" && bash "$HOME/.cache/opencode-install.sh" --no-modify-path
+  ln -sf "$HOME/.opencode/bin/opencode" "$BIN/opencode"
+fi
+if have opencode; then
+  grep -q ponytail "$HOME/.config/opencode/opencode.json"* 2>/dev/null || (cd "$HOME" && opencode plugin -g @dietrichgebert/ponytail)
+  ok "OpenCode $(opencode --version) with ponytail"
+fi
+if [ ! -x "$HOME/.grok/bin/grok" ] && ! have grok && ask "Install Grok Build (needs an xAI/X account; free tier is limited)?"; then
+  curl -fsSL https://x.ai/cli/install.sh -o "$HOME/.cache/grok-install.sh" && bash "$HOME/.cache/grok-install.sh"
+fi
+if have grok; then
+  grep -q ponytail "$HOME/.grok/config.toml" 2>/dev/null || grok plugin install DietrichGebert/ponytail --trust
+  grep -q 'enabled = \[.*ponytail' "$HOME/.grok/config.toml" 2>/dev/null || printf '\n[plugins]\nenabled = ["ponytail"]\n' >> "$HOME/.grok/config.toml"
+  ok "Grok Build $(grok --version 2>/dev/null | head -1) with ponytail"
+fi
 
 say "7. teamclaude as a service, with a watchdog"
 sed -e "s#@NODE@#$(command -v node)#" -e "s#@TEAMCLAUDE@#$(command -v teamclaude)#" -e "s#@PATH@#$PATH#" \
@@ -111,6 +133,7 @@ if [ "$LOGIN" = 1 ]; then
   ask "Add an Anthropic API key to teamclaude as the last resort?" && teamclaude login --api
   ask "Sign Codex in?" && codex login
   ask "Start Antigravity once to sign in (type /exit when done)?" && (cd "$HOME" && "$BIN/agy")
+  have grok && ask "Sign Grok Build in?" && grok login
 fi
 
 say "Done. Now the steps only T3 Code can do: README.md, 'Finish in T3 Code'. Then run ./check.sh"

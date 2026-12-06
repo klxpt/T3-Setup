@@ -6,27 +6,37 @@
   agent-usage --hook <self>    Claude/Codex PostToolUse hook: warns once per session
   agent-usage --self-test      checks the rotation rules
   agent-usage --install        (re)writes every agent's global rule file from RULE below
+  agent-usage --model <self>   the model this agent runs on, where its app records it
 
-Rotation: claude -> codex -> antigravity (Gemini pool) -> antigravity-claude (Antigravity's
-Claude/GPT pool) -> claude. A provider at THRESHOLD or more is skipped. The Claude API credit (teamclaude's API-key account) is the last resort: used
-only when every subscription is full.
+Providers, their order, models and rule files come from providers.json
+($AGENT_USAGE_CONFIG, default ~/.config/agent-usage/providers.json). Adding a provider is one
+entry there; a new way of reading usage is one function in USAGE_READERS. The rotation follows
+the file's order (enabled providers only); a provider at the threshold or more is skipped. The
+Claude API credit (teamclaude's API-key account) is the last resort: used only when every
+subscription is full.
 """
 import glob, json, os, subprocess, sys, time, urllib.request
 from datetime import datetime
 
-THRESHOLD = float(os.environ.get("AGENT_USAGE_THRESHOLD", "0.95"))  # env override is for tests
-ORDER = ["claude", "codex", "antigravity", "antigravity-claude"]
-# T3 Code provider instance, model and options to start for each provider: each one's most
-# capable coding model (2026-12-06: GPT-6.2 Astra; Gemini 4 Neon; Opus 5.5 is the best Claude
-# model Antigravity offers). Claude: Opus 5.5 by default; Fable 5.2 only where the owner chose it
-# for that part of the project (FABLE below).
-T3 = {
-    "claude": ("claudeAgent", "claude-opus-5-5", {"effort": "high"}),
-    "codex": ("codex", "gpt-6.2-astra", {"reasoningEffort": "high"}),
-    "antigravity": ("antigravity", "gemini-4-neon", {"thought_level": "high"}),
-    "antigravity-claude": ("antigravity", "claude-opus-5-5", {"thought_level": "high"}),
-}
-FABLE = "claude-fable-5-2"
+CONFIG = os.path.expanduser(os.environ.get("AGENT_USAGE_CONFIG", "~/.config/agent-usage/providers.json"))
+THRESHOLD, ORDER, PROV, T3, APPS = 0.95, [], {}, {}, {}
+
+
+def configure(cfg):
+    """Sets the globals from a providers.json document (only enabled providers take part)."""
+    global THRESHOLD, ORDER, PROV, T3, APPS
+    THRESHOLD = float(os.environ.get("AGENT_USAGE_THRESHOLD", cfg.get("threshold", 0.95)))  # env: tests
+    PROV = {p["name"]: p for p in cfg["providers"] if p.get("enabled", True)}
+    ORDER = list(PROV)
+    T3 = {n: (p["t3"]["instanceId"], p["t3"]["model"], p["t3"].get("options") or {}) for n, p in PROV.items()}
+    APPS = {n: p["app"] for n, p in PROV.items()}
+
+
+def claude_name():
+    """The provider whose usage comes from teamclaude: its API-key account is the last resort."""
+    return next((n for n, p in PROV.items() if p["usage"]["type"] == "teamclaude"), None)
+
+
 TEAMCLAUDE = "http://localhost:3456/teamclaude/status"
 
 
@@ -112,10 +122,19 @@ def antigravity_usage(now, pool="Gemini"):
     return _used(pairs, now)
 
 
+# How each kind of provider reports its usage (a fraction 0..1, or None when unknown, which
+# counts as free). A new provider whose app shows usage some other way gets a function here.
+USAGE_READERS = {
+    "teamclaude": lambda p, now: claude_usage(now)[0],
+    "codex-log": lambda p, now: codex_usage(now),
+    "agy": lambda p, now: antigravity_usage(now, p["usage"].get("pool", "Gemini")),
+    "none": lambda p, now: None,
+}
+
+
 def usage(name, now):
-    return {"claude": lambda: claude_usage(now)[0], "codex": lambda: codex_usage(now),
-            "antigravity": lambda: antigravity_usage(now),
-            "antigravity-claude": lambda: antigravity_usage(now, "Claude")}[name]()
+    p = PROV[name]
+    return USAGE_READERS[p["usage"]["type"]](p, now)
 
 
 def next_provider(me, used, api):
@@ -137,7 +156,7 @@ def pct(u):
 
 def handoff_text(me, mine, nxt):
     head = f"HANDOFF: {me} is at {pct(mine)} of a usage limit (threshold {round(THRESHOLD * 100)}%)."
-    if me == "claude" and nxt == "claude-api":
+    if me == claude_name() and nxt == "claude-api":
         return ("OK: every subscription is full, so Claude carries on with the Claude API credit "
                 "(last resort; teamclaude switches by itself). Work in small, committed steps.")
     common = [
@@ -158,20 +177,21 @@ def handoff_text(me, mine, nxt):
         return "\n".join([head, "Every provider is full, including the Claude API credit.", *common,
                           "5. Tell the user every provider is full, where the prompt is, and when the first "
                           "limit resets (run `agent-usage`). Then stop."])
-    target = "claude" if nxt == "claude-api" else nxt
+    target = claude_name() if nxt == "claude-api" else nxt
     inst, model, opts = T3[target]
     note = " (its subscriptions are full, so it will run on the Claude API credit: the last resort)" if nxt == "claude-api" else ""
     return "\n".join([head, f"Hand the work to {target}{note}.", *common,
         f"5. Start a new T3 Code thread with the t3_thread_launch tool: title 'Continue: <task>', "
         f"modelSelection {json.dumps({"instanceId": inst, "model": model, "options": opts})}, message = the continuation "
         "prompt, same project (omit projectId). Begin the message with: 'You are running "
-        f"{model} in {APPS[target.split('-')[0]]}. For usage-limit checks you are {target}: run "
+        f"{model} in {APPS[target]}. For usage-limit checks you are {target}: run "
         f"`agent-usage --check {target}`.' (if t3_thread_launch rejects the options, retry "
         "without them). If you work in a worktree, pass workspaceStrategy "
         "{\"type\": \"existing_worktree\", \"worktreePath\": \"<your folder>\"}."
-        + (f" Use model \"{FABLE}\" instead only if the owner chose Fable for the part being continued "
-           "(it says so in the project's PROGRESS or HANDOVER notes, or in the prompt you were given); "
-           "then say so in the continuation prompt." if target == "claude" else ""),
+        + (f" Use model \"{PROV[target]['owner_choice_model']}\" instead only if the owner chose it for the "
+           "part being continued (it says so in the project's PROGRESS or HANDOVER notes, or in the prompt "
+           "you were given); then say so in the continuation prompt."
+           if PROV[target].get("owner_choice_model") else ""),
         "6. Tell the user in one line which thread took over (its link), then stop working.",
         "If t3_thread_launch is not available to you: do 1-4, tell the user the prompt is ready and to "
         f"start it in a new {target} thread, then stop."])
@@ -179,7 +199,7 @@ def handoff_text(me, mine, nxt):
 
 def check(me):
     now = time.time()
-    if me == "claude":
+    if me == claude_name():
         mine, api = claude_usage(now)
     else:
         mine, api = usage(me, now), claude_usage(now)[1]
@@ -211,9 +231,8 @@ def hook(me):
 
 def table():
     now = time.time()
-    c, api = claude_usage(now)
-    used = {"claude": c, "codex": codex_usage(now), "antigravity": antigravity_usage(now),
-            "antigravity-claude": antigravity_usage(now, "Claude")}
+    api = claude_usage(now)[1]
+    used = {n: usage(n, now) for n in ORDER}
     for n in ORDER:
         print(f"{n:<19} {pct(used[n]):>8}")
     print(f"{'claude API':<19} {'available' if api else 'not set up':>8}  (last resort)")
@@ -309,15 +328,9 @@ exactly and then stop; if it prints OK, carry on. Don't run it more often than t
 alone shows every provider.
 """
 
-APPS = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
-
-RULE_FILES = [("~/.claude-max/CLAUDE.md", "claude"), ("~/.claude-pro/CLAUDE.md", "claude"),
-              ("~/.codex/AGENTS.md", "codex"), ("~/.gemini/GEMINI.md", "antigravity")]
-
-
 def model_of(me):
     """The model this agent runs on, where the app records it (Codex: newest session log)."""
-    if me == "codex":
+    if PROV.get(me, {}).get("model_lookup") == "codex-log":
         files = sorted(glob.glob(os.path.expanduser("~/.codex/sessions/*/*/*/*.jsonl")), key=os.path.getmtime, reverse=True)
         for f in files[:3]:
             with open(f, errors="replace") as fh:
@@ -328,13 +341,30 @@ def model_of(me):
 
 
 def install():
-    for path, me in RULE_FILES:
-        with open(os.path.expanduser(path), "w") as fh:
-            fh.write(RULE.format(me=me, app=APPS[me]))
-        print("wrote", path)
+    for me, p in PROV.items():
+        for path in p.get("rules", []):
+            path = os.path.expanduser(path)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                fh.write(RULE.format(me=me, app=APPS[me]))
+            print("wrote", path)
+
+
+SAMPLE = {"threshold": 0.95, "providers": [
+    {"name": "claude", "app": "Claude Code", "usage": {"type": "teamclaude"}, "owner_choice_model": "claude-fable-5-2",
+     "t3": {"instanceId": "claudeAgent", "model": "claude-opus-5-5", "options": {"effort": "high"}}},
+    {"name": "codex", "app": "Codex", "usage": {"type": "codex-log"}, "t3": {"instanceId": "codex", "model": "gpt-6.2-astra"}},
+    {"name": "antigravity", "app": "Antigravity", "usage": {"type": "agy"}, "t3": {"instanceId": "antigravity", "model": "gemini-4-neon"}},
+    {"name": "antigravity-claude", "app": "Antigravity", "usage": {"type": "agy", "pool": "Claude"},
+     "t3": {"instanceId": "antigravity", "model": "claude-opus-5-5"}},
+    {"name": "off", "app": "Off", "enabled": False, "usage": {"type": "none"}, "t3": {"instanceId": "x", "model": "y"}},
+]}
+FABLE = "claude-fable-5-2"
 
 
 def self_test():
+    configure(SAMPLE)
+    assert "off" not in ORDER
     f = lambda **u: {n: u.get(n.replace("-", "_"), 0.1) for n in ORDER}
     assert next_provider("claude", f(claude=0.97), True) == "codex"
     assert next_provider("codex", f(codex=0.99), True) == "antigravity"
@@ -359,7 +389,12 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if a[:1] == ["--self-test"]:
         self_test()
-    elif a[:1] == ["--model"] and len(a) == 2 and a[1] in ORDER:
+        sys.exit()
+    try:
+        configure(json.load(open(CONFIG)))
+    except (OSError, ValueError, KeyError) as e:
+        sys.exit(f"agent-usage: can't read {CONFIG}: {e}")
+    if a[:1] == ["--model"] and len(a) == 2 and a[1] in ORDER:
         print(model_of(a[1]))
     elif a[:1] == ["--install"]:
         install()
