@@ -77,14 +77,18 @@ EOF
   ok "~/$d/settings.json"; first=0
 done
 
-say "5. Codex: handoff hook and ponytail"
+say "5. Codex: handoff hook, ponytail and superpowers"
 sed "s#@HOME@#$HOME#g" "$HERE/config/codex-hooks.json" > "$HOME/.codex/hooks.json"; ok "~/.codex/hooks.json"
 if codex plugin list 2>/dev/null | grep -q 'ponytail@ponytail'; then ok "ponytail already in Codex"
 else codex plugin marketplace add DietrichGebert/ponytail && codex plugin add ponytail@ponytail; ok "ponytail added to Codex"; fi
+if codex plugin list 2>/dev/null | grep -q 'superpowers@openai-curated-remote *installed'; then ok "superpowers already in Codex"
+else codex plugin add superpowers@openai-curated-remote; ok "superpowers added to Codex"; fi
 
-say "6. Antigravity: ponytail"
+say "6. Antigravity: ponytail and superpowers"
 if (cd "$HOME" && "$BIN/agy" plugin list 2>/dev/null | grep -q ponytail); then ok "ponytail already in Antigravity"
 else (cd "$HOME" && "$BIN/agy" plugin install https://github.com/DietrichGebert/ponytail); ok "ponytail added to Antigravity"; fi
+if (cd "$HOME" && "$BIN/agy" plugin list 2>/dev/null | grep -q superpowers); then ok "superpowers already in Antigravity"
+else (cd "$HOME" && "$BIN/agy" plugin install https://github.com/obra/superpowers); ok "superpowers added to Antigravity"; fi
 
 say "6b. Optional providers (off in providers.json until you enable them in T3 Code too)"
 if [ ! -x "$HOME/.opencode/bin/opencode" ] && ask "Install OpenCode (has free models, no login needed)?"; then

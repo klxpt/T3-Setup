@@ -43,11 +43,13 @@ while read -r f; do
 done <<< "$rules"
 sed 's/^off /    off: /' /tmp/agent-check-off.$$; rm -f /tmp/agent-check-off.$$
 
-echo "Ponytail"
-check "in Codex" sh -c 'codex plugin list 2>/dev/null | grep -q ponytail@ponytail'
-check "in Antigravity" sh -c "cd \$HOME && $BIN/agy plugin list 2>/dev/null | grep -q ponytail"
-command -v opencode >/dev/null && check "in OpenCode" grep -q ponytail "$HOME/.config/opencode/opencode.jsonc"
-command -v grok >/dev/null && check "in Grok Build" grep -q 'enabled = \[.*ponytail' "$HOME/.grok/config.toml"
+echo "Plugins (ponytail, superpowers)"
+check "ponytail in Codex" sh -c 'codex plugin list 2>/dev/null | grep -q ponytail@ponytail'
+check "ponytail in Antigravity" sh -c "cd \$HOME && $BIN/agy plugin list 2>/dev/null | grep -q ponytail"
+check "superpowers in Codex" sh -c "codex plugin list 2>/dev/null | grep -q 'superpowers@openai-curated-remote *installed'"
+check "superpowers in Antigravity" sh -c "cd \$HOME && $BIN/agy plugin list 2>/dev/null | grep -q superpowers"
+command -v opencode >/dev/null && check "ponytail in OpenCode" grep -q ponytail "$HOME/.config/opencode/opencode.jsonc"
+command -v grok >/dev/null && check "ponytail in Grok Build" grep -q 'enabled = \[.*ponytail' "$HOME/.grok/config.toml"
 
 echo "Claude plugins"
 for d in ${CLAUDE_DIRS:-.claude-max .claude-pro}; do
