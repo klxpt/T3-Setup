@@ -1,0 +1,8 @@
+[Unit]
+Description=Restart TeamClaude when its proxy stops answering
+After=teamclaude.service
+
+[Service]
+Type=oneshot
+# Three tries 5 s apart, so a slow moment or a fresh start isn't mistaken for a hang.
+ExecStart=/bin/sh -c 'systemctl --user -q is-active teamclaude || exit 0; for i in 1 2 3; do curl -fs -m 10 -o /dev/null http://localhost:3456/teamclaude/status && exit 0; sleep 5; done; echo "teamclaude not answering, restarting"; systemctl --user restart teamclaude'

@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "@HOME@/.local/bin/agent-usage --hook codex",
+            "timeout": 45
+          }
+        ]
+      }
+    ]
+  }
+}

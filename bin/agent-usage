@@ -1,0 +1,374 @@
+#!/usr/bin/env python3
+"""Usage limits of the coding agents in T3 Code, and when to hand work to the next one.
+
+  agent-usage                  table of every provider and who would take over
+  agent-usage --check <self>   OK, or HANDOFF with the steps (for agents, at each checkpoint)
+  agent-usage --hook <self>    Claude/Codex PostToolUse hook: warns once per session
+  agent-usage --self-test      checks the rotation rules
+  agent-usage --install        (re)writes every agent's global rule file from RULE below
+
+Rotation: claude -> codex -> antigravity (Gemini pool) -> antigravity-claude (Antigravity's
+Claude/GPT pool) -> claude. A provider at THRESHOLD or more is skipped. The Claude API credit (teamclaude's API-key account) is the last resort: used
+only when every subscription is full.
+"""
+import glob, json, os, subprocess, sys, time, urllib.request
+from datetime import datetime
+
+THRESHOLD = float(os.environ.get("AGENT_USAGE_THRESHOLD", "0.95"))  # env override is for tests
+ORDER = ["claude", "codex", "antigravity", "antigravity-claude"]
+# T3 Code provider instance, model and options to start for each provider: each one's most
+# capable coding model (2026-12-06: GPT-6.2 Astra; Gemini 4 Neon; Opus 5.5 is the best Claude
+# model Antigravity offers). Claude: Opus 5.5 by default; Fable 5.2 only where the owner chose it
+# for that part of the project (FABLE below).
+T3 = {
+    "claude": ("claudeAgent", "claude-opus-5-5", {"effort": "high"}),
+    "codex": ("codex", "gpt-6.2-astra", {"reasoningEffort": "high"}),
+    "antigravity": ("antigravity", "gemini-4-neon", {"thought_level": "high"}),
+    "antigravity-claude": ("antigravity", "claude-opus-5-5", {"thought_level": "high"}),
+}
+FABLE = "claude-fable-5-2"
+TEAMCLAUDE = "http://localhost:3456/teamclaude/status"
+
+
+def _used(pairs, now):
+    """Highest used fraction of (fraction, reset epoch s) windows; a window past its reset counts 0."""
+    vals = [0.0 if (r and r < now) else f for f, r in pairs if f is not None]
+    return max(vals) if vals else None
+
+
+def claude_usage(now):
+    """(used of the least-used subscription, API-key account available) or (None, False)."""
+    try:
+        with urllib.request.urlopen(TEAMCLAUDE, timeout=5) as r:
+            accounts = json.load(r)["accounts"]
+    except Exception:
+        return None, False
+    subs, api = [], False
+    for a in accounts:
+        if a.get("status") != "active":
+            continue
+        if a.get("type") == "apikey":
+            api = True
+            continue
+        q = a.get("quota") or {}
+        ms = lambda k: (q.get(k) or 0) / 1000
+        u = _used([(q.get("unified5h"), ms("unified5hReset")), (q.get("unified7d"), ms("unified7dReset"))], now)
+        subs.append(0.0 if u is None else u)
+    return (min(subs) if subs else None), api
+
+
+def codex_usage(now):
+    files = sorted(glob.glob(os.path.expanduser("~/.codex/sessions/*/*/*/*.jsonl")), key=os.path.getmtime, reverse=True)
+    for f in files[:5]:
+        last = None
+        with open(f, errors="replace") as fh:
+            for line in fh:
+                if '"rate_limits"' in line:
+                    last = line
+        if not last:
+            continue
+        try:
+            rl = _find(json.loads(last), "rate_limits")
+        except ValueError:
+            continue
+        if not rl:
+            continue
+        win = [rl.get(k) or {} for k in ("primary", "secondary")]
+        return _used([((w.get("used_percent") or 0) / 100, w.get("resets_at")) for w in win if w], now)
+    return None
+
+
+def _find(obj, key):
+    if isinstance(obj, dict):
+        if key in obj:
+            return obj[key]
+        for v in obj.values():
+            r = _find(v, key)
+            if r is not None:
+                return r
+    elif isinstance(obj, list):
+        for v in obj:
+            r = _find(v, key)
+            if r is not None:
+                return r
+    return None
+
+
+def antigravity_usage(now, pool="Gemini"):
+    agy = os.path.expanduser("~/.local/bin/agy")
+    try:
+        out = subprocess.run([agy, "usage"], capture_output=True, text=True, timeout=30, cwd=os.path.expanduser("~")).stdout
+    except Exception:
+        return None
+    pairs = []
+    for line in out.splitlines():
+        cols = line.split("\t")
+        if len(cols) == 4 and cols[0].startswith(pool) and cols[2].endswith("%"):
+            try:
+                reset = datetime.fromisoformat(cols[3].replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                reset = None
+            pairs.append((1 - float(cols[2][:-1]) / 100, reset))
+    return _used(pairs, now)
+
+
+def usage(name, now):
+    return {"claude": lambda: claude_usage(now)[0], "codex": lambda: codex_usage(now),
+            "antigravity": lambda: antigravity_usage(now),
+            "antigravity-claude": lambda: antigravity_usage(now, "Claude")}[name]()
+
+
+def next_provider(me, used, api):
+    """Who takes over from `me`. used: name -> fraction or None (unknown counts as free).
+    Returns a name, "claude-api" (last resort), or None (everything is full: stop)."""
+    i = ORDER.index(me)
+    for name in ORDER[i + 1:] + ORDER[:i]:
+        u = used.get(name)
+        if u is None or u < THRESHOLD:
+            return name
+    if api:
+        return "claude-api"
+    return None
+
+
+def pct(u):
+    return "unknown" if u is None else f"{round(u * 100)}%"
+
+
+def handoff_text(me, mine, nxt):
+    head = f"HANDOFF: {me} is at {pct(mine)} of a usage limit (threshold {round(THRESHOLD * 100)}%)."
+    if me == "claude" and nxt == "claude-api":
+        return ("OK: every subscription is full, so Claude carries on with the Claude API credit "
+                "(last resort; teamclaude switches by itself). Work in small, committed steps.")
+    common = [
+        "1. Finish or cleanly stop the current small step; never leave the build broken.",
+        "2. Commit all work on your branch and push it (never to main). Follow the project's own rules "
+        "(CLAUDE.md / AGENTS.md) for branches and commits.",
+        "3. If the project keeps handover notes (for example docs/HANDOVER.md, docs/PROGRESS.md), update "
+        "them as its rules say.",
+        "4. Write a continuation prompt for the next agent: the task, what is done, what is next, the branch "
+        "name, the files involved, the spec sections and mockups that apply, and any open questions. It must "
+        "start with 'Check out branch <name> and read the project's rules first.', say whether away mode is "
+        "on (if it is, the next agent keeps going without questions too), and name the commit "
+        "range you made this session (first..last), which the next agent reviews before going on. If the "
+        "project has a prompts folder (for example docs/prompts/), "
+        "save it there, then commit and push.",
+    ]
+    if nxt is None:
+        return "\n".join([head, "Every provider is full, including the Claude API credit.", *common,
+                          "5. Tell the user every provider is full, where the prompt is, and when the first "
+                          "limit resets (run `agent-usage`). Then stop."])
+    target = "claude" if nxt == "claude-api" else nxt
+    inst, model, opts = T3[target]
+    note = " (its subscriptions are full, so it will run on the Claude API credit: the last resort)" if nxt == "claude-api" else ""
+    return "\n".join([head, f"Hand the work to {target}{note}.", *common,
+        f"5. Start a new T3 Code thread with the t3_thread_launch tool: title 'Continue: <task>', "
+        f"modelSelection {json.dumps({"instanceId": inst, "model": model, "options": opts})}, message = the continuation "
+        "prompt, same project (omit projectId). Begin the message with: 'You are running "
+        f"{model} in {APPS[target.split('-')[0]]}. For usage-limit checks you are {target}: run "
+        f"`agent-usage --check {target}`.' (if t3_thread_launch rejects the options, retry "
+        "without them). If you work in a worktree, pass workspaceStrategy "
+        "{\"type\": \"existing_worktree\", \"worktreePath\": \"<your folder>\"}."
+        + (f" Use model \"{FABLE}\" instead only if the owner chose Fable for the part being continued "
+           "(it says so in the project's PROGRESS or HANDOVER notes, or in the prompt you were given); "
+           "then say so in the continuation prompt." if target == "claude" else ""),
+        "6. Tell the user in one line which thread took over (its link), then stop working.",
+        "If t3_thread_launch is not available to you: do 1-4, tell the user the prompt is ready and to "
+        f"start it in a new {target} thread, then stop."])
+
+
+def check(me):
+    now = time.time()
+    if me == "claude":
+        mine, api = claude_usage(now)
+    else:
+        mine, api = usage(me, now), claude_usage(now)[1]
+    if os.environ.get("AGENT_USAGE_FORCE") == me:  # tests: treat only this provider as full
+        mine = 1.0
+    if mine is None or mine < THRESHOLD:
+        return False, f"OK: {me} at {pct(mine)}."
+    used = {n: (mine if n == me else usage(n, now)) for n in ORDER}
+    return True, handoff_text(me, mine, next_provider(me, used, api))
+
+
+def hook(me):
+    try:
+        data = json.load(sys.stdin)
+    except ValueError:
+        data = {}
+    due, text = check(me)
+    if not due or not text.startswith("HANDOFF"):
+        return
+    flag_dir = os.path.expanduser("~/.cache/agent-usage")
+    os.makedirs(flag_dir, exist_ok=True)
+    flag = os.path.join(flag_dir, f"warned-{me}-{data.get('session_id') or os.getppid()}")
+    if os.path.exists(flag):
+        return
+    open(flag, "w").close()
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": data.get("hook_event_name") or "PostToolUse",
+                                             "additionalContext": text}}))
+
+
+def table():
+    now = time.time()
+    c, api = claude_usage(now)
+    used = {"claude": c, "codex": codex_usage(now), "antigravity": antigravity_usage(now),
+            "antigravity-claude": antigravity_usage(now, "Claude")}
+    for n in ORDER:
+        print(f"{n:<19} {pct(used[n]):>8}")
+    print(f"{'claude API':<19} {'available' if api else 'not set up':>8}  (last resort)")
+    for n in ORDER:
+        print(f"after {n}: {next_provider(n, used, api) or 'nobody (stop)'}")
+
+
+RULE = """# Every project: handoff and project files
+
+You are **{me}**, working in T3 Code. These rules apply in every project, under the project's own
+rules (its AGENTS.md / CLAUDE.md win where they say more).
+
+## Project files
+Before your first change in a project (a git repository), make sure it has these, or an
+equivalent under another name or folder (for example HANDOVER.md at the root): never make a
+second copy of one that exists.
+- `AGENTS.md`: the project's rules for every agent: what it is, the stack, the commands, the
+  conventions, the rules. The one source of rules. If only `CLAUDE.md` holds them, `AGENTS.md`
+  says in one line that `CLAUDE.md` applies to every agent, and nothing more.
+- `CLAUDE.md`: if missing, one line: read `AGENTS.md`, which applies to Claude too.
+- `GEMINI.md`: if missing, one line: `@AGENTS.md`.
+- Handover notes (`docs/HANDOVER.md`: where things stand, branches, known problems), progress
+  (`docs/PROGRESS.md`: what is done and next, decisions, open questions), gotchas
+  (`docs/MEMORY.md`), and `docs/prompts/` for continuation prompts.
+Fill them from what the repository shows, briefly; never invent facts, and ask the user only for
+what you cannot see. Commit them on your working branch, following the project's branch rules.
+Keep the handover and progress notes current as you work.
+If the project has a spec (for example `docs/SPEC.md`) or mockups, `AGENTS.md` says where they are.
+
+## Commit messages
+End every commit message with a blank line and one co-author line naming the model you are
+running on and the app running you, so the history shows who wrote what. Your app is
+**{app}** (even inside T3 Code). Your model is the one the owner's or continuation prompt names; if
+none does, run `agent-usage --model {me}` to look it up; never guess:
+`Co-Authored-By: <model> (<provider>) <noreply address>`, for example
+- `Co-Authored-By: Claude Opus 5.5 (Claude Code) <noreply@anthropic.com>`
+- `Co-Authored-By: GPT-6.2 Astra (Codex) <noreply@openai.com>`
+- `Co-Authored-By: Gemini 4 Neon (Antigravity) <noreply@google.com>`
+- `Co-Authored-By: Claude Opus 5.5 (Antigravity) <noreply@anthropic.com>`
+Use your real model's name; the address is your model maker's (Anthropic, OpenAI, Google). This
+replaces any other co-author line your app suggests. The author stays git's configured user.
+
+## Spec and mockups
+The project's spec and its approved mockups are the source of truth: build what they say, and
+check your pages against the mockups. If the spec, a mockup and the code disagree, or the spec is
+silent, ask the owner (with a recommendation); never guess product behaviour.
+
+## Questions first; never stall while the owner is away
+- Ask every question you have **at the start**, before you begin, all in one message, each with
+  your recommendation. Never stop in the middle of work to ask.
+- Ask in a question box with choices whenever you have one (Claude: the AskUserQuestion tool; in
+  Codex, Antigravity or another app, its own question or choice tool): one question per choice,
+  2-4 options, your recommended option first and marked "(Recommended)". Use plain text only for
+  what can't be a choice, or when no such tool exists.
+- **Away mode:** when the owner's prompt says to keep building over night, that they'll be away,
+  or to continue without questions (or a continuation prompt says away mode is on), you don't ask
+  anything and don't wait for anyone. This overrides every "ask the owner" rule, the project's own
+  included, for as long as away mode lasts. At each point where you would have asked:
+  1. choose what you would have recommended, the option most in line with the spec, the mockups
+     and the project's rules;
+  2. write it down right away in the project's PROGRESS notes, under "Decisions made while the
+     owner was away" (the question, your choice, why, and how to undo it);
+  3. carry on.
+  When the whole part you were building is finished, tell the owner every choice you made, in
+  one list.
+- Away mode never allows anything irreversible or outward-facing that the project's rules or the
+  owner haven't already allowed: no deleting data, merging into main, deploying, spending money,
+  or changing secrets. Pick the safe option, note it, and move on to the next part of the work.
+- If something truly blocks you (for example a login only the owner can do), note it in the
+  handover notes, skip to the next part of the work you can do, and list it in your report.
+
+## Taking over from another agent
+When a continuation prompt hands you work from another agent or model, before anything else:
+1. Review what the previous agent changed (the commit range the prompt names, or the branch's
+   commits since its last handover note) with ponytail's review: `/ponytail-review` (Claude:
+   the `ponytail:ponytail-review` skill; Codex: `$ponytail:ponytail-review`). Check it against
+   the spec, the mockups and the project's rules: bugs, security, missing tests, needless code.
+2. Fix what it finds, with tests where the project asks for them, and commit that as its own
+   commit ("Review of <previous agent>'s work: ...").
+3. Note the review in the handover notes, then go on with the task.
+A second pair of eyes from a different model is the point: don't skip it, even when the work
+looks fine.
+
+## Claude models
+Claude work runs on Claude Opus 5.5. Use Claude Fable 5.2 only for a part of a project the owner
+chose it for in a prompt; write that choice (which part, and that the owner chose it) into the
+project's PROGRESS and HANDOVER notes, so later sessions and handoffs keep it.
+
+## Handoff when usage limits run low
+Before each commit, and whenever a hook message says HANDOFF, run `agent-usage --check {me}`
+(unless a continuation prompt named another name for you). If it prints HANDOFF, follow its steps
+exactly and then stop; if it prints OK, carry on. Don't run it more often than that. `agent-usage`
+alone shows every provider.
+"""
+
+APPS = {"claude": "Claude Code", "codex": "Codex", "antigravity": "Antigravity"}
+
+RULE_FILES = [("~/.claude-max/CLAUDE.md", "claude"), ("~/.claude-pro/CLAUDE.md", "claude"),
+              ("~/.codex/AGENTS.md", "codex"), ("~/.gemini/GEMINI.md", "antigravity")]
+
+
+def model_of(me):
+    """The model this agent runs on, where the app records it (Codex: newest session log)."""
+    if me == "codex":
+        files = sorted(glob.glob(os.path.expanduser("~/.codex/sessions/*/*/*/*.jsonl")), key=os.path.getmtime, reverse=True)
+        for f in files[:3]:
+            with open(f, errors="replace") as fh:
+                found = [l.split('"model":"', 1)[1].split('"', 1)[0] for l in fh if '"model":"' in l]
+            if found:
+                return found[-1]
+    return "unknown here: use the model your app or prompt names"
+
+
+def install():
+    for path, me in RULE_FILES:
+        with open(os.path.expanduser(path), "w") as fh:
+            fh.write(RULE.format(me=me, app=APPS[me]))
+        print("wrote", path)
+
+
+def self_test():
+    f = lambda **u: {n: u.get(n.replace("-", "_"), 0.1) for n in ORDER}
+    assert next_provider("claude", f(claude=0.97), True) == "codex"
+    assert next_provider("codex", f(codex=0.99), True) == "antigravity"
+    assert next_provider("antigravity", f(antigravity=0.96), True) == "antigravity-claude"
+    assert next_provider("antigravity-claude", f(antigravity_claude=0.97), True) == "claude"
+    assert next_provider("codex", f(claude=0.99, codex=0.99), True) == "antigravity"
+    full = dict(claude=0.99, codex=0.99, antigravity=0.98, antigravity_claude=0.99)
+    assert next_provider("codex", f(**full), True) == "claude-api"
+    assert next_provider("codex", f(**full), False) is None
+    assert next_provider("claude", {"claude": 0.99, "codex": None, "antigravity": 0.99, "antigravity-claude": 0.99}, True) == "codex"
+    assert _used([(0.99, 100), (0.5, None)], now=200) == 0.5  # a reset window counts 0
+    assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
+    t = handoff_text("codex", 0.99, "claude-api")
+    assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "away mode" in t
+    assert FABLE not in handoff_text("claude", 0.99, "codex")
+    assert "--check antigravity-claude" in handoff_text("antigravity", 0.99, "antigravity-claude")
+    print("self-test passed")
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if a[:1] == ["--self-test"]:
+        self_test()
+    elif a[:1] == ["--model"] and len(a) == 2 and a[1] in ORDER:
+        print(model_of(a[1]))
+    elif a[:1] == ["--install"]:
+        install()
+    elif a[:1] in (["--check"], ["--hook"]) and len(a) == 2 and a[1] in ORDER:
+        if a[0] == "--hook":
+            hook(a[1])
+        else:
+            print(check(a[1])[1])
+    elif not a:
+        table()
+    else:
+        sys.exit(__doc__)

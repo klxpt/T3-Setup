@@ -1,0 +1,13 @@
+[Unit]
+Description=TeamClaude multi-account Claude proxy
+Documentation=https://github.com/KarpelesLab/teamclaude
+After=network-online.target
+
+[Service]
+ExecStart=@NODE@ @TEAMCLAUDE@ server --headless
+Restart=always
+RestartSec=5
+Environment="PATH=@PATH@"
+
+[Install]
+WantedBy=default.target
