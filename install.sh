@@ -129,6 +129,10 @@ import json, os, sys
 path, tpl, home, dirs = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
 s = json.load(open(path)) if os.path.exists(path) else {}
 t = json.loads(open(tpl).read().replace("@HOME@", home))
+oc = os.path.join(home, ".opencode/bin/opencode")
+if os.path.exists(oc):  # T3 Code's service PATH lacks ~/.local/bin, so name the binary
+    t["providerInstances"]["opencode"] = {"driver": "opencode", "displayName": "OpenCode", "enabled": True,
+                                          "config": {"binaryPath": oc}}
 for i, d in enumerate(dirs):  # one Claude provider per config folder; the first is T3's default "claudeAgent"
     name = d.lstrip(".").removeprefix("claude-")
     t["providerInstances"]["claudeAgent" if i == 0 else "claude_" + name] = {

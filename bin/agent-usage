@@ -19,15 +19,17 @@ import glob, json, os, subprocess, sys, time, urllib.request
 from datetime import datetime
 
 CONFIG = os.path.expanduser(os.environ.get("AGENT_USAGE_CONFIG", "~/.config/agent-usage/providers.json"))
-THRESHOLD, ORDER, PROV, T3, APPS = 0.95, [], {}, {}, {}
+THRESHOLD, ORDER, LAST, PROV, T3, APPS = 0.95, [], [], {}, {}, {}
 
 
 def configure(cfg):
     """Sets the globals from a providers.json document (only enabled providers take part)."""
-    global THRESHOLD, ORDER, PROV, T3, APPS
+    global THRESHOLD, ORDER, LAST, PROV, T3, APPS
     THRESHOLD = float(os.environ.get("AGENT_USAGE_THRESHOLD", cfg.get("threshold", 0.95)))  # env: tests
     PROV = {p["name"]: p for p in cfg["providers"] if p.get("enabled", True)}
-    ORDER = list(PROV)
+    # "last_resort" providers come after the Claude API credit and hand back once anything else is free.
+    ORDER = [n for n, p in PROV.items() if not p.get("last_resort")]
+    LAST = [n for n in PROV if n not in ORDER]
     T3 = {n: (p["t3"]["instanceId"], p["t3"]["model"], p["t3"].get("options") or {}) for n, p in PROV.items()}
     APPS = {n: p["app"] for n, p in PROV.items()}
 
@@ -139,15 +141,18 @@ def usage(name, now):
 
 def next_provider(me, used, api):
     """Who takes over from `me`. used: name -> fraction or None (unknown counts as free).
-    Returns a name, "claude-api" (last resort), or None (everything is full: stop)."""
-    i = ORDER.index(me)
+    Returns a name, "claude-api", a last-resort provider, or None (everything is full: stop).
+    For a last-resort `me`, only something better counts (None: stay)."""
+    free = lambda n: used.get(n) is None or used[n] < THRESHOLD
+    i = ORDER.index(me) if me in ORDER else len(ORDER)
     for name in ORDER[i + 1:] + ORDER[:i]:
-        u = used.get(name)
-        if u is None or u < THRESHOLD:
+        if free(name):
             return name
     if api:
         return "claude-api"
-    return None
+    if me in LAST:
+        return None
+    return next((n for n in LAST if free(n)), None)
 
 
 def pct(u):
@@ -155,7 +160,9 @@ def pct(u):
 
 
 def handoff_text(me, mine, nxt):
-    head = f"HANDOFF: {me} is at {pct(mine)} of a usage limit (threshold {round(THRESHOLD * 100)}%)."
+    head = (f"HANDOFF: {me} is only the last resort, and a better provider is free again."
+            if me in LAST else
+            f"HANDOFF: {me} is at {pct(mine)} of a usage limit (threshold {round(THRESHOLD * 100)}%).")
     if me == claude_name() and nxt == "claude-api":
         return ("OK: every subscription is full, so Claude carries on with the Claude API credit "
                 "(last resort; teamclaude switches by itself). Work in small, committed steps.")
@@ -199,16 +206,24 @@ def handoff_text(me, mine, nxt):
 
 def check(me):
     now = time.time()
+    # tests: AGENT_USAGE_FORCE=codex (or a comma list; "api" = the API credit is used up) counts as full
+    forced = set(os.environ.get("AGENT_USAGE_FORCE", "").split(","))
     if me == claude_name():
         mine, api = claude_usage(now)
     else:
         mine, api = usage(me, now), claude_usage(now)[1]
-    if os.environ.get("AGENT_USAGE_FORCE") == me:  # tests: treat only this provider as full
+    api = api and "api" not in forced
+    if me in forced:
         mine = 1.0
+    used = lambda: {n: 1.0 if n in forced else (mine if n == me else usage(n, now)) for n in ORDER + LAST}
+    if me in LAST:
+        nxt = next_provider(me, used(), api)
+        if nxt is None:
+            return False, f"OK: {me} is the last resort and nothing better is free yet; carry on."
+        return True, handoff_text(me, mine, nxt)
     if mine is None or mine < THRESHOLD:
         return False, f"OK: {me} at {pct(mine)}."
-    used = {n: (mine if n == me else usage(n, now)) for n in ORDER}
-    return True, handoff_text(me, mine, next_provider(me, used, api))
+    return True, handoff_text(me, mine, next_provider(me, used(), api))
 
 
 def hook(me):
@@ -232,12 +247,14 @@ def hook(me):
 def table():
     now = time.time()
     api = claude_usage(now)[1]
-    used = {n: usage(n, now) for n in ORDER}
+    used = {n: usage(n, now) for n in ORDER + LAST}
     for n in ORDER:
         print(f"{n:<19} {pct(used[n]):>8}")
-    print(f"{'claude API':<19} {'available' if api else 'not set up':>8}  (last resort)")
-    for n in ORDER:
-        print(f"after {n}: {next_provider(n, used, api) or 'nobody (stop)'}")
+    print(f"{'claude API':<19} {'available' if api else 'used up or not set up':>8}  (after every subscription)")
+    for n in LAST:
+        print(f"{n:<19} {pct(used[n]):>8}  (last resort, after the API credit)")
+    for n in ORDER + LAST:
+        print(f"after {n}: {next_provider(n, used, api) or ('stays (nothing better free)' if n in LAST else 'nobody (stop)')}")
 
 
 RULE = """# Every project: handoff and project files
@@ -357,6 +374,7 @@ SAMPLE = {"threshold": 0.95, "providers": [
     {"name": "antigravity", "app": "Antigravity", "usage": {"type": "agy"}, "t3": {"instanceId": "antigravity", "model": "gemini-4-neon"}},
     {"name": "antigravity-claude", "app": "Antigravity", "usage": {"type": "agy", "pool": "Claude"},
      "t3": {"instanceId": "antigravity", "model": "claude-opus-5-5"}},
+    {"name": "oc", "app": "OpenCode", "last_resort": True, "usage": {"type": "none"}, "t3": {"instanceId": "opencode", "model": "m"}},
     {"name": "off", "app": "Off", "enabled": False, "usage": {"type": "none"}, "t3": {"instanceId": "x", "model": "y"}},
 ]}
 FABLE = "claude-fable-5-2"
@@ -373,7 +391,13 @@ def self_test():
     assert next_provider("codex", f(claude=0.99, codex=0.99), True) == "antigravity"
     full = dict(claude=0.99, codex=0.99, antigravity=0.98, antigravity_claude=0.99)
     assert next_provider("codex", f(**full), True) == "claude-api"
-    assert next_provider("codex", f(**full), False) is None
+    assert next_provider("codex", f(**full), False) == "oc"  # after the API credit: the last resort
+    assert next_provider("oc", f(**full), False) is None  # nothing better: OpenCode stays
+    assert next_provider("oc", f(**full), True) == "claude-api"  # API credit back: hand to Claude
+    assert next_provider("oc", f(**dict(full, codex=0.2)), False) == "codex"
+    assert next_provider("codex", dict(f(**full), oc=0.99), False) is None
+    assert "oc" in ORDER + LAST and "oc" not in ORDER
+    assert "last resort" in handoff_text("oc", None, "codex") and "--check codex" in handoff_text("oc", None, "codex")
     assert next_provider("claude", {"claude": 0.99, "codex": None, "antigravity": 0.99, "antigravity-claude": 0.99}, True) == "codex"
     assert _used([(0.99, 100), (0.5, None)], now=200) == 0.5  # a reset window counts 0
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
@@ -394,11 +418,11 @@ if __name__ == "__main__":
         configure(json.load(open(CONFIG)))
     except (OSError, ValueError, KeyError) as e:
         sys.exit(f"agent-usage: can't read {CONFIG}: {e}")
-    if a[:1] == ["--model"] and len(a) == 2 and a[1] in ORDER:
+    if a[:1] == ["--model"] and len(a) == 2 and a[1] in PROV:
         print(model_of(a[1]))
     elif a[:1] == ["--install"]:
         install()
-    elif a[:1] in (["--check"], ["--hook"]) and len(a) == 2 and a[1] in ORDER:
+    elif a[:1] in (["--check"], ["--hook"]) and len(a) == 2 and a[1] in PROV:
         if a[0] == "--hook":
             hook(a[1])
         else:

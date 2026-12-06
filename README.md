@@ -10,7 +10,8 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
 - **Handoffs between providers.** When an agent's provider reaches 95% of a usage limit, it
   commits, pushes, writes a continuation prompt and starts a new T3 Code thread on the next
   provider: Claude (Opus 5.5) → Codex (GPT-6.2 Astra) → Antigravity (Gemini 4 Neon) → Antigravity's
-  Claude pool (Opus 5.5) → Claude. The Claude API credit is the last resort.
+  Claude pool (Opus 5.5) → Claude. Then the Claude API credit, and only after that OpenCode's free
+  DeepSeek V4.1 Flash, which hands the work back as soon as anything better is free again.
 - **The same rules for every agent** (`agent-usage --install` writes them from one template):
   project files, co-author lines, spec and mockups, questions first and in a choice box, away mode
   (keep building without questions overnight), a ponytail review of the previous agent's work
@@ -102,7 +103,8 @@ whom. It never starts an agent.
 - Change a rule: edit `RULE` in `bin/agent-usage`, copy it to `~/.local/bin/`, run
   `agent-usage --install`, then commit it here.
 - Test a handoff without a real limit: `AGENT_USAGE_FORCE=codex agent-usage --check codex` (in a
-  throwaway project; the agent will follow it).
+  throwaway project; the agent will follow it). A comma list marks several as full, and `api`
+  marks the API credit as used up: `AGENT_USAGE_FORCE=claude,codex,antigravity,antigravity-claude,api`.
 
 ## Adding a provider
 
@@ -122,7 +124,8 @@ whom. It never starts an agent.
      "rules": ["~/.config/opencode/AGENTS.md"] // its global rules file(s)
    }
    ```
-   Its place in the list is its place in the handoff order. `"usage": {"type": "none"}` means
+   Its place in the list is its place in the handoff order. `"last_resort": true` puts it after
+   the Claude API credit instead, and makes it hand back as soon as anything else is free. `"usage": {"type": "none"}` means
    "unknown", which counts as free: it is always a possible next provider and never hands off by
    itself. A tool that reports its usage somehow gets a reader function in `USAGE_READERS` in
    `bin/agent-usage`. Optional: `owner_choice_model` (a model only used where the owner chose it,
@@ -130,9 +133,11 @@ whom. It never starts an agent.
 4. Run `agent-usage --install` (writes its rules) and `./check.sh`.
 
 **Ready but off:**
-- **OpenCode** uses OpenCode Zen's free models (`opencode/big-pickle` by default; `opencode
-  models` lists them; "free for a limited time"). It needs no login. To switch it on, enable
-  OpenCode in T3 Code, then set `"enabled": true`.
+- **OpenCode** is on, as `"last_resort": true` (owner, 2026-12-06): it comes after the Claude API
+  credit and hands back once a subscription or the credit is free. It uses the best free coding
+  model, `opencode/deepseek-v4.1-flash-free` (OpenCode Zen's free models are "free for a limited
+  time"; `opencode models` lists them). In T3 Code its **Binary path** must be
+  `~/.opencode/bin/opencode` (T3 Code's service doesn't see `~/.local/bin`); the installer sets it.
 - **Grok Build** (`grok`, T3 Code's `cursor` instance) needs a **paid** xAI plan to work in T3
   Code (owner, 2026-12-06), so it stays off. With one: `grok login`, enable it in T3 Code (Binary
   path `~/.grok/bin/grok` if it isn't found), set its `t3.model` and `"enabled": true`.

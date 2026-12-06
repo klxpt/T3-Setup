@@ -4,48 +4,107 @@
     {
       "name": "claude",
       "app": "Claude Code",
-      "usage": {"type": "teamclaude"},
-      "t3": {"instanceId": "claudeAgent", "model": "claude-opus-5-5", "options": {"effort": "high"}},
+      "usage": {
+        "type": "teamclaude"
+      },
+      "t3": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5",
+        "options": {
+          "effort": "high"
+        }
+      },
       "owner_choice_model": "claude-fable-5-2",
-      "rules": ["~/.claude-max/CLAUDE.md", "~/.claude-pro/CLAUDE.md"]
+      "rules": [
+        "~/.claude-max/CLAUDE.md",
+        "~/.claude-pro/CLAUDE.md"
+      ]
     },
     {
       "name": "codex",
       "app": "Codex",
-      "usage": {"type": "codex-log"},
-      "t3": {"instanceId": "codex", "model": "gpt-6.2-astra", "options": {"reasoningEffort": "high"}},
+      "usage": {
+        "type": "codex-log"
+      },
+      "t3": {
+        "instanceId": "codex",
+        "model": "gpt-6.2-astra",
+        "options": {
+          "reasoningEffort": "high"
+        }
+      },
       "model_lookup": "codex-log",
-      "rules": ["~/.codex/AGENTS.md"]
+      "rules": [
+        "~/.codex/AGENTS.md"
+      ]
     },
     {
       "name": "antigravity",
       "app": "Antigravity",
-      "usage": {"type": "agy", "pool": "Gemini"},
-      "t3": {"instanceId": "antigravity", "model": "gemini-4-neon", "options": {"thought_level": "high"}},
-      "rules": ["~/.gemini/GEMINI.md"]
+      "usage": {
+        "type": "agy",
+        "pool": "Gemini"
+      },
+      "t3": {
+        "instanceId": "antigravity",
+        "model": "gemini-4-neon",
+        "options": {
+          "thought_level": "high"
+        }
+      },
+      "rules": [
+        "~/.gemini/GEMINI.md"
+      ]
     },
     {
       "name": "antigravity-claude",
       "app": "Antigravity",
-      "usage": {"type": "agy", "pool": "Claude"},
-      "t3": {"instanceId": "antigravity", "model": "claude-opus-5-5", "options": {"thought_level": "high"}},
+      "usage": {
+        "type": "agy",
+        "pool": "Claude"
+      },
+      "t3": {
+        "instanceId": "antigravity",
+        "model": "claude-opus-5-5",
+        "options": {
+          "thought_level": "high"
+        }
+      },
       "rules": []
     },
     {
       "name": "grok",
       "app": "Grok Build",
       "enabled": false,
-      "usage": {"type": "none"},
-      "t3": {"instanceId": "cursor", "model": "SET-AFTER-LOGIN"},
-      "rules": ["~/.grok/AGENTS.md"]
+      "usage": {
+        "type": "none"
+      },
+      "t3": {
+        "instanceId": "cursor",
+        "model": "SET-AFTER-LOGIN"
+      },
+      "rules": [
+        "~/.grok/AGENTS.md"
+      ]
     },
     {
       "name": "opencode",
       "app": "OpenCode",
-      "enabled": false,
-      "usage": {"type": "none"},
-      "t3": {"instanceId": "opencode", "model": "opencode/big-pickle"},
-      "rules": ["~/.config/opencode/AGENTS.md"]
+      "enabled": true,
+      "usage": {
+        "type": "none"
+      },
+      "t3": {
+        "instanceId": "opencode",
+        "model": "opencode/deepseek-v4.1-flash-free",
+        "options": {
+          "variant": "high"
+        }
+      },
+      "rules": [
+        "~/.config/opencode/AGENTS.md"
+      ],
+      "last_resort": true
     }
   ]
 }
