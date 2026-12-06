@@ -49,6 +49,25 @@ check "in Antigravity" sh -c "cd \$HOME && $BIN/agy plugin list 2>/dev/null | gr
 command -v opencode >/dev/null && check "in OpenCode" grep -q ponytail "$HOME/.config/opencode/opencode.jsonc"
 command -v grok >/dev/null && check "in Grok Build" grep -q 'enabled = \[.*ponytail' "$HOME/.grok/config.toml"
 
+echo "Claude plugins"
+for d in ${CLAUDE_DIRS:-.claude-max .claude-pro}; do
+  list="$(CLAUDE_CONFIG_DIR=$HOME/$d claude plugin list 2>/dev/null)"
+  for p in ponytail superpowers; do
+    n=$(grep -c "$p@" <<< "$list")
+    if [ "$n" = 1 ]; then pass "~/$d: $p"
+    elif [ "$n" = 0 ]; then fail "~/$d: $p missing (./install.sh)"
+    else fail "~/$d: $p installed twice (claude plugin uninstall the non-synced one)"; fi
+  done
+done
+
+echo "T3 Code settings"
+T3S="${T3CODE_HOME:-$HOME/.t3}/userdata/settings.json"
+for k in mcpServers.serena mcpServers.context7 mcpServers.grep providerInstances.claudeAgent providerInstances.codex providerInstances.antigravity; do
+  check "$k" python3 -I -c "import json,sys; s=json.load(open(sys.argv[1])); a,b=sys.argv[2].split('.'); assert s[a][b].get('enabled', True)" "$T3S" "$k"
+done
+check "MCP gateway on (every provider gets the MCP servers)" python3 -I -c "import json,sys; assert json.load(open(sys.argv[1]))['mcpGatewayEnabled']" "$T3S"
+check "uvx (starts Serena)" test -x "$BIN/uvx"
+
 echo "teamclaude"
 check "service running" systemctl --user is-active teamclaude
 check "service starts at boot" systemctl --user is-enabled teamclaude

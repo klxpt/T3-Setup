@@ -61,6 +61,7 @@ mkdir -p "${CLAUDE_DIRS[@]/#/$HOME/}"
 
 say "4. Claude config folders: teamclaude proxy, handoff hook, status line"
 first=1
+install -m 755 "$HERE/config/ponytail-statusline.sh" "$HOME/${CLAUDE_DIRS[0]}/ponytail-statusline.sh"
 for d in "${CLAUDE_DIRS[@]}"; do
   python3 -I - "$HOME/$d/settings.json" "$BIN/agent-usage" "$first" <<'EOF'
 import json, os, sys
@@ -69,7 +70,7 @@ s = json.load(open(path)) if os.path.exists(path) else {}
 s.setdefault("env", {})["ANTHROPIC_BASE_URL"] = "http://localhost:3456"
 s.setdefault("hooks", {})["PostToolUse"] = [{"hooks": [{"type": "command", "command": f"{script} --hook claude", "timeout": 45}]}]
 status = os.path.join(os.path.dirname(path), "ponytail-statusline.sh")
-if first and os.path.exists(status):
+if first:
     s["statusLine"] = {"type": "command", "command": f'bash "{status}"'}
 json.dump(s, open(path, "w"), indent=2); open(path, "a").write("\n")
 EOF
@@ -116,6 +117,33 @@ if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; the
 fi
 ok "linger: $(loginctl show-user "$USER" -p Linger --value 2>/dev/null)"
 
+say "7b. T3 Code: MCP servers and providers"
+# Adds what is missing to T3 Code's settings; never changes or removes what is there (so a stored
+# context7 key stays). T3 Code is stopped while the file is written, so it can't overwrite it.
+T3S="${T3CODE_HOME:-$HOME/.t3}/userdata/settings.json"
+running=0; systemctl --user -q is-active t3code 2>/dev/null && running=1
+[ $running = 1 ] && systemctl --user stop t3code
+mkdir -p "$(dirname "$T3S")"
+python3 -I - "$T3S" "$HERE/config/t3-settings.json" "$HOME" "${CLAUDE_DIRS[@]}" <<'EOF2'
+import json, os, sys
+path, tpl, home, dirs = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
+s = json.load(open(path)) if os.path.exists(path) else {}
+t = json.loads(open(tpl).read().replace("@HOME@", home))
+for i, d in enumerate(dirs):  # one Claude provider per config folder; the first is T3's default "claudeAgent"
+    name = d.lstrip(".").removeprefix("claude-")
+    t["providerInstances"]["claudeAgent" if i == 0 else "claude_" + name] = {
+        "driver": "claudeAgent", "displayName": "Claude " + name.capitalize(), "enabled": True,
+        "usageAccess": "allowed", "config": {"homePath": "~/" + d}}
+s.setdefault("mcpGatewayEnabled", t["mcpGatewayEnabled"])
+for key in ("mcpServers", "providerInstances"):
+    for k, v in t[key].items():
+        if k not in s.setdefault(key, {}):
+            s[key][k] = v; print(f"   + {key}.{k}")
+json.dump(s, open(path, "w"), indent=2)
+EOF2
+[ $running = 1 ] && systemctl --user start t3code
+ok "$T3S (context7 works without a key, slower; add CONTEXT7_API_KEY in T3 Code's MCP settings)"
+
 say "8. Git identity"
 if [ -z "$(git config --global user.name || true)" ] && [ -t 0 ]; then
   read -r -p "   Git name: " n; read -r -p "   Git email: " e
@@ -131,9 +159,26 @@ if [ "$LOGIN" = 1 ]; then
     teamclaude login --long-lived --name "$n"
   done
   ask "Add an Anthropic API key to teamclaude as the last resort?" && teamclaude login --api
+  for d in "${CLAUDE_DIRS[@]}"; do
+    [ -f "$HOME/$d/.credentials.json" ] || ! ask "Sign ~/$d in to its claude.ai account (its plugins and connectors; type /login, then /exit)?" || CLAUDE_CONFIG_DIR="$HOME/$d" claude
+  done
   ask "Sign Codex in?" && codex login
   ask "Start Antigravity once to sign in (type /exit when done)?" && (cd "$HOME" && "$BIN/agy")
   have grok && ask "Sign Grok Build in?" && grok login
 fi
+
+say "10. Claude plugins (ponytail, superpowers) in every Claude folder"
+# An account's own plugins arrive by sync after its login; this adds only what is still missing.
+for d in "${CLAUDE_DIRS[@]}"; do
+  export CLAUDE_CONFIG_DIR="$HOME/$d"
+  list="$(claude plugin list 2>/dev/null)"
+  if ! grep -q 'ponytail@' <<< "$list"; then
+    claude plugin marketplace list 2>/dev/null | grep -q ponytail || claude plugin marketplace add DietrichGebert/ponytail
+    claude plugin install ponytail@ponytail
+  fi
+  grep -q 'superpowers@' <<< "$list" || claude plugin install superpowers@anthropic-plugin-directory
+  ok "~/$d: $(claude plugin list 2>/dev/null | grep -oE '(ponytail|superpowers)@[a-z-]+' | tr '\n' ' ')"
+done
+unset CLAUDE_CONFIG_DIR
 
 say "Done. Now the steps only T3 Code can do: README.md, 'Finish in T3 Code'. Then run ./check.sh"

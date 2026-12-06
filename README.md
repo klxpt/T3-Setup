@@ -29,6 +29,8 @@ Nothing secret is in this repository. Logins and keys are made on each server (s
 | `config/providers.json` | `~/.config/agent-usage/providers.json` (copied once, then yours) | The providers: handoff order, T3 Code instance and model, how usage is read, rule files. |
 | (written by `agent-usage --install`) | every enabled provider's `rules` files | Every agent's global rules. |
 | (written by `install.sh`) | `~/.claude-*/settings.json` | Sends Claude through teamclaude (`ANTHROPIC_BASE_URL`), the handoff hook, the ponytail status line. |
+| `config/t3-settings.json` | merged into `~/.t3/userdata/settings.json` | T3 Code's MCP servers (Serena, Context7, grep), the MCP gateway (gives them to every provider) and the providers (one Claude provider per Claude folder, Codex, Antigravity). Only adds what is missing. |
+| `config/ponytail-statusline.sh` | `~/.claude-max/ponytail-statusline.sh` | ponytail's status line for Claude. |
 | `config/codex-hooks.json` | `~/.codex/hooks.json` | Codex's handoff hook. |
 | `systemd/*` | `~/.config/systemd/user/` | teamclaude as a service, plus a watchdog that restarts it when it stops answering (checked every minute). |
 | `install.sh` | | Sets up a fresh server; safe to run again. |
@@ -50,9 +52,11 @@ Node 22 or later (`node -v`). Then install T3 Code from [t3.codes](https://t3.co
 git clone https://github.com/klxpt/agent-setup.git ~/Projects/agent-setup
 cd ~/Projects/agent-setup && ./install.sh
 ```
-It installs Claude Code, Codex, teamclaude, the Antigravity CLI and uv (for Serena), copies the
-script, writes the rules, settings, hooks and services, turns on `linger` (asks for sudo once) and
-sets your git name and email. One Claude config folder per Claude subscription: `.claude-max` and
+It installs Claude Code, Codex, teamclaude, the Antigravity CLI and uv (for Serena), and offers
+OpenCode and Grok Build. It copies the script, writes the rules, settings, hooks and services,
+adds the MCP servers and providers to T3 Code (stopping it for a moment), installs the plugins
+(ponytail everywhere, superpowers in every Claude folder), turns on `linger` (asks for sudo once)
+and sets your git name and email. One Claude config folder per Claude subscription: `.claude-max` and
 `.claude-pro` by default, or set `CLAUDE_DIRS=".claude-a .claude-b"` before running it.
 
 ### 3. Logins (the installer offers each one; or run them yourself)
@@ -62,27 +66,22 @@ sets your git name and email. One Claude config folder per Claude subscription: 
 | GitHub | `gh auth login --hostname github.com --git-protocol https --web` | Code at github.com/login/device. T3 Code's pull request tools use it. |
 | Each Claude subscription | `teamclaude login --long-lived --name <name>` | One-year login; open the link, sign in with that account, paste the code. Renew before it runs out (`teamclaude status` shows the date). |
 | API credits (last resort) | `teamclaude login --api` | Key from platform.claude.com → API keys. The Max plan includes monthly API credits: create the organization from claude.ai's settings, and **never** turn on auto-reload or add a card, so it stops at the credit instead of charging you. |
+| Each Claude folder | `CLAUDE_CONFIG_DIR=~/.claude-max claude`, then `/login` | That account's claude.ai plugins and connectors come with it. |
 | Codex | `codex login` | Your ChatGPT account. |
+| Grok Build (optional) | `grok login` | Your X/xAI account. |
 | Antigravity | run `agy` once in your home folder | Your Google account. |
 
 Then in Codex: run `codex`, open `/hooks` and **trust** the ponytail hooks and the `agent-usage`
 hook.
 
-### 4. Finish in T3 Code (its settings, not files)
+### 4. Finish in T3 Code
 
-1. **Providers:** add a Claude provider per subscription, each one running `claude` with its config
-   folder (`CLAUDE_CONFIG_DIR=$HOME/.claude-max`, `.claude-pro`). Keep the command plain
-   `claude`: the folders' `settings.json` already sends it through teamclaude. Enable Codex and
-   Antigravity.
-2. **MCP servers** (Settings, or ask an agent to use `t3_mcp_server_update`):
-   - `serena`: command `~/.local/bin/uvx`, arguments
-     `--from git+https://github.com/oraios/serena serena start-mcp-server --context ide`
-   - `context7`: URL `https://mcp.context7.com/mcp`, header `CONTEXT7_API_KEY` (your key from
-     context7.com; T3 Code stores it as a secret)
-   - `grep`: URL `https://mcp.grep.app`
-3. **Claude plugins** come from your claude.ai account (ponytail was uploaded under "My Uploads";
-   superpowers is in Anthropic's directory), so each Claude folder gets them after its first login.
-4. **Model ids:** if T3 Code names its providers or models differently on the new server, change
+The installer has added the providers and MCP servers. What's left:
+
+1. **Context7 key** (optional; it works without one, with lower limits): Settings → MCP servers →
+   context7 → header `CONTEXT7_API_KEY` = your key from context7.com. T3 Code stores it as a
+   secret, so it isn't in this repository.
+2. **Model ids:** if T3 Code names its providers or models differently on the new server, change
    `t3` in `~/.config/agent-usage/providers.json` (ask an agent to call `orchestrator_capabilities`
    to see the ids).
 
