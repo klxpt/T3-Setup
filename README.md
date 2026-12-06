@@ -68,7 +68,7 @@ and sets your git name and email. One Claude config folder per Claude subscripti
 | API credits (last resort) | `teamclaude login --api` | Key from platform.claude.com → API keys. The Max plan includes monthly API credits: create the organization from claude.ai's settings, and **never** turn on auto-reload or add a card, so it stops at the credit instead of charging you. |
 | Each Claude folder | `CLAUDE_CONFIG_DIR=~/.claude-max claude`, then `/login` | That account's claude.ai plugins and connectors come with it. |
 | Codex | `codex login` | Your ChatGPT account. |
-| Grok Build (optional) | `grok login` | Your X/xAI account. |
+| Grok Build (optional) | `grok login` | Your X/xAI account; T3 Code needs a paid plan. |
 | OpenCode (optional) | `opencode auth login -p opencode` | Paste a key from opencode.ai/console → Account → Personal API keys. Free models work without it. |
 | Antigravity | run `agy` once in your home folder | Your Google account. |
 
@@ -133,9 +133,9 @@ whom. It never starts an agent.
 - **OpenCode** uses OpenCode Zen's free models (`opencode/big-pickle` by default; `opencode
   models` lists them; "free for a limited time"). It needs no login. To switch it on, enable
   OpenCode in T3 Code, then set `"enabled": true`.
-- **Grok Build** (`grok`, T3 Code's `cursor` instance) needs `grok login` with an X/xAI account;
-  its free tier is small. After logging in and enabling it in T3 Code, set its `t3.model` and
-  `"enabled": true`.
+- **Grok Build** (`grok`, T3 Code's `cursor` instance) needs a **paid** xAI plan to work in T3
+  Code (owner, 2026-12-06), so it stays off. With one: `grok login`, enable it in T3 Code (Binary
+  path `~/.grok/bin/grok` if it isn't found), set its `t3.model` and `"enabled": true`.
 
 ## Things to know
 

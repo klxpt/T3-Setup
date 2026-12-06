@@ -95,7 +95,7 @@ if have opencode; then
   grep -q ponytail "$HOME/.config/opencode/opencode.json"* 2>/dev/null || (cd "$HOME" && opencode plugin -g @dietrichgebert/ponytail)
   ok "OpenCode $(opencode --version) with ponytail"
 fi
-if [ ! -x "$HOME/.grok/bin/grok" ] && ! have grok && ask "Install Grok Build (needs an xAI/X account; free tier is limited)?"; then
+if [ ! -x "$HOME/.grok/bin/grok" ] && ! have grok && ask "Install Grok Build (T3 Code needs a paid xAI plan for it)?"; then
   curl -fsSL https://x.ai/cli/install.sh -o "$HOME/.cache/grok-install.sh" && bash "$HOME/.cache/grok-install.sh"
 fi
 if have grok; then
