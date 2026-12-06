@@ -125,7 +125,9 @@ whom. It never starts an agent.
    }
    ```
    Its place in the list is its place in the handoff order. `"last_resort": true` puts it after
-   the Claude API credit instead, and makes it hand back as soon as anything else is free. `"usage": {"type": "none"}` means
+   the Claude API credit instead, and makes it hand back as soon as anything else is free. `"deep_review": true`
+   makes whoever takes over from it do a deep review of its work (every commit, every changed
+   file, tests, notes; the rule is "Deep review" in `RULE`), for weaker models. `"usage": {"type": "none"}` means
    "unknown", which counts as free: it is always a possible next provider and never hands off by
    itself. A tool that reports its usage somehow gets a reader function in `USAGE_READERS` in
    `bin/agent-usage`. Optional: `owner_choice_model` (a model only used where the owner chose it,

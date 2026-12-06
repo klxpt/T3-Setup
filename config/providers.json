@@ -104,7 +104,8 @@
       "rules": [
         "~/.config/opencode/AGENTS.md"
       ],
-      "last_resort": true
+      "last_resort": true,
+      "deep_review": true
     }
   ]
 }
