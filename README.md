@@ -69,6 +69,7 @@ and sets your git name and email. One Claude config folder per Claude subscripti
 | Each Claude folder | `CLAUDE_CONFIG_DIR=~/.claude-max claude`, then `/login` | That account's claude.ai plugins and connectors come with it. |
 | Codex | `codex login` | Your ChatGPT account. |
 | Grok Build (optional) | `grok login` | Your X/xAI account. |
+| OpenCode (optional) | `opencode auth login -p opencode` | Paste a key from opencode.ai/console → Account → Personal API keys. Free models work without it. |
 | Antigravity | run `agy` once in your home folder | Your Google account. |
 
 Then in Codex: run `codex`, open `/hooks` and **trust** the ponytail hooks and the `agent-usage`

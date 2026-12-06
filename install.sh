@@ -165,6 +165,7 @@ if [ "$LOGIN" = 1 ]; then
   ask "Sign Codex in?" && codex login
   ask "Start Antigravity once to sign in (type /exit when done)?" && (cd "$HOME" && "$BIN/agy")
   have grok && ask "Sign Grok Build in?" && grok login
+  have opencode && ask "Sign OpenCode in (key from opencode.ai/console → Account → Personal API keys)?" && opencode auth login -p opencode
 fi
 
 say "10. Claude plugins (ponytail, superpowers) in every Claude folder"
