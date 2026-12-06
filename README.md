@@ -1,4 +1,4 @@
-# agent-setup
+# T3-Setup
 
 The coding-agent setup from the RailRiders server, ready to copy to another Linux server
 (Ubuntu/Debian, ARM64 or x86_64). It makes Claude Code, Codex and Antigravity (and optionally OpenCode and Grok Build) work as one team in
@@ -50,8 +50,8 @@ Node 22 or later (`node -v`). Then install T3 Code from [t3.codes](https://t3.co
 ### 2. Run the installer
 
 ```bash
-git clone https://github.com/klxpt/agent-setup.git ~/Projects/agent-setup
-cd ~/Projects/agent-setup && ./install.sh
+git clone https://github.com/klxpt/T3-Setup.git ~/Projects/T3-Setup
+cd ~/Projects/T3-Setup && ./install.sh
 ```
 It installs Claude Code, Codex, teamclaude, the Antigravity CLI and uv (for Serena), and offers
 OpenCode and Grok Build. It copies the script, writes the rules, settings, hooks and services,
