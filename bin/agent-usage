@@ -456,9 +456,14 @@ Cut tokens without hurting the work:
   `qwen3.8-flash`; GitHub lookups, log triage and classification `deepseek-v4.1-flash`/
   `mimo-v2.6-flash`; scraping and extraction `qwen3.8-flash`/`glm-5.3-flash`; code review
   `glm-5.3-flash`/`deepseek-v4.1-flash`. When a task needs more than these, use Codex GPT-6 Luna
-  or Claude Haiku 5.5 from their own subscriptions. OpenCode's free models (`opencode/<model>-free`,
-  outside Go, daily cap) are the very last choice, for subagents and handoffs alike: only when
-  OpenCode Go reports its limit reached.
+  or Claude Haiku 5.5 from their own subscriptions. Best use of the other small agents: Codex
+  GPT-6 Luna (`low`): research synthesis, code review, light coding with tools; Antigravity
+  Gemini 4 Hydrogen: reading long files, docs and logs, web research, screenshots; Claude Haiku
+  5.5: small precise fixes, classification, concise writing; Claude Sonnet 5.5: small tasks
+  too hard for the others (tests across files, careful reviews). OpenCode's free models (`opencode/<model>-free`,
+  outside Go, daily cap) are the very last choice for subagents: only when OpenCode Go reports
+  its limit reached. For taking over a main thread it is the reverse: OpenCode free first, and
+  OpenCode Go only once the free daily cap is reached, so Go keeps its allowance for small tasks.
   Details: T3-Setup `docs/OPENCODE-GO.md`.
 - **Always** run work that can go in parallel as subagents or parallel agents, never one after
   another yourself: building independent parts, running and fixing tests, research, scraping,
@@ -639,7 +644,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only the cheap\n  open models" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only the cheap\n  open models" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
