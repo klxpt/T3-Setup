@@ -119,3 +119,5 @@ The first choice is the cheap, high-headroom model that is credible for the task
 - [Artificial Analysis: Kimi K3](https://artificialanalysis.ai/models/kimi-k3)
 - [Artificial Analysis: Kimi K3.1 Pro](https://artificialanalysis.ai/models/kimi-k3-1-pro)
 - [Artificial Analysis: Qwen3.6 Plus](https://artificialanalysis.ai/models/qwen3-6-plus)
+
+> **Owner, 2026-12-07:** OpenCode is used only for the cheap open models; the GPT/Claude picks below are superseded by the global rule.

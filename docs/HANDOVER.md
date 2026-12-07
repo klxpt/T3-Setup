@@ -6,7 +6,7 @@ The T3 setup can be rebuilt with optional components and the [VPS guide](VPS-SET
 T3 Connect with LAN disabled matches the live access method. Fresh account sign-ins and
 the first new OCI provision remain manual. The live T3 service stayed running during implementation.
 
-OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hosting on, so DeepSeek works); OpenCode's handoff model is `opencode-go/gpt-6-luna`. Global rules: low-effort work goes to the best-fitting cheap model among providers with usage left (per-task OpenCode Go picks, `docs/OPENCODE-GO.md`), parallel work always runs as subagents, and every setup change lands here. `check.sh`/`install.sh` close stdin for `plugin list` calls (`codex plugin list` hung without it).
+OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hosting on, so DeepSeek works); OpenCode's handoff model is `opencode-go/deepseek-v4.1-flash`; OpenCode is used only for the cheap open models (owner, 2026-12-07). Global rules: low-effort work goes to the best-fitting cheap model among providers with usage left (per-task OpenCode Go picks, `docs/OPENCODE-GO.md`), parallel work always runs as subagents, and every setup change lands here. `check.sh`/`install.sh` close stdin for `plugin list` calls (`codex plugin list` hung without it).
 
 ## Earlier
 

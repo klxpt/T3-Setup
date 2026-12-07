@@ -98,7 +98,7 @@
       },
       "t3": {
         "instanceId": "opencode",
-        "model": "opencode-go/gpt-6-luna",
+        "model": "opencode-go/deepseek-v4.1-flash",
         "options": {
           "variant": "t3:default"
         }
