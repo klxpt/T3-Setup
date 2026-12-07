@@ -65,7 +65,7 @@ table{font-size:15px!important}th,td{padding:5px 8px!important}code{font-size:13
  <div class="down"><span>free cap reached</span></div>
  <div class="step"><div class="num">6</div><div class="card k5"><div class="t">OpenCode Go · DeepSeek V4.1 Flash</div><div class="m">very last resort; next agent deep-reviews OpenCode's work</div><span class="pill">variant default</span></div></div>
 </div>
-<div class="card k4" style="margin-top:14px"><div class="t">Safety net: limit watchdog</div><div class="m">A limit hit mid-turn that no check caught stops the thread with an error. Every 2 min a timer finds it and a Claude Haiku helper switches <b>the same thread</b> to the next free provider (history kept).</div><span class="pill">agent-usage --watchdog</span><span class="pill">systemd timer</span></div>
+<div class="card k4" style="margin-top:14px"><div class="t">Safety net: watchdog</div><div class="m">Every 2 min a timer finds stopped threads and keeps them going in <b>the same thread</b> (history kept). Usage limit → next free provider. Other error → retry once, then the next provider, then left for you.</div><span class="pill">agent-usage --watchdog</span><span class="pill">systemd timer</span></div>
 </section></div><div><section>
 <h2>2 · Helper agents (parallel work always goes here)</h2>
 <p class="sub">The main agent plans, does the hard code and checks the helpers. Up to 20 at once via delegate_task. Pick the first one that fits and still has usage left.</p>

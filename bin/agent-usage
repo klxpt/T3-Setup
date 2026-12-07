@@ -351,6 +351,7 @@ LIMIT_RE = re.compile(r"quota|usage limit|rate.?limit|limit (?:was )?reached|rea
                       r"|billed from your balance|resets in|\b429\b|too many requests", re.I)
 WATCH_STATE = os.path.expanduser("~/.cache/agent-usage/watchdog.json")
 WATCH_MAX_AGE_S = 24 * 3600   # older failures are left to the owner
+WATCH_TRIES = 2               # other failures: 1st retry on the same provider, 2nd on the next one, then stop
 FAILED_FULL_S = 3600          # a provider that just failed counts as full for an hour
 
 
@@ -382,19 +383,31 @@ def _ts(iso):
     return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
 
 
-def switch_message(tid, me, nxt, reason):
+def retry_step(tries, now, known):
+    """For a failure that isn't a usage limit, given (count, first time) of earlier tries in the last day:
+    ("retry" | "switch" | "stop", the new tries entry)."""
+    n, first = tries or (0, now)
+    if now - first > WATCH_MAX_AGE_S:
+        n, first = 0, now
+    if n >= WATCH_TRIES or (n == 1 and not known):
+        return "stop", [n, first]
+    return ("retry" if n == 0 else "switch"), [n + 1, first]
+
+
+def switch_message(tid, me, nxt, reason, limit=True):
     inst, model, opts = T3[nxt]
     sel = {"instanceId": inst, "model": model, **({"options": opts} if opts else {})}
     intro = (f"You are running {model} in {APPS[nxt]}. For usage-limit checks you are {nxt}: run "
              f"`agent-usage --check {nxt}`.")
-    body = (f" The previous agent ({me}) stopped mid-turn on its usage limit. Read this thread's latest messages "
+    why = "on its usage limit" if limit else f"with an error twice ({reason[:200]!r})"
+    body = (f" The previous agent ({me}) stopped mid-turn {why}. Read this thread's latest messages "
             "and the project's handover notes, review what the previous agent changed since its last commit "
             "(git status, git diff, recent commits) as your rules say for taking over, then continue the task "
             "where it stopped.")
     if PROV.get(me, {}).get("deep_review"):
         body += " It ran on a weaker model: do the deep review from your global rules first."
     return (f"You are the owner's limit watchdog helper (T3-Setup, `agent-usage --watchdog`). Thread `{tid}` "
-            f"stopped because {me} hit its usage limit ({reason[:200]!r}). Edit no files. Do exactly this:\n"
+            f"stopped because {me} {'hit its usage limit' if limit else 'failed twice'} ({reason[:200]!r}). Edit no files. Do exactly this:\n"
             f"1. Call `t3_thread_configure` on `{tid}` with `modelSelection`: {json.dumps(sel)} (retry without "
             "`options` if rejected).\n"
             f"2. Call `t3_thread_send` on `{tid}` with `mode: \"auto\"` and `message`: {json.dumps(intro + body)}\n"
@@ -408,22 +421,43 @@ def watchdog(dry=False):
     except (OSError, ValueError):
         state = {}
     handled, failed = state.setdefault("handled", {}), state.setdefault("failed", {})
+    tries = state.setdefault("tries", {})
     seen = set()
     for d in sorted(glob.glob(os.path.expanduser(os.environ.get("AGENT_USAGE_PROJECTS", "~/Projects/*/")))):
         for t in (_t3(["list"], d) if os.path.isdir(os.path.join(d, ".git")) else None) or []:
             tid, run = t["threadId"], t.get("latestRunId")
             if tid in seen or t.get("status") != "failed" or t.get("parentThreadId") or t.get("settled") \
-                    or t.get("snoozed") or handled.get(tid) == run or now - _ts(t["updatedAt"]) > WATCH_MAX_AGE_S:
+                    or t.get("snoozed") or handled.get(tid) == run or now - _ts(t["updatedAt"]) > WATCH_MAX_AGE_S \
+                    or t.get("title", "").startswith("Watchdog:"):
                 continue
             seen.add(tid)
             show = _t3(["show", tid, "--messages", "2"], d) or {}
             said = [m.get("text") or "" for m in show.get("messages", []) if m.get("role") == "assistant"]
             reason = " ".join([show.get("error") or "", *said[-1:]]).strip()
             me = provider_of(t.get("providerInstanceId"), t.get("model"))
-            if not LIMIT_RE.search(reason) or me is None:
-                handled[tid] = run  # another kind of failure: the owner's call
-                continue
-            failed[me] = max(failed.get(me, 0), _ts(t["updatedAt"]))
+            limit = bool(LIMIT_RE.search(reason))
+            if not limit:
+                step, entry = retry_step(tries.get(tid), now, me is not None)
+                if step == "stop":
+                    handled[tid] = run
+                    print(f"{tid}: failed again ({reason[:120]!r}); left for the owner")
+                    continue
+                if not dry:
+                    tries[tid] = entry
+                if step == "retry":  # first time: the same provider tries again, in the same thread
+                    print(f"{tid} ({t.get('title', '')[:50]}): failed, retrying on {me}" + (" (dry run)" if dry else ""))
+                    if not dry:
+                        msg = (f"The last run stopped with an error: {reason[:300]!r}. Check what state the work is in "
+                               "(git status, the last messages), then continue the task where it stopped.")
+                        res = subprocess.run(["t3", "thread", "send", tid, "-"], input=msg, cwd=d,
+                                             capture_output=True, text=True, timeout=120)
+                        if res.returncode == 0:
+                            handled[tid] = run
+                        else:
+                            print(f"  retry failed: {res.stderr.strip()[:300]}")
+                    continue
+            else:
+                failed[me] = max(failed.get(me, 0), _ts(t["updatedAt"]))
             full = lambda n: n == me or now - failed.get(n, 0) < FAILED_FULL_S
             used = {n: 1.0 if full(n) else usage(n, now) for n in ORDER + LAST}
             nxt = takeover(me, used, claude_usage(now)[1])
@@ -432,12 +466,13 @@ def watchdog(dry=False):
                 continue
             # A cheap helper that follows tool steps reliably; never the provider that just failed.
             helper = (T3[claude_name()][0], "claude-haiku-5-5") if me != claude_name() else ("codex", "gpt-6-luna")
-            print(f"{tid} ({t.get('title', '')[:50]}): {me} hit its limit -> {nxt}" + (" (dry run)" if dry else ""))
+            print(f"{tid} ({t.get('title', '')[:50]}): {me} {'hit its limit' if limit else 'failed twice'} -> {nxt}"
+                  + (" (dry run)" if dry else ""))
             if dry:
                 continue
             res = subprocess.run(["t3", "thread", "start", "--provider", helper[0], "--model", helper[1],
-                                  "--title", f"Limit watchdog: {me} -> {nxt}", ".", "-"],
-                                 input=switch_message(tid, me, nxt, reason), cwd=d, capture_output=True, text=True,
+                                  "--title", f"Watchdog: {me} -> {nxt}", ".", "-"],
+                                 input=switch_message(tid, me, nxt, reason, limit), cwd=d, capture_output=True, text=True,
                                  timeout=120)
             if res.returncode == 0:
                 handled[tid] = run
@@ -792,6 +827,10 @@ def self_test():
     assert takeover("oc", full, False) is None and takeover("oc", {**full, "codex": 0.1}, False) == "codex"
     assert takeover("claude", full, True) == "claude" and takeover("codex", full, False) == "oc"
     assert "t3_thread_configure" in switch_message("T", "claude", "oc", "quota")
+    assert "failed twice" in switch_message("T", "claude", "oc", "boom", limit=False)
+    assert retry_step(None, 100, True) == ("retry", [1, 100])
+    assert retry_step([1, 100], 200, True) == ("switch", [2, 100]) and retry_step([1, 100], 200, False)[0] == "stop"
+    assert retry_step([2, 100], 200, True)[0] == "stop" and retry_step([2, 100], 100 + 2 * WATCH_MAX_AGE_S, True)[0] == "retry"
     assert "deep review" in switch_message("T", "oc", "claude", "q") and "deep review" not in switch_message("T", "claude", "oc", "q")
     print("self-test passed")
 
