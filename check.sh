@@ -121,6 +121,15 @@ fi
 if installed antigravity agy && integration ponytail-antigravity; then
   check "Ponytail in Antigravity" bash -c 'cd "$HOME" && agy plugin list </dev/null 2>/dev/null | grep -q "ponytail (enabled"'
 fi
+if installed codex; then
+  check "superpowers off in Codex" grep -Fq '[plugins."superpowers@openai-curated-remote"]' "${CODEX_HOME:-$HOME/.codex}/config.toml"
+fi
+if installed opencode; then
+  check "OpenCode 2.0.18 or later (T3 Code needs it)" bash -c 'printf "%s\n%s\n" 2.0.18 "$(opencode --version | grep -oE "[0-9]+(\.[0-9]+)+")" | sort -VC'
+fi
+if installed teamclaude; then
+  check "claude alias through teamclaude" grep -Fq "alias claude='teamclaude run --'" "$HOME/.bashrc"
+fi
 if installed opencode && integration ponytail-opencode; then
   check "Ponytail in OpenCode" grep -q '@dietrichgebert/ponytail' "$CFG/opencode/opencode.json" "$CFG/opencode/opencode.jsonc"
 fi

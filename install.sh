@@ -71,6 +71,10 @@ for rc in "$HOME/.profile" "$HOME/.bashrc"; do
   path_line='export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.opencode/bin:$HOME/.grok/bin:$PATH"'
   grep -Fxq "$path_line" "$rc" 2>/dev/null || printf '\n%s\n' "$path_line" >> "$rc"
 done
+# Interactive `claude` goes through teamclaude's account pool.
+if selected teamclaude && ! grep -Fq "alias claude='teamclaude run --'" "$HOME/.bashrc" 2>/dev/null; then
+  printf "\n# teamclaude alias\nalias claude='teamclaude run --'\n" >> "$HOME/.bashrc"
+fi
 
 claude_dirs=()
 for d in claude-default claude-max claude-pro; do
@@ -90,6 +94,8 @@ fi
 if selected t3code && ! have t3; then from_script sh https://t3.codes/install.sh; fi
 if selected antigravity && ! have agy; then from_script bash https://antigravity.google/cli/install.sh; fi
 if selected opencode && ! have opencode; then from_script bash https://opencode.ai/install --no-modify-path; fi
+# T3 Code needs OpenCode 2.0.18 or later.
+if selected opencode && have opencode && [ "$(opencode --version 2>/dev/null | grep -oE '[0-9]+' | head -1)" -lt 2 ]; then opencode upgrade --major; fi
 if selected grok && ! have grok; then from_script bash https://x.ai/cli/install.sh; fi
 if selected serena && ! have uvx; then from_script sh https://astral.sh/uv/install.sh; fi
 
@@ -204,6 +210,11 @@ if selected ponytail; then
   if selected codex && ! codex plugin list </dev/null 2>/dev/null | grep 'ponytail@ponytail' >/dev/null; then
     codex plugin marketplace list 2>/dev/null | grep ponytail >/dev/null || codex plugin marketplace add DietrichGebert/ponytail
     codex plugin add ponytail@ponytail
+  fi
+  codex_toml="${CODEX_HOME:-$HOME/.codex}/config.toml"
+  if selected codex && ! grep -Fq '[plugins."superpowers@openai-curated-remote"]' "$codex_toml" 2>/dev/null; then
+    # OpenAI's curated plugins bring superpowers back; the owner dropped it everywhere.
+    printf '\n[plugins."superpowers@openai-curated-remote"]\nenabled = false\n' >> "$codex_toml"
   fi
   if selected antigravity && ! (cd "$HOME" && agy plugin list </dev/null 2>/dev/null | grep 'ponytail (enabled' >/dev/null); then
     (cd "$HOME" && agy plugin install https://github.com/DietrichGebert/ponytail)
