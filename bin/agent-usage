@@ -389,16 +389,22 @@ Skip filler and long explanations unless the owner asks for detail.
 
 ## Token economy
 Cut tokens without hurting the work:
+- Load only the tools, skills and add-ons a task needs and leave the rest off (no `superpowers`
+  add-on; keep only the project's MCP servers that help).
 - Send no status or play-by-play messages while working: keep tool calls going and give one final
   reply (one short line only if a step is long or needs a decision).
 - Keep output short: `grep`/`tail` long command output, run tests with a quiet reporter, show only
   the failures.
-- Read narrowly: search first, read only the ranges you need, and never re-read a file you just
-  edited.
+- Read narrowly: search first (Serena/MCP symbol tools, grep), read only the ranges you need, and
+  never re-read a file you just edited.
+- Use helper agents and subagents only for work that is genuinely parallel or isolated, and run
+  them on the cheapest suitable models (DeepSeek, Haiku, Sonnet, lower GPT/Gemini tiers).
+- Set reasoning effort yourself, dynamically: lower for routine questions and small fixes, higher
+  for building and reviews. Never ask the owner about it.
 - Keep the prompt cache warm: do not edit these global rule files or switch models in a thread
   mid-session unless a handoff needs it (both re-read the whole context at full price).
-- Lower reasoning effort for routine questions and small fixes; keep it high for building and
-  reviews, where the app exposes the setting.
+- Keep each project's rule files short: standing rules stay in `CLAUDE.md`/`AGENTS.md`; move
+  commands, folder layouts and reference detail into `docs/` and link to them.
 
 ## Spec and mockups
 The project's spec and its approved mockups are the source of truth: build what they say, and
@@ -541,7 +547,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)

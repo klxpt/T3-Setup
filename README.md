@@ -17,12 +17,14 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
   DeepSeek V4.1 Flash, which hands the work back as soon as anything better is free again.
 - **The same rules for every agent** (`agent-usage --install` writes them from one template):
   project files, co-author lines, concise scannable replies (needs-you steps first, short summary,
-  heads-up), spec and mockups, questions first and in a choice box, away mode
+  heads-up), token economy (no play-by-play, short output, narrow reads, cheapest helper models,
+  short project rule files), spec and mockups, questions first and in a choice box, away mode
   (keep building without questions overnight), a ponytail review of the previous agent's work
   after every handoff, a deep review of the whole branch before every pull request (and of a
   weaker model's work when taking over), and Opus by default with Fable only where the owner chose it.
-- **ponytail** (simplest working code) in every agent, at level **full** by default (a global rule), and **superpowers** (skills for planning,
-  debugging, testing and reviews) in Claude, Codex and Antigravity.
+- **ponytail** (simplest working code) in every agent, at level **full** by default (a global rule).
+  The extra **superpowers** add-on is no longer installed (it was sent with every request); existing
+  installs are disabled.
 - **More providers in one place.** The provider list, its order, models and rule files are in
   `providers.json`; OpenCode (free models) and Grok Build are ready there, switched off.
 
@@ -62,7 +64,7 @@ cd ~/Projects/T3-Setup && ./install.sh
 It installs Claude Code, Codex, teamclaude, the Antigravity CLI and uv (for Serena), and offers
 OpenCode and Grok Build. It copies the script, writes the rules, settings, hooks and services,
 adds the MCP servers and providers to T3 Code (stopping it for a moment), installs the plugins
-(ponytail everywhere, superpowers in Claude, Codex and Antigravity), turns on `linger` (asks for sudo once)
+(ponytail everywhere), turns on `linger` (asks for sudo once)
 and sets your git name and email. One Claude config folder per Claude subscription: `.claude-max` and
 `.claude-pro` by default, or set `CLAUDE_DIRS=".claude-a .claude-b"` before running it.
 

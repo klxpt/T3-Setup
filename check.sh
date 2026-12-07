@@ -43,18 +43,16 @@ while read -r f; do
 done <<< "$rules"
 sed 's/^off /    off: /' /tmp/agent-check-off.$$; rm -f /tmp/agent-check-off.$$
 
-echo "Plugins (ponytail, superpowers)"
+echo "Plugins (ponytail)"
 check "ponytail in Codex" sh -c 'codex plugin list 2>/dev/null | grep -q ponytail@ponytail'
 check "ponytail in Antigravity" sh -c "cd \$HOME && $BIN/agy plugin list 2>/dev/null | grep -q ponytail"
-check "superpowers in Codex" sh -c "codex plugin list 2>/dev/null | grep -q 'superpowers@openai-curated-remote *installed'"
-check "superpowers in Antigravity" sh -c "cd \$HOME && $BIN/agy plugin list 2>/dev/null | grep -q superpowers"
 command -v opencode >/dev/null && check "ponytail in OpenCode" grep -q ponytail "$HOME/.config/opencode/opencode.jsonc"
 command -v grok >/dev/null && check "ponytail in Grok Build" grep -q 'enabled = \[.*ponytail' "$HOME/.grok/config.toml"
 
 echo "Claude plugins"
 for d in ${CLAUDE_DIRS:-.claude-max .claude-pro}; do
   list="$(CLAUDE_CONFIG_DIR=$HOME/$d claude plugin list 2>/dev/null)"
-  for p in ponytail superpowers; do
+  for p in ponytail; do
     n=$(grep -c "$p@" <<< "$list")
     if [ "$n" = 1 ]; then pass "~/$d: $p"
     elif [ "$n" = 0 ]; then fail "~/$d: $p missing (./install.sh)"
