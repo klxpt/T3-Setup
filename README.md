@@ -18,7 +18,7 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
   (keep building without questions overnight), a ponytail review of the previous agent's work
   after every handoff, a deep review of the whole branch before every pull request (and of a
   weaker model's work when taking over), and Opus by default with Fable only where the owner chose it.
-- **ponytail** (simplest working code) in every agent, and **superpowers** (skills for planning,
+- **ponytail** (simplest working code) in every agent, at level **full** by default (a global rule), and **superpowers** (skills for planning,
   debugging, testing and reviews) in Claude, Codex and Antigravity.
 - **More providers in one place.** The provider list, its order, models and rule files are in
   `providers.json`; OpenCode (free models) and Grok Build are ready there, switched off.

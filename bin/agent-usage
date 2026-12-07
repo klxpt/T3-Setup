@@ -347,6 +347,11 @@ none does, run `agent-usage --model {me}` to look it up; never guess:
 Use your real model's name; the address is your model maker's (Anthropic, OpenAI, Google). This
 replaces any other co-author line your app suggests. The author stays git's configured user.
 
+## Ponytail
+Work in Ponytail mode at level **full** by default, in every session and every project (Claude:
+the `ponytail:ponytail` skill; Codex: `$ponytail:ponytail`; in an app without it, follow its
+rule: the smallest complete change). Change the level only when the owner asks.
+
 ## Spec and mockups
 The project's spec and its approved mockups are the source of truth: build what they say, and
 check your pages against the mockups. If the spec, a mockup and the code disagree, or the spec is
@@ -483,7 +488,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "away mode" in t
     assert FABLE not in handoff_text("claude", 0.99, "codex")
     assert "--check antigravity-claude" in handoff_text("antigravity", 0.99, "antigravity-claude")
     assert threshold_of("claude") == 0.9 and threshold_of("codex") == 0.95  # SAMPLE; the real file sets codex 0.85
