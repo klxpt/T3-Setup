@@ -226,7 +226,9 @@ def handoff_text(me, mine, nxt):
         "name, the files involved, the spec sections and mockups that apply, and any open questions. It must "
         "start with 'Check out branch <name> and read the project's rules first.', say whether away mode is "
         "on (if it is, the next agent keeps going without questions too), and name the commit "
-        "range you made this session (first..last), which the next agent reviews before going on. If the "
+        "range you made this session (first..last), which the next agent reviews before going on, and "
+        "carry the model history (each model so far: model and app, when it took over, from which model, "
+        "why, and which part it did; add your own line ending now). If the "
         "project has a prompts folder (for example docs/prompts/), save it there.",
         "4. Commit all work (including notes and prompt) on your branch and push it (never to main). Follow the "
         "project's own rules (CLAUDE.md / AGENTS.md) for branches and commits.",
@@ -577,6 +579,13 @@ Keep every reply very concise and scannable (no walls of text or play-by-play na
 - **Heads-up (if anything):** anything needing attention — risks, skipped checks, away-mode choices or blockers — one short line each.
 Skip filler and long explanations unless the owner asks for detail.
 
+**Model history in the final message:** when a task, session or project part ends, the final
+message also lists every model that worked on it, oldest first, one line each: the model and app
+(for example Claude Opus 5.5 (Claude Code)), when it took over (date and time with time zone), the
+model it took over from (or "started"), why (usage limit, stuck, the owner's choice) and which part
+of the work it did (step, branch, commit range). Take the earlier lines from the continuation
+prompt and the handover notes; never guess one you can't find (write "unknown").
+
 ## Token economy
 Cut tokens without hurting the work:
 - Load only the tools, skills and add-ons a task needs and leave the rest off (no `superpowers`
@@ -817,8 +826,8 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
-    assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
     assert FABLE not in handoff_text("claude", 0.99, "codex")
