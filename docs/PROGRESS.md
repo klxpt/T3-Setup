@@ -1,2 +1,2 @@
-Quota handoffs now label the receiving and outgoing T3 threads.
+Quota handoffs now switch the same T3 Code thread in place via an async `delegate_task` (`t3_thread_wait` → `t3_thread_configure` → `t3_thread_send` with `freshContext: true`), falling back to `t3_thread_launch` + `(Current)`/`(Handoff)` labels only if `delegate_task` is unavailable.
 Fixed Codex 5h vs 7d reset selection after usage_limit_exceeded and deduped parallel PostToolUse hooks with flock.

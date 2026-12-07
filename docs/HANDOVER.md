@@ -1,1 +1,1 @@
-Branch handoff-thread-titles updates the quota handoff instructions in bin/agent-usage.
+Main branch: quota handoffs now switch the same T3 Code thread in place via async `delegate_task` (`t3_thread_wait` → `t3_thread_configure` → `t3_thread_send` with `freshContext: true`), keeping `t3_thread_launch` + `(Current)`/`(Handoff)` as fallback. Installed to `~/.local/bin/agent-usage` and all global agent rule files; `./check.sh` passes.

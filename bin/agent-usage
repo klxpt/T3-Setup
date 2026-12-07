@@ -232,27 +232,44 @@ def handoff_text(me, mine, nxt):
     target = claude_name() if nxt == "claude-api" else nxt
     inst, model, opts = T3[target]
     note = " (its subscriptions are full, so it will run on the Claude API credit: the last resort)" if nxt == "claude-api" else ""
-    return "\n".join([head, f"Hand the work to {target}{note}.", *common,
-        f"5. Start a new T3 Code thread with the t3_thread_launch tool: title '(Current) <task>', generateTitle false, "
-        f"modelSelection {json.dumps({"instanceId": inst, "model": model, "options": opts})}, message = the continuation "
-        "prompt, same project (omit projectId). Begin the message with: 'You are running "
-        f"{model} in {APPS[target]}. For usage-limit checks you are {target}: run "
+    intro = (
+        f"You are running {model} in {APPS[target]}. For usage-limit checks you are {target}: run "
         f"`agent-usage --check {target}`."
         + (f" The previous agent ran on {me}, a weaker model: before anything else, do the deep review "
            "from your global rules (\"Deep review\") of everything it changed."
            if PROV.get(me, {}).get("deep_review") else "")
-        + "' (if t3_thread_launch rejects the options, retry "
-        "without them). If you work in a worktree, pass workspaceStrategy "
-        "{\"type\": \"existing_worktree\", \"worktreePath\": \"<your folder>\"}."
-        + (f" Use model \"{PROV[target]['owner_choice_model']}\" instead only if the owner chose it for the "
-           "part being continued (it says so in the project's PROGRESS or HANDOVER notes, or in the prompt "
-           "you were given); then say so in the continuation prompt."
-           if PROV[target].get("owner_choice_model") else ""),
-        "6. After the new thread starts successfully, use t3_thread_update (action rename, omit threadId) "
-        "to prefix this outgoing thread's existing title with (Handoff). Replace any leading (Current) or "
-        "(Handoff) markers so titles have exactly one status prefix. Tell the user in one line which thread took over (its link), then stop working.",
-        "If t3_thread_launch is not available to you: do 1-4, tell the user the prompt is ready and to "
-        f"start it in a new {target} thread, then stop."])
+    )
+    owner_note = (
+        f" Use model \"{PROV[target]['owner_choice_model']}\" instead only if the owner chose it for the "
+        "part being continued (it says so in the project's PROGRESS or HANDOVER notes, or in the prompt "
+        "you were given); then say so in the continuation prompt."
+        if PROV[target].get("owner_choice_model") else ""
+    )
+    ms = json.dumps({"instanceId": inst, "model": model, "options": opts})
+    dt_target = json.dumps({"providerInstanceId": inst, "model": model, "options": opts})
+    return "\n".join([head, f"Hand the work to {target}{note}.", *common,
+        "5. Switch THIS same T3 Code thread in place (do not open a new thread):\n"
+        "   a) Call `orchestrator_capabilities` (if you have not already in this thread) to read your "
+        "`parentThreadId` (= this thread's ID).\n"
+        f"   b) Start an async `delegate_task` (`mode: \"async\"`, `role: \"general\"`, title "
+        f"'Switch thread to {target}', `target`: {dt_target}; if rejected, retry without `options`){owner_note} "
+        "whose `task` tells the child:\n"
+        f"      \"Wait for thread <parentThreadId> to finish its active turn using `t3_thread_wait`, then "
+        f"call `t3_thread_configure` on `<parentThreadId>` with `modelSelection`: {ms} (retry without "
+        "`options` if rejected), then call `t3_thread_send` on `<parentThreadId>` with `mode: \"auto\"`, "
+        f"`freshContext: true`, and `message` beginning with '{intro}' followed by the full continuation "
+        "prompt. Do not edit any files; stop as soon as `t3_thread_send` succeeds.\"",
+        f"6. Tell the user in one line that {target} ({model}) is taking over in this thread, then "
+        "immediately end your turn without waiting (so `t3_thread_wait` completes and the child switches "
+        "this thread).",
+        f"Fallback if `delegate_task` is unavailable or fails: launch a new thread with `t3_thread_launch` "
+        f"(title '(Current) <task>', generateTitle false, modelSelection {ms}, same project, "
+        "`workspaceStrategy: {\"type\": \"existing_worktree\", \"worktreePath\": \"<your folder>\"}` if in "
+        f"a worktree, message beginning with '{intro}' + continuation prompt), then rename this outgoing "
+        "thread via `t3_thread_update` (`action: \"rename\"`, omit threadId, prefix `(Handoff)` replacing "
+        "any prior `(Current)`/`(Handoff)` prefix), tell the user the new thread's link, and stop. If "
+        "neither tool is available: do 1-4, tell the user the prompt is ready and to continue in a "
+        f"{target} thread, then stop."])
 
 
 def check(me):
@@ -438,8 +455,12 @@ Before each commit, and whenever a hook message says HANDOFF, run `agent-usage -
 (unless a continuation prompt named another name for you). If it prints HANDOFF, follow its steps
 exactly and then stop; if it prints OK, carry on. Don't run it more often than that. `agent-usage`
 alone shows every provider.
-On a T3 handoff, launch the receiving thread with (Current) before its task title. Once it starts,
-rename the outgoing thread with (Handoff) before its existing title. Replace any previous status prefix.
+On a T3 handoff, switch **this same thread** in place: read your `parentThreadId` from
+`orchestrator_capabilities`, launch an async `delegate_task` on the receiving provider that runs
+`t3_thread_wait` → `t3_thread_configure` → `t3_thread_send` (`mode: "auto"`, `freshContext: true`)
+with the continuation prompt, and end your turn immediately. Fall back to `t3_thread_launch`
+(`(Current)` on the new thread, `(Handoff)` on this outgoing thread via `t3_thread_update`) only if
+`delegate_task` is unavailable or fails.
 """
 
 def model_of(me):
@@ -504,7 +525,9 @@ def self_test():
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "away mode" in t
+    assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "(Current) <task>" in t and "t3_thread_update" in t and "(Handoff)" in t
+    assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
     assert "t3_thread_update" not in handoff_text("codex", 0.99, None)
     assert FABLE not in handoff_text("claude", 0.99, "codex")
     assert "--check antigravity-claude" in handoff_text("antigravity", 0.99, "antigravity-claude")
