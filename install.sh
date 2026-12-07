@@ -195,17 +195,17 @@ if selected ponytail; then
   for dir in "${claude_dirs[@]}"; do
     (
       export CLAUDE_CONFIG_DIR="$HOME/$dir"
-      if ! claude plugin list 2>/dev/null | grep 'ponytail@' >/dev/null; then
+      if ! claude plugin list </dev/null 2>/dev/null | grep 'ponytail@' >/dev/null; then
         claude plugin marketplace list 2>/dev/null | grep ponytail >/dev/null || claude plugin marketplace add DietrichGebert/ponytail
         claude plugin install ponytail@ponytail
       fi
     )
   done
-  if selected codex && ! codex plugin list 2>/dev/null | grep 'ponytail@ponytail' >/dev/null; then
+  if selected codex && ! codex plugin list </dev/null 2>/dev/null | grep 'ponytail@ponytail' >/dev/null; then
     codex plugin marketplace list 2>/dev/null | grep ponytail >/dev/null || codex plugin marketplace add DietrichGebert/ponytail
     codex plugin add ponytail@ponytail
   fi
-  if selected antigravity && ! (cd "$HOME" && agy plugin list 2>/dev/null | grep 'ponytail (enabled' >/dev/null); then
+  if selected antigravity && ! (cd "$HOME" && agy plugin list </dev/null 2>/dev/null | grep 'ponytail (enabled' >/dev/null); then
     (cd "$HOME" && agy plugin install https://github.com/DietrichGebert/ponytail)
   fi
   if selected opencode; then settings opencode; fi
@@ -218,7 +218,7 @@ if selected ponytail; then
 fi
 
 if selected antigravity; then
-  if (cd "$HOME" && agy plugin list 2>/dev/null | grep 'superpowers (enabled' >/dev/null); then
+  if (cd "$HOME" && agy plugin list </dev/null 2>/dev/null | grep 'superpowers (enabled' >/dev/null); then
     (cd "$HOME" && agy plugin disable superpowers)
   fi
   settings antigravity

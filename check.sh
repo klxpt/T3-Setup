@@ -96,7 +96,7 @@ for dir in .claude .claude-max .claude-pro; do
     fi
   fi
   if integration "ponytail-$part"; then
-    list="$(CLAUDE_CONFIG_DIR="$HOME/$dir" claude plugin list 2>/dev/null)"
+    list="$(CLAUDE_CONFIG_DIR="$HOME/$dir" claude plugin list </dev/null 2>/dev/null)"
     check "~/$dir Ponytail installed once" test "$(grep -c 'ponytail@' <<< "$list")" = 1
     if [ "$part" = claude-max ]; then
       check "~/$dir status line setting" grep -q ponytail-statusline.sh "$settings"
@@ -115,11 +115,11 @@ if installed codex; then
     fi
   fi
   if integration ponytail-codex; then
-    check "Ponytail in Codex" bash -c 'codex plugin list 2>/dev/null | grep -q ponytail@ponytail'
+    check "Ponytail in Codex" bash -c 'codex plugin list </dev/null 2>/dev/null | grep -q ponytail@ponytail'
   fi
 fi
 if installed antigravity agy && integration ponytail-antigravity; then
-  check "Ponytail in Antigravity" bash -c 'cd "$HOME" && agy plugin list 2>/dev/null | grep -q "ponytail (enabled"'
+  check "Ponytail in Antigravity" bash -c 'cd "$HOME" && agy plugin list </dev/null 2>/dev/null | grep -q "ponytail (enabled"'
 fi
 if installed opencode && integration ponytail-opencode; then
   check "Ponytail in OpenCode" grep -q '@dietrichgebert/ponytail' "$CFG/opencode/opencode.json" "$CFG/opencode/opencode.jsonc"

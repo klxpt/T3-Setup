@@ -16,6 +16,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-07 (Claude Opus 5.5, with Codex Sol/Luna helpers): OpenCode 2 + Go connected, OpenCode Go per-task model picks, always-subagents rule, T3 Code setup rule, full setup capture + `docs/VPS-SETUP.md`, plugin-list stdin hang fixed.
 
 - 2026-12-07 · Added templates for Ubuntu/T3 systemd setup, Claude profiles, TeamClaude,
   Antigravity and OpenCode, plus a clean-home config regression test.
