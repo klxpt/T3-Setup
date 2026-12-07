@@ -86,25 +86,40 @@ def claude_usage(now):
     return _parse_claude_accounts(accounts, now)
 
 
+def _codex_reading(lines):
+    """(timestamp, used, reset) of a Codex log's newest real reading; used is 1.0 when a usage-limit
+    error came after it. Codex also logs other buckets (e.g. "premium") with empty windows: skip them."""
+    best, hit = None, False
+    for line in lines:
+        if '"rate_limits"' in line:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            rl = _find(d, "rate_limits") or {}
+            win = [rl.get(k) for k in ("primary", "secondary") if rl.get(k)]
+            if not win:
+                continue
+            reset = max((w.get("resets_at") or 0) for w in win) or None
+            best, hit = (d.get("timestamp") or "", [((w.get("used_percent") or 0) / 100, w.get("resets_at")) for w in win], reset), False
+        elif best and "usage_limit_exceeded" in line:
+            hit = True
+    if not best:
+        return None
+    ts, pairs, reset = best
+    return ts, (pairs + [(1.0, reset)] if hit else pairs)
+
+
 def codex_usage(now):
+    """Used fraction from the newest reading in the last few Codex session logs (subagents log their own)."""
     files = sorted(glob.glob(os.path.expanduser("~/.codex/sessions/*/*/*/*.jsonl")), key=os.path.getmtime, reverse=True)
-    for f in files[:5]:
-        last = None
+    readings = []
+    for f in files[:8]:
         with open(f, errors="replace") as fh:
-            for line in fh:
-                if '"rate_limits"' in line:
-                    last = line
-        if not last:
-            continue
-        try:
-            rl = _find(json.loads(last), "rate_limits")
-        except ValueError:
-            continue
-        if not rl:
-            continue
-        win = [rl.get(k) or {} for k in ("primary", "secondary")]
-        return _used([((w.get("used_percent") or 0) / 100, w.get("resets_at")) for w in win if w], now)
-    return None
+            r = _codex_reading(fh)
+        if r:
+            readings.append(r)
+    return _used(max(readings)[1], now) if readings else None
 
 
 def _find(obj, key):
@@ -196,7 +211,8 @@ def handoff_text(me, mine, nxt):
                 "(last resort; teamclaude switches by itself). Work in small, committed steps.")
     common = [
         "Stop new work immediately and batch steps 1-4 into 1-2 turns so you do not run out of quota mid-handoff:",
-        "1. Stop cleanly at the current point (cancel background runs if needed); never leave the build broken.",
+        "1. Stop cleanly at the current point: stop your subagents and background runs first (they keep using "
+        "the same quota); never leave the build broken.",
         "2. If the project keeps handover notes (for example docs/HANDOVER.md, docs/PROGRESS.md), update "
         "them briefly as its rules say.",
         "3. Write a concise continuation prompt for the next agent: the task, what is done, what is next, the branch "
@@ -470,7 +486,7 @@ def self_test():
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "away mode" in t
     assert FABLE not in handoff_text("claude", 0.99, "codex")
     assert "--check antigravity-claude" in handoff_text("antigravity", 0.99, "antigravity-claude")
-    assert threshold_of("claude") == 0.9 and threshold_of("codex") == 0.95
+    assert threshold_of("claude") == 0.9 and threshold_of("codex") == 0.95  # SAMPLE; the real file sets codex 0.85
     assert "threshold 90%" in handoff_text("claude", 0.91, "codex")
     assert next_provider("codex", f(claude=0.91, codex=0.96), True) == "antigravity"  # skips claude over its 90% threshold
     assert _parse_claude_accounts([
@@ -482,6 +498,11 @@ def self_test():
         {"type": "oauth", "status": "active", "disabled": True, "quota": {"unified5h": 0.1}},
         {"type": "apikey", "status": "active", "disabled": False, "unavailable": None},
     ], now=100) == (1.0, True)
+    rl = lambda p, r=10**10, lid="codex": json.dumps({"timestamp": "t", "payload": {"rate_limits": {"limit_id": lid, "primary": p if p is None else {"used_percent": p, "resets_at": r}, "secondary": None}}})
+    assert _used(_codex_reading([rl(96), rl(None, lid="premium")])[1], 0) == 0.96  # empty bucket last: skipped
+    assert _used(_codex_reading([rl(80), '{"error":{"codex_error_info":"usage_limit_exceeded"}}'])[1], 0) == 1.0
+    assert _used(_codex_reading([rl(80, r=50), "usage_limit_exceeded"])[1], 100) == 0.0  # past its reset
+    assert _codex_reading([rl(None, lid="premium")]) is None
     print("self-test passed")
 
 

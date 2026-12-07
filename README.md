@@ -8,7 +8,7 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
   every Claude account (Max, Pro, ...) behind one local proxy and moves to the next account at 98%
   of a limit. An Anthropic API key with the Max plan's monthly API credits comes last.
 - **Handoffs between providers.** When an agent's provider reaches its threshold (90% for Claude,
-  leaving headroom before teamclaude's 98% cutoff; 95% for the others), it commits, pushes, writes a
+  leaving headroom before teamclaude's 98% cutoff; 85% for Codex, whose parallel subagents can use 10% in a minute; 95% for the others), it commits, pushes, writes a
   continuation prompt and starts a new T3 Code thread on the next
   provider: Claude (Opus 5.5) → Codex (GPT-6.2 Astra) → Antigravity (Gemini 4 Neon) → Antigravity's
   Claude pool (Opus 5.5) → Claude. Then the Claude API credit, and only after that OpenCode's free
