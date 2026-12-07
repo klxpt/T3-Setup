@@ -34,6 +34,8 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
 
 Create logins and credentials on each server using the VPS guide.
 
+![How the T3 Code setup works](docs/setup-map.png)
+
 ## Install
 
 Follow the [VPS setup guide](docs/VPS-SETUP.md) for the Oracle VM, a separate development
