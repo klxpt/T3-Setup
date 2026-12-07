@@ -189,7 +189,10 @@ def next_provider(me, used, api):
     For a last-resort `me`, only something better counts (None: stay)."""
     free = lambda n: used.get(n) is None or used[n] < threshold_of(n)
     i = ORDER.index(me) if me in ORDER else len(ORDER)
-    for name in ORDER[i + 1:] + ORDER[:i]:
+    rotated = ORDER[i + 1:] + ORDER[:i]
+    here = T3.get(me, (None,))[0]
+    sibs = [n for n in rotated if here is not None and T3.get(n, (None,))[0] == here]
+    for name in sibs + [n for n in rotated if n not in sibs]:
         if free(name):
             return name
     if api:
@@ -240,9 +243,8 @@ def handoff_text(me, mine, nxt):
            if PROV.get(me, {}).get("deep_review") else "")
     )
     owner_note = (
-        f" Use model \"{PROV[target]['owner_choice_model']}\" instead only if the owner chose it for the "
-        "part being continued (it says so in the project's PROGRESS or HANDOVER notes, or in the prompt "
-        "you were given); then say so in the continuation prompt."
+        f" If the continued work gets hard and you are stuck or unsure, use model "
+        f"\"{PROV[target]['owner_choice_model']}\" (Claude Max only); note it in the continuation prompt."
         if PROV[target].get("owner_choice_model") else ""
     )
     ms = json.dumps({"instanceId": inst, "model": model, "options": opts})
@@ -408,7 +410,8 @@ Cut tokens without hurting the work:
 
 ## Model tiers
 - High-effort coding, debugging, review and design: the strongest model available (Claude Opus
-  5.5, Gemini 4 Neon, GPT-6.2 Sol). Use GPT-6.2 Astra only for the hardest cross-service work.
+  5.5, Gemini 4 Neon, GPT-6.2 Sol). Use GPT-6.2 Astra only for the hardest cross-service work, and
+  Claude Fable 5.2 (Claude Max only) when you are stuck or unsure.
 - Research, data gathering, GitHub and web lookups, summarising, classification, log triage and
   other low-effort work: a cheap model, ideally as a subagent, in parallel where useful. Cheapest
   first: OpenCode free models (DeepSeek V4.1 Flash Free, Nemotron 3.5 Lightning Free, MiMo V2.6
@@ -489,8 +492,8 @@ Trust nothing that was written or claimed, by you or anyone else:
 Open the pull request only after the deep review and its fixes are committed.
 
 ## Claude models
-Claude work runs on Claude Opus 5.5. Use Claude Fable 5.2 only for a part of a project the owner
-chose it for in a prompt; write that choice (which part, and that the owner chose it) into the
+Claude work runs on Claude Opus 5.5. Use Claude Fable 5.2 (Claude Max only) when you are stuck,
+when you are not sure how to proceed, or on the hardest part of a problem; note that choice in the
 project's PROGRESS and HANDOVER notes, so later sessions and handoffs keep it.
 
 ## Handoff when usage limits run low
@@ -517,6 +520,17 @@ def model_of(me):
     return "unknown here: use the model your app or prompt names"
 
 
+def pool_hint(p):
+    """One rule paragraph for an app with more than one billing pool (Antigravity Gemini/Claude)."""
+    if p.get("usage", {}).get("type") != "agy":
+        return ""
+    return ("\n## Antigravity pools\nThis app may run Gemini 4 Neon or Claude Opus 5.5. For usage-limit "
+            "checks, use the pool of the model named in your prompt: Gemini → `agent-usage --check "
+            "antigravity`; Claude → `agent-usage --check antigravity-claude`. If your pool is full and the "
+            "other Antigravity pool is free, switch model within Antigravity first (a handoff to the other "
+            "pool is the closest, cheapest move).\n")
+
+
 def install():
     deep = " or ".join(sorted({p["app"] for p in PROV.values() if p.get("deep_review")})) or "a weaker app"
     for me, p in PROV.items():
@@ -524,7 +538,7 @@ def install():
             path = os.path.expanduser(path)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as fh:
-                fh.write(RULE.format(me=me, app=APPS[me], deep=deep))
+                fh.write(RULE.format(me=me, app=APPS[me], deep=deep) + pool_hint(p))
             print("wrote", path)
 
 
@@ -548,7 +562,10 @@ def self_test():
     assert next_provider("claude", f(claude=0.97), True) == "codex"
     assert next_provider("codex", f(codex=0.99), True) == "antigravity"
     assert next_provider("antigravity", f(antigravity=0.96), True) == "antigravity-claude"
-    assert next_provider("antigravity-claude", f(antigravity_claude=0.97), True) == "claude"
+    assert next_provider("antigravity-claude", f(antigravity_claude=0.97), True) == "antigravity"  # sibling pool first
+    assert next_provider("antigravity-claude", f(antigravity=0.99, antigravity_claude=0.97), True) == "claude"
+    assert pool_hint(PROV["antigravity"]) and "--check antigravity-claude" in pool_hint(PROV["antigravity"])
+    assert pool_hint(PROV["codex"]) == ""
     assert next_provider("codex", f(claude=0.99, codex=0.99), True) == "antigravity"
     full = dict(claude=0.99, codex=0.99, antigravity=0.98, antigravity_claude=0.99)
     assert next_provider("codex", f(**full), True) == "claude-api"
@@ -566,7 +583,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
