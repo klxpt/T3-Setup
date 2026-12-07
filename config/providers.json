@@ -108,6 +108,25 @@
       ],
       "last_resort": true,
       "deep_review": true
+    },
+    {
+      "name": "opencode-free",
+      "app": "OpenCode",
+      "enabled": true,
+      "usage": {
+        "type": "none"
+      },
+      "t3": {
+        "instanceId": "opencode",
+        "model": "opencode/deepseek-v4.1-flash-free",
+        "options": {
+          "variant": "t3:default"
+        }
+      },
+      "rules": [],
+      "last_resort": true,
+      "deep_review": true,
+      "note": "OpenCode Zen's free models, no Go allowance used but a daily cap; only after OpenCode Go"
     }
   ]
 }

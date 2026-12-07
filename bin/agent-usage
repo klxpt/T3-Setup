@@ -456,7 +456,9 @@ Cut tokens without hurting the work:
   `qwen3.8-flash`; GitHub lookups, log triage and classification `deepseek-v4.1-flash`/
   `mimo-v2.6-flash`; scraping and extraction `qwen3.8-flash`/`glm-5.3-flash`; code review
   `glm-5.3-flash`/`deepseek-v4.1-flash`. When a task needs more than these, use Codex GPT-6 Luna
-  or Claude Haiku 5.5 from their own subscriptions.
+  or Claude Haiku 5.5 from their own subscriptions. OpenCode's free models (`opencode/<model>-free`,
+  outside Go, daily cap) are the very last choice, for subagents and handoffs alike: only when
+  OpenCode Go reports its limit reached.
   Details: T3-Setup `docs/OPENCODE-GO.md`.
 - **Always** run work that can go in parallel as subagents or parallel agents, never one after
   another yourself: building independent parts, running and fixing tests, research, scraping,
