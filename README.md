@@ -16,7 +16,8 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
   Claude pool (Opus 5.5) → Claude. Then the Claude API credit, and only after that OpenCode's free
   DeepSeek V4.1 Flash, which hands the work back as soon as anything better is free again.
 - **The same rules for every agent** (`agent-usage --install` writes them from one template):
-  project files, co-author lines, spec and mockups, questions first and in a choice box, away mode
+  project files, co-author lines, concise scannable replies (needs-you steps first, short summary,
+  heads-up), spec and mockups, questions first and in a choice box, away mode
   (keep building without questions overnight), a ponytail review of the previous agent's work
   after every handoff, a deep review of the whole branch before every pull request (and of a
   weaker model's work when taking over), and Opus by default with Fable only where the owner chose it.

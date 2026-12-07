@@ -382,6 +382,13 @@ Work in Ponytail mode at level **full** by default, in every session and every p
 the `ponytail:ponytail` skill; Codex: `$ponytail:ponytail`; in an app without it, follow its
 rule: the smallest complete change). Change the level only when the owner asks.
 
+## Replies to the owner
+Keep every reply very concise and scannable (no walls of text or play-by-play narration):
+- **Needs you (if anything):** numbered step-by-step actions for the owner first, one clear step per line.
+- **Done:** a tiny summary (2-5 short bullets) of what you changed and verified.
+- **Heads-up (if anything):** anything needing attention — risks, skipped checks, away-mode choices or blockers — one short line each.
+Skip filler and long explanations unless the owner asks for detail.
+
 ## Spec and mockups
 The project's spec and its approved mockups are the source of truth: build what they say, and
 check your pages against the mockups. If the spec, a mockup and the code disagree, or the spec is
@@ -524,7 +531,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "(Current) <task>" in t and "t3_thread_update" in t and "(Handoff)" in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
