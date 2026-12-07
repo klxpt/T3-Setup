@@ -1,0 +1,65 @@
+"""Regression checks for partial setups and preserving existing config."""
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SETUP = Path(__file__).resolve().parents[1] / "config/setup.py"
+
+
+class SetupTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name)
+        self.env = {
+            "HOME": str(self.home),
+            "PATH": os.environ["PATH"],
+        }
+
+    def run_setup(self, *args):
+        return subprocess.run([sys.executable, "-I", SETUP, *args], env=self.env, check=True)
+
+    def test_t3_partial_setup_keeps_manually_configured_mcp(self):
+        path = self.home / ".t3/userdata/settings.json"
+        path.parent.mkdir(parents=True)
+        existing = {"transport": {"headers": [{"name": "local", "value": "fixture"}]}}
+        path.write_text(json.dumps({"mcpServers": {"context7": existing}}))
+
+        for _ in range(2):
+            self.run_setup("t3", "write", str(self.home / ".t3"), "claude-pro")
+        config = json.loads(path.read_text())
+        self.assertEqual(config["mcpServers"], {"context7": existing})
+        self.assertEqual(list(config["providerInstances"]), ["claude_pro"])
+        self.assertEqual(config["providerInstances"]["claude_pro"]["config"]["homePath"], "~/.claude-pro")
+        self.run_setup("t3", "probe", str(self.home / ".t3"), "claude-pro")
+
+    def test_existing_claude_settings_and_hooks_survive(self):
+        path = self.home / ".claude-pro/settings.json"
+        path.parent.mkdir()
+        user_hook = {"hooks": [{"type": "command", "command": "custom-hook"}]}
+        path.write_text(json.dumps({"env": {"CUSTOM": "local"}, "hooks": {"PostToolUse": [user_hook]}}))
+
+        for _ in range(2):
+            self.run_setup("claude", ".claude-pro", "agent-usage")
+        config = json.loads(path.read_text())
+        self.assertEqual(config["env"], {"CUSTOM": "local"})
+        hooks = config["hooks"]["PostToolUse"]
+        self.assertEqual(len(hooks), 2)
+        self.assertEqual(hooks[0], user_hook)
+        self.assertIn("agent-usage --hook claude", hooks[1]["hooks"][0]["command"])
+
+    def test_pro_only_rotation_without_teamclaude(self):
+        self.run_setup("providers", str(self.home / "rules.json"), "claude-pro", "agent-usage")
+        config = json.loads((self.home / ".config/agent-usage/providers.json").read_text())
+        claude, = config["providers"]
+        self.assertEqual(claude["t3"]["instanceId"], "claude_pro")
+        self.assertEqual(claude["usage"], {"type": "none"})
+
+
+if __name__ == "__main__":
+    unittest.main()

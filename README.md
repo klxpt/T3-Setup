@@ -13,8 +13,8 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
   provider (via a tiny async `delegate_task` that runs `t3_thread_wait` → `t3_thread_configure` →
   `t3_thread_send` with `freshContext: true`, falling back to `t3_thread_launch` only if needed):
   Claude (Opus 5.5) → Codex (GPT-6.2 Sol) → Antigravity (Gemini 4 Neon) → Antigravity's
-  Claude pool (Opus 5.5) → Claude. Then the Claude API credit, and only after that OpenCode's free
-  DeepSeek V4.1 Flash, which hands the work back as soon as anything better is free again.
+  Claude pool (Opus 5.5) → Claude. Then the Claude API credit, followed by OpenCode. OpenCode hands
+  the work back as soon as anything earlier in the rotation is free again.
 - **The same rules for every agent** (`agent-usage --install` writes them from one template):
   project files (create any missing one, with the format each is kept in), starting a new project
   (stack choice, architecture, helpful MCPs/plugins, milestones), co-author lines, concise
@@ -25,88 +25,42 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
   the whole branch before every pull request (and of a weaker model's work when taking over), and
   Opus by default with Fable 5.2 when stuck or unsure.
 - **ponytail** (simplest working code) in every agent, at level **full** by default (a global rule).
-  **Model tiers:** strong models for coding/review, cheap or free models (OpenCode free,
-  Gemini 4 Hydrogen, Claude Haiku 5.5, GPT-6 Luna) for research, data and GitHub/log work, run as
-  subagents. Codex defaults to GPT-6.2 Sol (Astra only for the hardest work); see `docs/MEMORY.md`.
+  **Model tiers:** strong models for coding and review, with lower-cost models chosen per task
+  and available quota. See [OpenCode Go models](docs/OPENCODE-GO.md) and [MEMORY](docs/MEMORY.md).
   The extra **superpowers** add-on is no longer installed (it was sent with every request); existing
   installs are disabled.
 - **More providers in one place.** The provider list, its order, models and rule files are in
-  `providers.json`; OpenCode (free models) and Grok Build are ready there, switched off.
+  `providers.json`. OpenCode is a last resort and Grok Build is switched off.
 
-Nothing secret is in this repository. Logins and keys are made on each server (step 3).
+Create logins and credentials on each server using the VPS guide.
 
-## What's where
+## Install
 
-| File | Installed to | What it does |
-|---|---|---|
-| `bin/agent-usage` | `~/.local/bin/agent-usage` | Reads every provider's usage, decides handoffs, warns from hooks, writes the global rules (the rule text is `RULE` in this file). `--help` lists its commands. |
-| `config/providers.json` | `~/.config/agent-usage/providers.json` (copied once, then yours) | The providers: handoff order, T3 Code instance and model, how usage is read, rule files. |
-| (written by `agent-usage --install`) | every enabled provider's `rules` files | Every agent's global rules. |
-| (written by `install.sh`) | `~/.claude-*/settings.json` | Sends Claude through teamclaude (`ANTHROPIC_BASE_URL`), the handoff hook, the ponytail status line. |
-| `config/t3-settings.json` | merged into `~/.t3/userdata/settings.json` | T3 Code's MCP servers (Serena, Context7, grep), the MCP gateway (gives them to every provider) and the providers (one Claude provider per Claude folder, Codex, Antigravity). Only adds what is missing. |
-| `config/ponytail-statusline.sh` | `~/.claude-max/ponytail-statusline.sh` | ponytail's status line for Claude. |
-| `config/codex-hooks.json` | `~/.codex/hooks.json` | Codex's handoff hook. |
-| `systemd/*` | `~/.config/systemd/user/` | teamclaude as a service, plus a watchdog that restarts it when it stops answering (checked every minute). |
-| `install.sh` | | Sets up a fresh server; safe to run again. |
-| `check.sh` | | Checks everything and prints PASS or FAIL for each part. |
-
-## Setting up a new server
-
-### 1. Before you start
-
-```bash
-sudo apt update && sudo apt install -y git curl python3 nodejs npm gh
-```
-Node 22 or later (`node -v`). Then install T3 Code from [t3.codes](https://t3.codes) and run
-`t3 install` (the `t3` command) and `t3 up` (the background service and remote access).
-
-### 2. Run the installer
+Follow the [VPS setup guide](docs/VPS-SETUP.md) for the Oracle VM, a separate development
+account, dependencies, provider logins and remote access.
 
 ```bash
 git clone https://github.com/klxpt/T3-Setup.git ~/Projects/T3-Setup
-cd ~/Projects/T3-Setup && ./install.sh
+cd ~/Projects/T3-Setup
+bash install.sh --no-login
+bash check.sh
 ```
-It installs Claude Code, Codex, teamclaude, the Antigravity CLI and uv (for Serena), and offers
-OpenCode and Grok Build. It copies the script, writes the rules, settings, hooks and services,
-adds the MCP servers and providers to T3 Code (stopping it for a moment), installs the plugins
-(ponytail everywhere), turns on `linger` (asks for sudo once)
-and sets your git name and email. One Claude config folder per Claude subscription: `.claude-max` and
-`.claude-pro` by default, or set `CLAUDE_DIRS=".claude-a .claude-b"` before running it.
 
-### 3. Logins (the installer offers each one; or run them yourself)
+Run `bash install.sh --help` for component names, or pass only what you want to install.
+For example, `bash install.sh --no-login t3code codex serena ponytail agent-usage` sets up
+Codex with T3 Code and the MCP gateway. Omit `--no-login` for interactive provider login prompts.
+The checks cover the installed components and expect TeamClaude accounts and Codex hook trust
+when those integrations are in use.
 
-| What | Command | Notes |
-|---|---|---|
-| GitHub | `gh auth login --hostname github.com --git-protocol https --web` | Code at github.com/login/device. T3 Code's pull request tools use it. |
-| Each Claude subscription | `teamclaude login --long-lived --name <name>` | One-year login; open the link, sign in with that account, paste the code. Renew before it runs out (`teamclaude status` shows the date). |
-| API credits (last resort) | `teamclaude login --api` | Key from platform.claude.com → API keys. The Max plan includes monthly API credits: create the organization from claude.ai's settings, and **never** turn on auto-reload or add a card, so it stops at the credit instead of charging you. |
-| Each Claude folder | `CLAUDE_CONFIG_DIR=~/.claude-max claude`, then `/login` | That account's claude.ai plugins and connectors come with it. |
-| Codex | `codex login` | Your ChatGPT account. |
-| Grok Build (optional) | `grok login` | Your X/xAI account; T3 Code needs a paid plan. |
-| OpenCode (optional) | `opencode auth login -p opencode` | Paste a key from opencode.ai/console → Account → Personal API keys. Free models work without it. |
-| Antigravity | run `agy` once in your home folder | Your Google account. |
-
-Then in Codex: run `codex`, open `/hooks` and **trust** the ponytail hooks and the `agent-usage`
-hook.
-
-### 4. Finish in T3 Code
-
-The installer has added the providers and MCP servers. What's left:
-
-1. **Context7 key** (optional; it works without one, with lower limits): Settings → MCP servers →
-   context7 → header `CONTEXT7_API_KEY` = your key from context7.com. T3 Code stores it as a
-   secret, so it isn't in this repository.
-2. **Model ids:** if T3 Code names its providers or models differently on the new server, change
-   `t3` in `~/.config/agent-usage/providers.json` (ask an agent to call `orchestrator_capabilities`
-   to see the ids).
-
-### 5. Check it
-
-```bash
-./check.sh
-```
-Every line should say PASS. It also shows every provider's usage and who would take over from
-whom. It never starts an agent.
+| File | Purpose |
+|---|---|
+| `bin/agent-usage` and `config/providers.json` | Usage, handoff order, and global agent rules. |
+| `config/t3-settings.json` | T3 provider instances, favorites, MCP servers and gateway. |
+| `config/claude-settings.json` and `config/ponytail-statusline.sh` | Claude plugin defaults and Claude Max status line. The installer adds the selected proxy and handoff integrations. |
+| `config/codex-hooks.json` | Appends the Codex handoff hook. Approve local hook trust in Codex. |
+| `config/antigravity.json` and `config/opencode.jsonc` | Antigravity and OpenCode plugin settings. |
+| `config/teamclaude.json` | Starts TeamClaude with its current non-account settings and a locally generated proxy value. |
+| `systemd/` | TeamClaude service and watchdog, T3 generated unit reference, and provider PATH drop-in. |
 
 ## Everyday use
 
@@ -148,12 +102,10 @@ whom. It never starts an agent.
    like Fable) and `model_lookup` (where the app records its model; only `codex-log` so far).
 4. Run `agent-usage --install` (writes its rules) and `./check.sh`.
 
-**Ready but off:**
-- **OpenCode** is on, as `"last_resort": true` (owner, 2026-12-06): it comes after the Claude API
-  credit and hands back once a subscription or the credit is free. It uses the best free coding
-  model, `opencode/deepseek-v4.1-flash-free` (OpenCode Zen's free models are "free for a limited
-  time"; `opencode models` lists them). In T3 Code its **Binary path** must be
-  `~/.opencode/bin/opencode` (T3 Code's service doesn't see `~/.local/bin`); the installer sets it.
+**Optional providers:**
+- **OpenCode** is configured as `"last_resort": true` (owner, 2026-12-06): it comes after the Claude API
+  credit and hands back once a subscription or the credit is free. The [VPS guide](docs/VPS-SETUP.md#5-sign-in-to-the-providers-you-installed) covers OpenCode Go and free models.
+  The installer sets its T3 binary path.
 - **Grok Build** (`grok`, T3 Code's `cursor` instance) needs a **paid** xAI plan to work in T3
   Code (owner, 2026-12-06), so it stays off. With one: `grok login`, enable it in T3 Code (Binary
   path `~/.grok/bin/grok` if it isn't found), set its `t3.model` and `"enabled": true`.

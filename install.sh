@@ -1,188 +1,230 @@
 #!/usr/bin/env bash
-# Sets up the agent environment on a fresh Linux server (Ubuntu/Debian, x86_64 or ARM64).
-# Safe to run again: every step checks first and skips what is already done.
-# Asks before each login and before anything that needs sudo. Never stores a secret in this repo.
-#
-#   ./install.sh            everything
-#   ./install.sh --no-login skip the interactive logins (do them later, see README)
+# Install selected parts as the current user. See docs/VPS-SETUP.md for prerequisites and logins.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BIN="$HOME/.local/bin"
-UNITS="$HOME/.config/systemd/user"
-# One Claude config folder per Claude subscription; the first one gets the ponytail status line.
-CLAUDE_DIRS=(${CLAUDE_DIRS:-.claude-max .claude-pro})
-LOGIN=1; [ "${1:-}" = "--no-login" ] && LOGIN=0
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}"
+UNITS="$CFG/systemd/user"
+T3_HOME="${T3CODE_HOME:-$HOME/.t3}"
+export PATH="$BIN:$HOME/.npm-global/bin:$HOME/.opencode/bin:$HOME/.grok/bin:$PATH"
 
-say()  { printf '\n\033[1m== %s\033[0m\n' "$*"; }
-ok()   { printf '   ✔ %s\n' "$*"; }
-ask()  { [ -t 0 ] || return 1; read -r -p "   $* [y/N] " a; [ "$a" = y ] || [ "$a" = Y ]; }
+usage() {
+  cat <<'HELP'
+Usage: ./install.sh [--no-login] [--opencode-go] [component ...]
+Default: t3code teamclaude claude-default claude-max claude-pro codex antigravity opencode serena ponytail agent-usage
+Specify component names to install only those parts. 'grok' is opt-in and disabled in T3 Code.
+Select companion parts together to wire them up (e.g. t3code codex serena ponytail agent-usage).
+--opencode-go seeds the Go handoff model for a fresh OpenCode and agent-usage setup.
+HELP
+}
+LOGIN=1
+OPENCODE_GO=0
+parts=()
+for arg in "$@"; do
+  case "$arg" in
+    --help|-h) usage; exit 0 ;;
+    --no-login) LOGIN=0 ;;
+    --opencode-go) OPENCODE_GO=1 ;;
+    t3code|teamclaude|claude-default|claude-max|claude-pro|codex|antigravity|opencode|serena|ponytail|agent-usage|grok) parts+=("$arg") ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
+if [ "${#parts[@]}" = 0 ]; then
+  parts=(t3code teamclaude claude-default claude-max claude-pro codex antigravity opencode serena ponytail agent-usage)
+fi
+selected() { [[ " ${parts[*]} " == *" $1 "* ]]; }
+if [ "$OPENCODE_GO" = 1 ]; then
+  if ! selected opencode || ! selected agent-usage; then
+    echo "--opencode-go requires selecting opencode and agent-usage." >&2
+    exit 2
+  fi
+  parts+=(opencode-go)
+fi
 have() { command -v "$1" >/dev/null 2>&1; }
-mkdir -p "$BIN" "$UNITS"
-export PATH="$BIN:$HOME/.npm-global/bin:$PATH"
+ask() { local answer; [ -t 0 ] && read -r -p "$* [y/N] " answer && [[ "$answer" == [yY] ]]; }
+say() { printf '\n== %s\n' "$*"; }
+settings() { python3 -I "$HERE/config/setup.py" "$@"; }
+copy_missing() {
+  if [ ! -e "$2" ] && [ ! -L "$2" ]; then cp "$1" "$2"; fi
+}
 
-say "1. Prerequisites"
-for c in node npm python3 git curl; do have "$c" || { echo "   missing: $c (install it with apt first)"; exit 1; }; done
-ok "node $(node -v), python3, git, curl"
-# Global npm packages without sudo.
-if [ ! -w "$(npm prefix -g)/lib" ] 2>/dev/null; then
-  npm config set prefix "$HOME/.npm-global"
-  grep -q npm-global "$HOME/.bashrc" 2>/dev/null || echo 'export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$PATH"' >> "$HOME/.bashrc"
-  ok "npm installs global packages into ~/.npm-global"
-fi
-
-say "2. Command line tools"
-for pkg in @anthropic-ai/claude-code @openai/codex @karpeleslab/teamclaude; do
-  if npm ls -g --depth=0 "$pkg" >/dev/null 2>&1; then ok "$pkg already installed"; else npm install -g "$pkg"; ok "$pkg installed"; fi
-done
+if [ "$(id -u)" = 0 ]; then echo "Run the installer as your development user." >&2; exit 1; fi
+for c in python3 curl; do have "$c" || { echo "Install $c first." >&2; exit 1; }; done
+umask 077
+mkdir -p "$BIN" "$CFG/t3-setup"
+exec 9>"$CFG/t3-setup/install.lock"
+flock 9
 tmp="$(mktemp -d)"
-if [ ! -x "$BIN/agy" ]; then
-  # Google's official Antigravity CLI installer (checks its download's SHA-512).
-  curl -fsSL https://antigravity.google/cli/install.sh -o "$tmp/agy-install.sh" && bash "$tmp/agy-install.sh"
-fi
-ok "Antigravity CLI: $("$BIN/agy" --version 2>/dev/null || echo 'not installed')"
-if ! have uvx; then
-  # uv provides uvx, which T3 Code uses to start the Serena MCP server.
-  curl -LsSf https://astral.sh/uv/install.sh -o "$tmp/uv-install.sh" && sh "$tmp/uv-install.sh"
-fi
-ok "uvx: $(command -v uvx || echo 'not found')"
-rm -rf "$tmp"
-have gh || echo "   GitHub CLI missing: sudo apt install gh (needed for pull requests from T3 Code)"
-
-say "3. agent-usage and every agent's global rules"
-install -m 755 "$HERE/bin/agent-usage" "$BIN/agent-usage"
-# The provider list is yours to edit: copied once, never overwritten.
-CONF="$HOME/.config/agent-usage/providers.json"
-if [ -f "$CONF" ]; then ok "$CONF kept (compare with config/providers.json)"
-else mkdir -p "$(dirname "$CONF")"; cp "$HERE/config/providers.json" "$CONF"; ok "$CONF"; fi
-mkdir -p "${CLAUDE_DIRS[@]/#/$HOME/}"
-"$BIN/agent-usage" --self-test
-"$BIN/agent-usage" --install
-
-say "4. Claude config folders: teamclaude proxy, handoff hook, status line"
-first=1
-install -m 755 "$HERE/config/ponytail-statusline.sh" "$HOME/${CLAUDE_DIRS[0]}/ponytail-statusline.sh"
-for d in "${CLAUDE_DIRS[@]}"; do
-  python3 -I - "$HOME/$d/settings.json" "$BIN/agent-usage" "$first" <<'EOF'
-import json, os, sys
-path, script, first = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
-s = json.load(open(path)) if os.path.exists(path) else {}
-s.setdefault("env", {})["ANTHROPIC_BASE_URL"] = "http://localhost:3456"
-s.setdefault("hooks", {})["PostToolUse"] = [{"hooks": [{"type": "command", "command": f"{script} --hook claude", "timeout": 45}]}]
-status = os.path.join(os.path.dirname(path), "ponytail-statusline.sh")
-if first:
-    s["statusLine"] = {"type": "command", "command": f'bash "{status}"'}
-json.dump(s, open(path, "w"), indent=2); open(path, "a").write("\n")
-EOF
-  ok "~/$d/settings.json"; first=0
+resume_t3=0
+cleanup() {
+  if [ "$resume_t3" = 1 ]; then systemctl --user start t3code; fi
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+from_script() {
+  local shell="$1" url="$2"; shift 2
+  curl -fsSL "$url" -o "$tmp/install.sh"
+  "$shell" "$tmp/install.sh" "$@"
+}
+for rc in "$HOME/.profile" "$HOME/.bashrc"; do
+  path_line='export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:$HOME/.opencode/bin:$HOME/.grok/bin:$PATH"'
+  grep -Fxq "$path_line" "$rc" 2>/dev/null || printf '\n%s\n' "$path_line" >> "$rc"
 done
 
-say "5. Codex: handoff hook and ponytail"
-sed "s#@HOME@#$HOME#g" "$HERE/config/codex-hooks.json" > "$HOME/.codex/hooks.json"; ok "~/.codex/hooks.json"
-if codex plugin list 2>/dev/null | grep -q 'ponytail@ponytail'; then ok "ponytail already in Codex"
-else codex plugin marketplace add DietrichGebert/ponytail && codex plugin add ponytail@ponytail; ok "ponytail added to Codex"; fi
+claude_dirs=()
+for d in claude-default claude-max claude-pro; do
+  if selected "$d"; then
+    if [ "$d" = claude-default ]; then claude_dirs+=(.claude); else claude_dirs+=(".$d"); fi
+  fi
+done
+packages=()
+if [ "${#claude_dirs[@]}" -gt 0 ] && ! have claude; then packages+=(@anthropic-ai/claude-code); fi
+if selected codex && ! have codex; then packages+=(@openai/codex); fi
+if selected teamclaude && ! have teamclaude; then packages+=(@karpeleslab/teamclaude); fi
+if [ "${#packages[@]}" -gt 0 ]; then
+  say "Install provider CLIs via npm"
+  have npm || { echo "Install Node.js and npm first." >&2; exit 1; }
+  npm install -g --prefix "$HOME/.npm-global" "${packages[@]}"
+fi
+if selected t3code && ! have t3; then from_script sh https://t3.codes/install.sh; fi
+if selected antigravity && ! have agy; then from_script bash https://antigravity.google/cli/install.sh; fi
+if selected opencode && ! have opencode; then from_script bash https://opencode.ai/install --no-modify-path; fi
+if selected grok && ! have grok; then from_script bash https://x.ai/cli/install.sh; fi
+if selected serena && ! have uvx; then from_script sh https://astral.sh/uv/install.sh; fi
 
-say "6. Antigravity: ponytail"
-if (cd "$HOME" && "$BIN/agy" plugin list 2>/dev/null | grep -q ponytail); then ok "ponytail already in Antigravity"
-else (cd "$HOME" && "$BIN/agy" plugin install https://github.com/DietrichGebert/ponytail); ok "ponytail added to Antigravity"; fi
-
-say "6b. Optional providers (off in providers.json until you enable them in T3 Code too)"
-if [ ! -x "$HOME/.opencode/bin/opencode" ] && ask "Install OpenCode (has free models, no login needed)?"; then
-  curl -fsSL https://opencode.ai/install -o "$HOME/.cache/opencode-install.sh" && bash "$HOME/.cache/opencode-install.sh" --no-modify-path
-  ln -sf "$HOME/.opencode/bin/opencode" "$BIN/opencode"
-fi
-if have opencode; then
-  grep -q ponytail "$HOME/.config/opencode/opencode.json"* 2>/dev/null || (cd "$HOME" && opencode plugin -g @dietrichgebert/ponytail)
-  ok "OpenCode $(opencode --version) with ponytail"
-fi
-if [ ! -x "$HOME/.grok/bin/grok" ] && ! have grok && ask "Install Grok Build (T3 Code needs a paid xAI plan for it)?"; then
-  curl -fsSL https://x.ai/cli/install.sh -o "$HOME/.cache/grok-install.sh" && bash "$HOME/.cache/grok-install.sh"
-fi
-if have grok; then
-  grep -q ponytail "$HOME/.grok/config.toml" 2>/dev/null || grok plugin install DietrichGebert/ponytail --trust
-  grep -q 'enabled = \[.*ponytail' "$HOME/.grok/config.toml" 2>/dev/null || printf '\n[plugins]\nenabled = ["ponytail"]\n' >> "$HOME/.grok/config.toml"
-  ok "Grok Build $(grok --version 2>/dev/null | head -1) with ponytail"
+if selected agent-usage; then
+  say "Configure agent-usage"
+  install -m 755 "$HERE/bin/agent-usage" "$BIN/agent-usage"
+  "$BIN/agent-usage" --self-test
+  # The live provider config stays yours. Generate only rule files that are still missing.
+  settings providers "$tmp/rules.json" "${parts[@]}"
+  AGENT_USAGE_CONFIG="$tmp/rules.json" "$BIN/agent-usage" --install
 fi
 
-say "7. teamclaude as a service, with a watchdog"
-sed -e "s#@NODE@#$(command -v node)#" -e "s#@TEAMCLAUDE@#$(command -v teamclaude)#" -e "s#@PATH@#$PATH#" \
-  "$HERE/systemd/teamclaude.service" > "$UNITS/teamclaude.service"
-cp "$HERE/systemd/teamclaude-watchdog.service" "$HERE/systemd/teamclaude-watchdog.timer" "$UNITS/"
-systemctl --user daemon-reload
-systemctl --user enable --now teamclaude.service teamclaude-watchdog.timer
-ok "teamclaude $(systemctl --user is-active teamclaude), watchdog timer $(systemctl --user is-active teamclaude-watchdog.timer)"
-if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; then
-  echo "   Your services start at boot only with 'linger' on (needs sudo once)."
-  ask "Run 'sudo loginctl enable-linger $USER' now?" && sudo loginctl enable-linger "$USER"
+if selected teamclaude; then
+  say "Install TeamClaude and its watchdog"
+  settings teamclaude
+  mkdir -p "$UNITS"
+  unit="$UNITS/teamclaude.service"
+  if [ ! -e "$unit" ] && [ ! -L "$unit" ]; then
+    sed -e "s#@NODE@#$(command -v node)#" -e "s#@TEAMCLAUDE@#$(command -v teamclaude)#" -e "s#@PATH@#$PATH#" \
+      "$HERE/systemd/teamclaude.service" > "$unit"
+  fi
+  for unit in teamclaude-watchdog.service teamclaude-watchdog.timer; do
+    copy_missing "$HERE/systemd/$unit" "$UNITS/$unit"
+  done
+  systemctl --user daemon-reload
+  systemctl --user enable --now teamclaude.service teamclaude-watchdog.timer
 fi
-ok "linger: $(loginctl show-user "$USER" -p Linger --value 2>/dev/null)"
 
-say "7b. T3 Code: MCP servers and providers"
-# Adds what is missing to T3 Code's settings; never changes or removes what is there (so a stored
-# context7 key stays). T3 Code is stopped while the file is written, so it can't overwrite it.
-T3S="${T3CODE_HOME:-$HOME/.t3}/userdata/settings.json"
-running=0; systemctl --user -q is-active t3code 2>/dev/null && running=1
-[ $running = 1 ] && systemctl --user stop t3code
-mkdir -p "$(dirname "$T3S")"
-python3 -I - "$T3S" "$HERE/config/t3-settings.json" "$HOME" "${CLAUDE_DIRS[@]}" <<'EOF2'
-import json, os, sys
-path, tpl, home, dirs = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-s = json.load(open(path)) if os.path.exists(path) else {}
-t = json.loads(open(tpl).read().replace("@HOME@", home))
-oc = os.path.join(home, ".opencode/bin/opencode")
-if os.path.exists(oc):  # T3 Code's service PATH lacks ~/.local/bin, so name the binary
-    t["providerInstances"]["opencode"] = {"driver": "opencode", "displayName": "OpenCode", "enabled": True,
-                                          "config": {"binaryPath": oc}}
-for i, d in enumerate(dirs):  # one Claude provider per config folder; the first is T3's default "claudeAgent"
-    name = d.lstrip(".").removeprefix("claude-")
-    t["providerInstances"]["claudeAgent" if i == 0 else "claude_" + name] = {
-        "driver": "claudeAgent", "displayName": "Claude " + name.capitalize(), "enabled": True,
-        "usageAccess": "allowed", "config": {"homePath": "~/" + d}}
-s.setdefault("mcpGatewayEnabled", t["mcpGatewayEnabled"])
-for key in ("mcpServers", "providerInstances"):
-    for k, v in t[key].items():
-        if k not in s.setdefault(key, {}):
-            s[key][k] = v; print(f"   + {key}.{k}")
-json.dump(s, open(path, "w"), indent=2)
-EOF2
-[ $running = 1 ] && systemctl --user start t3code
-ok "$T3S (context7 works without a key, slower; add CONTEXT7_API_KEY in T3 Code's MCP settings)"
-
-say "8. Git identity"
-if [ -z "$(git config --global user.name || true)" ] && [ -t 0 ]; then
-  read -r -p "   Git name: " n; read -r -p "   Git email: " e
-  git config --global user.name "$n"; git config --global user.email "$e"
+integrations=()
+for dir in "${claude_dirs[@]}"; do
+  settings claude "$dir" "${parts[@]}"
+  if selected ponytail && [ "$dir" = .claude-max ]; then
+    copy_missing "$HERE/config/ponytail-statusline.sh" "$HOME/$dir/ponytail-statusline.sh"
+  fi
+  if [ "$dir" != .claude ]; then
+    if selected agent-usage; then integrations+=("hook-$dir"); fi
+    if selected teamclaude; then integrations+=("proxy-$dir"); fi
+  fi
+done
+if selected codex && selected agent-usage; then
+  settings codex
+  integrations+=(hook-codex)
 fi
-ok "git: $(git config --global user.name || echo unset) <$(git config --global user.email || echo unset)>"
+
+if selected t3code; then
+  say "Configure T3 Code"
+  dropin="$UNITS/t3code.service.d/10-t3-setup-path.conf"
+  changed=0
+  [ -e "$dropin" ] || changed=1
+  if settings t3 probe "$T3_HOME" "${parts[@]}"; then
+    :
+  else
+    [ "$?" = 3 ] || exit 1
+    changed=1
+  fi
+  if [ "$changed" = 1 ]; then
+    if systemctl --user -q is-active t3code; then
+      systemctl --user stop t3code
+      resume_t3=1
+    fi
+    settings t3 write "$T3_HOME" "${parts[@]}"
+    mkdir -p "$(dirname "$dropin")"
+    copy_missing "$HERE/systemd/t3code-path.conf" "$dropin"
+    systemctl --user daemon-reload
+  fi
+  # Let T3 generate its unit. Its launcher is tied to the installed runtime version.
+  if ! systemctl --user is-enabled t3code >/dev/null 2>&1; then
+    t3 service install --base-dir "$T3_HOME"
+  else
+    systemctl --user start t3code
+  fi
+  resume_t3=0
+  for component in claude-max claude-pro codex antigravity opencode grok serena; do
+    if selected "$component"; then integrations+=("t3-$component"); fi
+  done
+fi
+if selected t3code || selected teamclaude; then
+  if [ "$(loginctl show-user "$(id -un)" -p Linger --value)" != yes ]; then
+    echo "For services to start at boot, run sudo loginctl enable-linger $(id -un)."
+  fi
+fi
 
 if [ "$LOGIN" = 1 ]; then
-  say "9. Logins (each one asks first; skip any that are already done)"
-  have gh && ! gh auth status >/dev/null 2>&1 && ask "Sign GitHub CLI in (device code)?" && gh auth login --hostname github.com --git-protocol https --web
-  while ask "Add a Claude subscription to teamclaude (one-year login; run once per account)?"; do
-    read -r -p "   Name for it (for example max or pro): " n
-    teamclaude login --long-lived --name "$n"
+  say "Optional interactive logins"
+  if selected teamclaude; then
+    while ask "Add a subscription to TeamClaude?"; do
+      read -r -p "Account label (e.g. max or pro): " label
+      teamclaude login --long-lived --name "$label"
+    done
+    if ask "Add an Anthropic API credit account to TeamClaude?"; then teamclaude login --api; fi
+  fi
+  for dir in "${claude_dirs[@]}"; do
+    if ask "Sign into ~/$dir (type /login then /exit)?"; then CLAUDE_CONFIG_DIR="$HOME/$dir" claude; fi
   done
-  ask "Add an Anthropic API key to teamclaude as the last resort?" && teamclaude login --api
-  for d in "${CLAUDE_DIRS[@]}"; do
-    [ -f "$HOME/$d/.credentials.json" ] || ! ask "Sign ~/$d in to its claude.ai account (its plugins and connectors; type /login, then /exit)?" || CLAUDE_CONFIG_DIR="$HOME/$d" claude
-  done
-  ask "Sign Codex in?" && codex login
-  ask "Start Antigravity once to sign in (type /exit when done)?" && (cd "$HOME" && "$BIN/agy")
-  have grok && ask "Sign Grok Build in?" && grok login
-  have opencode && ask "Sign OpenCode in (key from opencode.ai/console → Account → Personal API keys)?" && opencode auth login -p opencode
+  if selected codex && ask "Sign into Codex using a device code?"; then codex login --device-auth; fi
+  if selected antigravity && ask "Sign into Antigravity?"; then (cd "$HOME" && agy); fi
+  if selected opencode && ask "Sign into an OpenCode provider?"; then opencode auth login; fi
+  if selected grok && ask "Sign into Grok Build?"; then grok login; fi
 fi
 
-say "10. Claude plugins (ponytail) in every Claude folder"
-# An account's own plugins arrive by sync after its login; this adds only what is still missing.
-for d in "${CLAUDE_DIRS[@]}"; do
-  export CLAUDE_CONFIG_DIR="$HOME/$d"
-  list="$(claude plugin list 2>/dev/null)"
-  if ! grep -q 'ponytail@' <<< "$list"; then
-    claude plugin marketplace list 2>/dev/null | grep -q ponytail || claude plugin marketplace add DietrichGebert/ponytail
-    claude plugin install ponytail@ponytail
+if selected ponytail; then
+  say "Install Ponytail in the selected providers"
+  for dir in "${claude_dirs[@]}"; do
+    (
+      export CLAUDE_CONFIG_DIR="$HOME/$dir"
+      if ! claude plugin list 2>/dev/null | grep 'ponytail@' >/dev/null; then
+        claude plugin marketplace list 2>/dev/null | grep ponytail >/dev/null || claude plugin marketplace add DietrichGebert/ponytail
+        claude plugin install ponytail@ponytail
+      fi
+    )
+  done
+  if selected codex && ! codex plugin list 2>/dev/null | grep 'ponytail@ponytail' >/dev/null; then
+    codex plugin marketplace list 2>/dev/null | grep ponytail >/dev/null || codex plugin marketplace add DietrichGebert/ponytail
+    codex plugin add ponytail@ponytail
   fi
-  ok "~/$d: $(claude plugin list 2>/dev/null | grep -oE 'ponytail@[a-z-]+' | tr '\n' ' ')"
-done
-unset CLAUDE_CONFIG_DIR
+  if selected antigravity && ! (cd "$HOME" && agy plugin list 2>/dev/null | grep 'ponytail (enabled' >/dev/null); then
+    (cd "$HOME" && agy plugin install https://github.com/DietrichGebert/ponytail)
+  fi
+  if selected opencode; then settings opencode; fi
+  for component in claude-default claude-max claude-pro codex antigravity opencode grok; do
+    if selected "$component"; then integrations+=("ponytail-$component"); fi
+  done
+  if selected grok && ! grep -q ponytail "$HOME/.grok/config.toml" 2>/dev/null; then
+    grok plugin install DietrichGebert/ponytail --trust
+  fi
+fi
 
-say "Done. Now the steps only T3 Code can do: README.md, 'Finish in T3 Code'. Then run ./check.sh"
+if selected antigravity; then
+  if (cd "$HOME" && agy plugin list 2>/dev/null | grep 'superpowers (enabled' >/dev/null); then
+    (cd "$HOME" && agy plugin disable superpowers)
+  fi
+  settings antigravity
+fi
+
+record="$CFG/t3-setup/components"
+{ [ ! -f "$record" ] || cat "$record"; printf '%s\n' "${parts[@]}" "${integrations[@]}"; } | sort -u > "$tmp/components"
+install -m 600 "$tmp/components" "$record"
+say "See docs/VPS-SETUP.md for logins, T3 Connect and the final check."

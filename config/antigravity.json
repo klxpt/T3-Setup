@@ -1,0 +1,6 @@
+{
+  "plugins": {
+    "superpowers": {"enabled": false},
+    "swarm": {"enabled": true}
+  }
+}

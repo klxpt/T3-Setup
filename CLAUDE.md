@@ -1,1 +1,18 @@
-Read AGENTS.md, which applies to Claude too.
+# T3-Setup
+
+T3-Setup rebuilds the owner’s T3 Code environment on Linux. Keep Bash, standard-library
+Python and systemd for setup.
+
+## Before work
+
+Read the [spec](docs/SPEC.md), [README](README.md) and [handover](docs/HANDOVER.md).
+Edit generated global agent rules in `bin/agent-usage`.
+
+## After work
+
+Run `bash -n install.sh`, `bash -n check.sh`, `python3 -I tests/setup.py` and `bash check.sh`.
+Run `bin/agent-usage --self-test` before installing changes to agent-usage. Update the
+handover and progress notes. Fix stale setup instructions in [the VPS guide](docs/VPS-SETUP.md).
+
+Keep config changes additive. Store credentials, account identifiers and sessions only on
+the target machine. Use the smallest complete change and call out any check that needs a fresh host.

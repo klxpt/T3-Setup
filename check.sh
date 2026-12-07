@@ -1,85 +1,174 @@
 #!/usr/bin/env bash
-# Checks that the agent setup works on this server. Changes nothing (the hook checks use a
-# throwaway session id and delete their marker afterwards). Exit code = number of failures.
-BIN="$HOME/.local/bin"; export PATH="$BIN:$HOME/.npm-global/bin:$PATH"
+# Verify installed components. Provider logins are checked separately in the VPS guide.
+set -u
+BIN="$HOME/.local/bin"
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}"
+CODEX="${CODEX_HOME:-$HOME/.codex}"
+T3S="${T3CODE_HOME:-$HOME/.t3}/userdata/settings.json"
+export PATH="$BIN:$HOME/.npm-global/bin:$HOME/.opencode/bin:$HOME/.grok/bin:$PATH"
+
 fails=0
 pass() { printf '  \033[32mPASS\033[0m %s\n' "$*"; }
 fail() { printf '  \033[31mFAIL\033[0m %s\n' "$*"; fails=$((fails+1)); }
+skip() { printf '  SKIP %s\n' "$*"; }
 check() { local name="$1"; shift; if "$@" >/dev/null 2>&1; then pass "$name"; else fail "$name"; fi; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+record="$CFG/t3-setup/components"
+recorded() { grep -Fxq "$1" "$record" 2>/dev/null; }
+installed() { recorded "$1" || have "${2:-$1}"; }
+integration() { [ ! -f "$record" ] || recorded "$1"; }
+t3_setting() {
+  python3 -I -c '
+import json, sys
+settings = json.load(open(sys.argv[1]))
+for field in sys.argv[2].split("."):
+    settings = settings[field]
+assert settings.get("enabled", True) if isinstance(settings, dict) else settings
+' "$T3S" "$1"
+}
+active_provider() {
+  python3 -I -c '
+import json, sys
+assert any(p["name"] == sys.argv[2] and p.get("enabled", True) for p in json.load(open(sys.argv[1]))["providers"])
+' "$CONF" "$1"
+}
 
 echo "Tools"
-for c in claude codex teamclaude uvx gh agent-usage; do check "$c installed" command -v "$c"; done
-check "agy installed" test -x "$BIN/agy"
-
-echo "agent-usage"
-check "self-test" agent-usage --self-test
-agent-usage | sed 's/^/    /'
-
-echo "Hooks (simulated full limit, no agent started)"
-for me in claude codex; do
-  out="$(echo "{\"session_id\":\"check-$$\",\"hook_event_name\":\"PostToolUse\"}" | AGENT_USAGE_FORCE=$me agent-usage --hook $me)"
-  rm -f "$HOME/.cache/agent-usage/warned-$me-check-$$"
-  if echo "$out" | grep -q HANDOFF; then pass "$me hook warns"; else fail "$me hook warns"; fi
+for c in t3code codex antigravity opencode grok teamclaude serena agent-usage; do
+  case "$c" in
+    t3code) bin=t3 ;;
+    antigravity) bin=agy ;;
+    serena) bin=uvx ;;
+    *) bin="$c" ;;
+  esac
+  if installed "$c" "$bin"; then check "$bin installed" have "$bin"; else skip "$c"; fi
 done
-for d in ${CLAUDE_DIRS:-.claude-max .claude-pro}; do
-  check "~/$d/settings.json has the hook and the proxy" sh -c "grep -q \"agent-usage --hook claude\" $HOME/$d/settings.json && grep -q ANTHROPIC_BASE_URL $HOME/$d/settings.json"
-done
-check "Codex hooks.json" grep -q 'agent-usage --hook codex' "$HOME/.codex/hooks.json"
-if grep -q 'hooks.json:post_tool_use' "$HOME/.codex/config.toml" 2>/dev/null; then pass "Codex trusts the hook"
-else fail "Codex trusts the hook (open codex, /hooks, trust it)"; fi
 
-echo "Providers and global rules (~/.config/agent-usage/providers.json)"
-CONF="${AGENT_USAGE_CONFIG:-$HOME/.config/agent-usage/providers.json}"
-check "providers.json readable" python3 -I -c "import json,sys; json.load(open(sys.argv[1]))" "$CONF"
-rules=$(python3 -I -c "
+usage=0
+if installed agent-usage; then
+  usage=1
+  CONF="${AGENT_USAGE_CONFIG:-$HOME/.config/agent-usage/providers.json}"
+  echo "agent-usage"
+  check "self-test" agent-usage --self-test
+  if rules=$(python3 -I - "$CONF" <<'PY'
 import json, os, sys
-for p in json.load(open(sys.argv[1]))['providers']:
-    for f in p.get('rules', []) if p.get('enabled', True) else []:
-        print(os.path.expanduser(f))
-    if not p.get('enabled', True): print('off', p['name'], file=sys.stderr)
-" "$CONF" 2>/tmp/agent-check-off.$$)
-while read -r f; do
-  if grep -q 'agent-usage --check' "$f" 2>/dev/null; then pass "$f"; else fail "$f (run agent-usage --install)"; fi
-done <<< "$rules"
-sed 's/^off /    off: /' /tmp/agent-check-off.$$; rm -f /tmp/agent-check-off.$$
-
-echo "Plugins (ponytail)"
-check "ponytail in Codex" sh -c 'codex plugin list 2>/dev/null | grep -q ponytail@ponytail'
-check "ponytail in Antigravity" sh -c "cd \$HOME && $BIN/agy plugin list 2>/dev/null | grep -q ponytail"
-command -v opencode >/dev/null && check "ponytail in OpenCode" grep -q ponytail "$HOME/.config/opencode/opencode.jsonc"
-command -v grok >/dev/null && check "ponytail in Grok Build" grep -q 'enabled = \[.*ponytail' "$HOME/.grok/config.toml"
-
-echo "Claude plugins"
-for d in ${CLAUDE_DIRS:-.claude-max .claude-pro}; do
-  list="$(CLAUDE_CONFIG_DIR=$HOME/$d claude plugin list 2>/dev/null)"
-  for p in ponytail; do
-    n=$(grep -c "$p@" <<< "$list")
-    if [ "$n" = 1 ]; then pass "~/$d: $p"
-    elif [ "$n" = 0 ]; then fail "~/$d: $p missing (./install.sh)"
-    else fail "~/$d: $p installed twice (claude plugin uninstall the non-synced one)"; fi
+for p in json.load(open(sys.argv[1]))["providers"]:
+    if p.get("enabled", True):
+        for path in p.get("rules", []):
+            print(os.path.expanduser(path))
+PY
+  ); then
+    pass "provider config readable"
+    while IFS= read -r rule; do
+      if [ -n "$rule" ]; then check "$rule" grep -q 'agent-usage --check' "$rule"; fi
+    done <<< "$rules"
+  else
+    fail "provider config readable"
+  fi
+  # The hook can't recommend a provider if the installation has no alternative.
+  count=$(python3 -I -c '
+import json, sys
+print(sum(p.get("enabled", True) for p in json.load(open(sys.argv[1]))["providers"]))
+' "$CONF" 2>/dev/null) || count=0
+  for me in claude codex; do
+    if [ "$count" -lt 2 ] || ! active_provider "$me" >/dev/null 2>&1; then continue; fi
+    out="$(printf '{"session_id":"check-%s","hook_event_name":"PostToolUse"}\n' "$$" | AGENT_USAGE_FORCE="$me" agent-usage --hook "$me")"
+    rm -f "$HOME/.cache/agent-usage/warned-$me-check-$$"
+    check "$me hook warns" grep -q HANDOFF <<< "$out"
   done
+  agent-usage | sed 's/^/    /'
+fi
+
+for dir in .claude .claude-max .claude-pro; do
+  part="${dir#.}"
+  if [ "$part" = claude ]; then part=claude-default; fi
+  if ! recorded "$part" && [ ! -f "$HOME/$dir/settings.json" ]; then continue; fi
+  check "~/$dir Claude CLI" have claude
+  settings="$HOME/$dir/settings.json"
+  check "~/$dir settings" python3 -I -m json.tool "$settings"
+  if [ "$part" != claude-default ]; then
+    if [ "$usage" = 1 ] && integration "hook-$dir"; then
+      check "~/$dir handoff hook" grep -q 'agent-usage --hook claude' "$settings"
+    fi
+    if installed teamclaude && integration "proxy-$dir"; then
+      check "~/$dir proxy setting" grep -q ANTHROPIC_BASE_URL "$settings"
+    fi
+  fi
+  if integration "ponytail-$part"; then
+    list="$(CLAUDE_CONFIG_DIR="$HOME/$dir" claude plugin list 2>/dev/null)"
+    check "~/$dir Ponytail installed once" test "$(grep -c 'ponytail@' <<< "$list")" = 1
+    if [ "$part" = claude-max ]; then
+      check "~/$dir status line setting" grep -q ponytail-statusline.sh "$settings"
+      check "~/$dir status line script" test -r "$HOME/$dir/ponytail-statusline.sh"
+    fi
+  fi
 done
 
-echo "T3 Code settings"
-T3S="${T3CODE_HOME:-$HOME/.t3}/userdata/settings.json"
-for k in mcpServers.serena mcpServers.context7 mcpServers.grep providerInstances.claudeAgent providerInstances.codex providerInstances.antigravity; do
-  check "$k" python3 -I -c "import json,sys; s=json.load(open(sys.argv[1])); a,b=sys.argv[2].split('.'); assert s[a][b].get('enabled', True)" "$T3S" "$k"
-done
-check "MCP gateway on (every provider gets the MCP servers)" python3 -I -c "import json,sys; assert json.load(open(sys.argv[1]))['mcpGatewayEnabled']" "$T3S"
-check "uvx (starts Serena)" test -x "$BIN/uvx"
+if installed codex; then
+  if [ "$usage" = 1 ] && integration hook-codex; then
+    check "Codex handoff hook" grep -q 'agent-usage --hook codex' "$CODEX/hooks.json"
+    if grep -q 'hooks.json:post_tool_use' "$CODEX/config.toml" 2>/dev/null || [ -d "$CODEX/.hook-trust" ]; then
+      pass "Codex hook trust store exists"
+    else
+      fail "Codex hook trust (open codex, /hooks, trust the agent-usage hook)"
+    fi
+  fi
+  if integration ponytail-codex; then
+    check "Ponytail in Codex" bash -c 'codex plugin list 2>/dev/null | grep -q ponytail@ponytail'
+  fi
+fi
+if installed antigravity agy && integration ponytail-antigravity; then
+  check "Ponytail in Antigravity" bash -c 'cd "$HOME" && agy plugin list 2>/dev/null | grep -q "ponytail (enabled"'
+fi
+if installed opencode && integration ponytail-opencode; then
+  check "Ponytail in OpenCode" grep -q '@dietrichgebert/ponytail' "$CFG/opencode/opencode.json" "$CFG/opencode/opencode.jsonc"
+fi
+if installed grok && integration ponytail-grok; then
+  check "Ponytail in Grok Build" grep -q ponytail "$HOME/.grok/config.toml"
+fi
 
-echo "teamclaude"
-check "service running" systemctl --user is-active teamclaude
-check "service starts at boot" systemctl --user is-enabled teamclaude
-check "watchdog timer running" systemctl --user is-active teamclaude-watchdog.timer
-check "linger on (services start without a login)" sh -c '[ "$(loginctl show-user "$USER" -p Linger --value)" = yes ]'
-check "proxy answers" curl -fs -m 5 -o /dev/null http://localhost:3456/teamclaude/status
-n=$(curl -fs -m 5 http://localhost:3456/teamclaude/status 2>/dev/null | python3 -I -c "import json,sys;print(len([a for a in json.load(sys.stdin)['accounts'] if a['status']=='active']))" 2>/dev/null || echo 0)
-[ "$n" -ge 1 ] && pass "$n active account(s)" || fail "no active accounts (teamclaude login --long-lived --name <name>)"
+if installed t3code t3; then
+  echo "T3 Code"
+  check "service running" systemctl --user is-active t3code
+  check "service starts at boot" systemctl --user is-enabled t3code
+  check "settings readable" python3 -I -m json.tool "$T3S"
+  if recorded t3code; then
+    check "service provider PATH" test -f "$CFG/systemd/user/t3code.service.d/10-t3-setup-path.conf"
+  fi
+  for provider in claudeAgent:claude-max:claude claude_pro:claude-pro:claude codex:codex:codex antigravity:antigravity:agy opencode:opencode:opencode; do
+    IFS=: read -r instance part bin <<< "$provider"
+    if recorded "t3-$part" || { [ ! -f "$record" ] && have "$bin" && { [ "$bin" != claude ] || [ -f "$HOME/.$part/settings.json" ]; }; }; then
+      check "T3 provider $instance" t3_setting "providerInstances.$instance"
+    fi
+  done
+  if recorded t3-grok; then check "T3 Grok provider" t3_setting providerInstances.cursor.driver; fi
+  if installed serena uvx && integration t3-serena; then
+    for server in serena context7 grep; do check "$server MCP" t3_setting "mcpServers.$server"; done
+    check "MCP gateway" t3_setting mcpGatewayEnabled
+  fi
+fi
 
-echo "Git"
-check "identity set" git config --global user.email
-check "GitHub CLI signed in" gh auth status
+if installed teamclaude; then
+  echo "TeamClaude"
+  check "service running" systemctl --user is-active teamclaude
+  check "service starts at boot" systemctl --user is-enabled teamclaude
+  check "watchdog timer running" systemctl --user is-active teamclaude-watchdog.timer
+  check "proxy answers" curl -fs -m 5 -o /dev/null http://localhost:3456/teamclaude/status
+  accounts=$(curl -fs -m 5 http://localhost:3456/teamclaude/status 2>/dev/null | python3 -I -c '
+import json, sys
+print(sum(a["status"] == "active" for a in json.load(sys.stdin)["accounts"]))
+' 2>/dev/null) || accounts=0
+  if [ "$accounts" -ge 1 ]; then pass "$accounts active account(s)"
+  else fail "no active TeamClaude accounts (run teamclaude login)"; fi
+fi
+if installed t3code t3 || installed teamclaude; then
+  check "linger on (services start before login)" test "$(loginctl show-user "$(id -un)" -p Linger --value)" = yes
+fi
 
-echo; [ $fails -eq 0 ] && echo "All checks passed." || echo "$fails check(s) failed."
-exit $fails
+if have git; then check "Git identity set" git config --global user.email; else skip "Git"; fi
+if have gh && gh auth status >/dev/null 2>&1; then pass "GitHub CLI signed in"
+else skip "GitHub CLI sign-in (optional)"; fi
+echo
+if [ "$fails" -eq 0 ]; then echo "All checks passed."; else echo "$fails check(s) failed."; fi
+exit "$fails"

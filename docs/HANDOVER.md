@@ -1,3 +1,15 @@
+# Handover
+
+Last updated: 2026-12-07 · Branch: main · Migrations: none
+
+The T3 setup can be rebuilt with optional components and the [VPS guide](VPS-SETUP.md).
+T3 Connect with LAN disabled matches the live access method. Fresh account sign-ins and
+the first new OCI provision remain manual. The live T3 service stayed running during implementation.
+
+## Earlier
+
+Earlier: 2026-12-07
+
 Main branch: quota handoffs now switch the same T3 Code thread in place via async `delegate_task` (`t3_thread_wait` → `t3_thread_configure` → `t3_thread_send` with `freshContext: true`), keeping `t3_thread_launch` as fallback (no `(Current)`/`(Handoff)` prefixes). Global rules also enforce concise scannable replies. Installed to `~/.local/bin/agent-usage` and all global agent rule files.
 
 Global rules now carry a **Token economy** section: no play-by-play status messages (one final reply), short command/test output, narrow reads via Serena/MCP and grep, helper agents only for real parallel work and on the cheapest suitable models, reasoning effort chosen dynamically by the agent, keeping the prompt cache warm, and keeping project rule files short (reference detail moved to `docs/`). The **superpowers** add-on is dropped: removed from `install.sh`/`check.sh`/`README.md` and disabled in `.claude`, `.claude-max`, `.claude-pro` settings and Antigravity.

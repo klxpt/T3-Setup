@@ -1,0 +1,6 @@
+{
+  "enabledPlugins": {
+    "superpowers@synced": false,
+    "superpowers@anthropic-plugin-directory": false
+  }
+}

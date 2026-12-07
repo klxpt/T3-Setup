@@ -1,3 +1,27 @@
+# Progress
+
+## Milestones
+
+- [x] Inventory the active T3 components and capture portable defaults.
+- [x] Add an optional-component installer, installed-component checks and VPS walkthrough.
+- [ ] Verify on a freshly provisioned OCI host.
+
+## Decisions
+
+- 2026-12-07 · Use T3’s generated service and a PATH drop-in. A generated launcher follows the installed T3 version.
+- 2026-12-07 · Follow the A1 limits displayed for the new tenancy. Oracle’s current Always Free page lists 2 OCPUs and 12 GB.
+
+## Open questions
+
+- Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
+
+## Session log
+
+- 2026-12-07 · Added templates for Ubuntu/T3 systemd setup, Claude profiles, TeamClaude,
+  Antigravity and OpenCode, plus a clean-home config regression test.
+
+### Earlier
+
 Added global concise-reply rule ("Replies to the owner": needs-you steps first, short summary, heads-up) to `bin/agent-usage` and installed across all providers.
 Quota handoffs now switch the same T3 Code thread in place via an async `delegate_task` (`t3_thread_wait` → `t3_thread_configure` → `t3_thread_send` with `freshContext: true`), falling back to `t3_thread_launch` only if `delegate_task` is unavailable (removed `(Current)`/`(Handoff)` title prefixes).
 Fixed Codex 5h vs 7d reset selection after usage_limit_exceeded and deduped parallel PostToolUse hooks with flock.

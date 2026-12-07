@@ -1,0 +1,198 @@
+"""Add the selected setup defaults without replacing existing configuration values."""
+
+from copy import deepcopy
+import json
+import os
+from pathlib import Path
+import secrets
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+
+HOME = Path.home()
+CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
+TEMPLATES = Path(__file__).parent
+AGENT = HOME / ".local/bin/agent-usage"
+
+PROVIDERS = {
+    "claudeAgent": "claude-max",
+    "claude_pro": "claude-pro",
+    "codex": "codex",
+    "antigravity": "antigravity",
+    "opencode": "opencode",
+    "cursor": "grok",
+}
+
+
+def read(path):
+    if path.exists() or path.is_symlink():
+        return json.loads(path.read_text())
+    return {}
+
+
+def template(name):
+    return read(TEMPLATES / name)
+
+
+def save(path, old, new):
+    if old == new and path.exists():
+        return
+    path = path.resolve()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+        try:
+            json.dump(new, file, indent=2)
+            file.write("\n")
+            file.flush()
+            temporary.replace(path)
+        finally:
+            temporary.unlink(missing_ok=True)
+
+
+def defaults(config, additions):
+    for key, value in additions.items():
+        current = config.setdefault(key, value)
+        if isinstance(current, dict) and isinstance(value, dict) and current is not value:
+            defaults(current, value)
+
+
+def hook(config, command, group):
+    entries = config.setdefault("hooks", {}).setdefault("PostToolUse", [])
+    if not any(command in item.get("command", "") for entry in entries for item in entry["hooks"]):
+        entries.append(group)
+
+
+def t3(action, base_dir, parts):
+    path = Path(base_dir) / "userdata/settings.json"
+    old = read(path)
+    config = deepcopy(old)
+    setup = template("t3-settings.json")
+    if "serena" in parts:
+        setup["mcpServers"]["serena"]["transport"]["command"] = shutil.which("uvx")
+        config.setdefault("mcpGatewayEnabled", setup["mcpGatewayEnabled"])
+        for name, server in setup["mcpServers"].items():
+            config.setdefault("mcpServers", {}).setdefault(name, server)
+    for name, instance in setup["providerInstances"].items():
+        if PROVIDERS[name] in parts:
+            if name in ("opencode", "cursor"):
+                instance["config"]["binaryPath"] = shutil.which("opencode" if name == "opencode" else "grok")
+            config.setdefault("providerInstances", {}).setdefault(name, instance)
+    favorites = [f for f in setup["favorites"] if PROVIDERS[f["provider"]] in parts]
+    if favorites:
+        config.setdefault("favorites", favorites)
+    config.setdefault("idleCompaction", setup["idleCompaction"])
+    if action == "probe":
+        sys.exit(0 if config == old else 3)
+    save(path, old, config)
+
+
+def providers(rules_path, parts):
+    path = Path(os.environ.get("AGENT_USAGE_CONFIG") or HOME / ".config/agent-usage/providers.json").expanduser()
+    old = read(path)
+    config = deepcopy(old)
+    setup = template("providers.json")
+    config.setdefault("threshold", setup["threshold"])
+    providers = config.setdefault("providers", [])
+    existing = {p["name"]: p for p in providers}
+    for provider in setup["providers"]:
+        name = provider["name"]
+        if name == "claude":
+            dirs = [part for part in ("claude-max", "claude-pro") if part in parts]
+            if not dirs:
+                continue
+            provider["rules"] = [f"~/.{part}/CLAUDE.md" for part in dirs]
+            if dirs == ["claude-pro"]:
+                provider["t3"]["instanceId"] = "claude_pro"
+            if "teamclaude" not in parts:
+                provider["usage"] = {"type": "none"}
+        elif PROVIDERS.get(provider["t3"]["instanceId"]) not in parts:
+            continue
+        if name == "opencode" and "opencode-go" not in parts:
+            provider["t3"]["model"] = "opencode/deepseek-v4.1-flash-free"
+        if name not in existing:
+            providers.append(provider)
+        elif name == "claude":
+            rules = existing[name].setdefault("rules", [])
+            rules.extend(rule for rule in provider["rules"] if rule not in rules)
+    save(path, old, config)
+    for provider in providers:
+        provider["rules"] = [
+            rule for rule in provider.get("rules", [])
+            if not os.path.lexists(Path(rule).expanduser())
+        ]
+    save(Path(rules_path), {}, config)
+
+
+def claude(directory, parts):
+    path = HOME / directory / "settings.json"
+    old = read(path)
+    config = deepcopy(old)
+    defaults(config, template("claude-settings.json"))
+    if directory == ".claude":
+        config.setdefault("theme", "auto")
+    else:
+        if "teamclaude" in parts:
+            config.setdefault("env", {}).setdefault("ANTHROPIC_BASE_URL", "http://localhost:3456")
+        if "agent-usage" in parts:
+            command = f"{shlex.quote(str(AGENT))} --hook claude"
+            hook(config, "agent-usage --hook claude", {"hooks": [
+                {"type": "command", "command": command, "timeout": 45}
+            ]})
+    if directory == ".claude-max" and "ponytail" in parts:
+        status = shlex.quote(str(path.parent / "ponytail-statusline.sh"))
+        config.setdefault("statusLine", {"type": "command", "command": f"bash {status}"})
+    save(path, old, config)
+
+
+def codex():
+    path = Path(os.environ.get("CODEX_HOME") or HOME / ".codex") / "hooks.json"
+    old = read(path)
+    config = deepcopy(old)
+    group = template("codex-hooks.json")["hooks"]["PostToolUse"][0]
+    group["hooks"][0]["command"] = f"{shlex.quote(str(AGENT))} --hook codex"
+    hook(config, "agent-usage --hook codex", group)
+    save(path, old, config)
+
+
+def teamclaude():
+    alternate = Path(os.environ.get("TEAMROUTER_CONFIG") or CONFIG / "teamrouter.json")
+    path = Path(os.environ.get("TEAMCLAUDE_CONFIG") or alternate)
+    if os.path.lexists(path) or os.path.lexists(CONFIG / "teamclaude.json"):
+        return
+    # Match the CLI's fresh install path.
+    if not (os.environ.get("TEAMCLAUDE_CONFIG") or os.environ.get("TEAMROUTER_CONFIG")):
+        path = CONFIG / "teamclaude.json"
+    setup = template("teamclaude.json")
+    setup["proxy"]["apiKey"] = "tc-" + secrets.token_urlsafe(24)
+    save(path, {}, setup)
+
+
+def opencode():
+    directory = CONFIG / "opencode"
+    paths = [directory / f"opencode.{ext}" for ext in ("json", "jsonc")]
+    existing = [path for path in paths if os.path.lexists(path)]
+    if not existing:
+        save(paths[1], {}, template("opencode.jsonc"))
+    elif not any("@dietrichgebert/ponytail" in path.read_text() for path in existing):
+        subprocess.run(["opencode", "plugin", "add", "@dietrichgebert/ponytail"], cwd=HOME, check=True)
+
+
+def antigravity():
+    path = HOME / ".gemini/config/config.json"
+    old = read(path)
+    config = deepcopy(old)
+    defaults(config, template("antigravity.json"))
+    save(path, old, config)
+
+
+if __name__ == "__main__":
+    action, *args = sys.argv[1:]
+    if action in ("claude", "providers"):
+        {"claude": claude, "providers": providers}[action](args[0], args[1:])
+    elif action == "t3":
+        t3(args[0], args[1], args[2:])
+    else:
+        {"codex": codex, "teamclaude": teamclaude, "opencode": opencode, "antigravity": antigravity}[action]()

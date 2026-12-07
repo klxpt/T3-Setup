@@ -1,0 +1,21 @@
+{
+  "proxy": {"port": 3456, "apiKey": "@GENERATE_LOCALLY@"},
+  "upstream": "https://api.anthropic.com",
+  "switchThreshold": 0.98,
+  "holdSeconds": 0,
+  "distributeSessions": false,
+  "persistSessionAffinity": false,
+  "sessionTitles": {"enabled": false, "width": 18},
+  "quotaBarPercent": false,
+  "quotaBarStretch": true,
+  "probeDisabledAccounts": false,
+  "accountSort": "arranged",
+  "eventLogging": "hide",
+  "defaultClientMode": "mitm",
+  "autoRedeemResets": false,
+  "blockedModels": [],
+  "stripOverageHeaders": false,
+  "synthesizeQuotaHeaders": false,
+  "poolQuotaHeaders": false,
+  "accounts": []
+}

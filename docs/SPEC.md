@@ -1,0 +1,20 @@
+# T3-Setup specification
+
+Version 1 · 2026-12-07
+
+T3-Setup rebuilds the owner’s T3 Code environment on a Linux development account.
+[README](../README.md) defines the tooling and quota handoff behavior. The [VPS
+guide](VPS-SETUP.md) covers an OCI Ubuntu ARM host, command-by-command installation
+and per-provider authentication.
+
+- T3 Code, TeamClaude, each Claude profile, Codex, Antigravity, OpenCode, Grok Build,
+  the MCP bundle, Ponytail and agent-usage can be selected independently. Selecting
+  companions together wires up their integrations. Grok Build is opt-in and disabled in
+  the T3 settings template.
+- On Linux, T3 Code owns its runtime and user service. TeamClaude runs as a user service
+  with a watchdog. Services can start before login when linger is enabled. T3 Connect
+  provides remote access without a public application listener.
+- The installer adds templates and missing settings. Existing configuration and
+  credentials belong to the development account. Reauthenticate on a fresh machine.
+- The checker verifies the installed binaries, services, selected integrations and
+  agent-usage checks. Check end-to-end account access by opening a T3 thread after login.
