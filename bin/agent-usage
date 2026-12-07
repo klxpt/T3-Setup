@@ -15,7 +15,7 @@ the file's order (enabled providers only); a provider at the threshold or more i
 Claude API credit (teamclaude's API-key account) is the last resort: used only when every
 subscription is full.
 """
-import glob, json, os, subprocess, sys, time, urllib.request
+import fcntl, glob, json, os, subprocess, sys, time, urllib.request
 from datetime import datetime
 
 CONFIG = os.path.expanduser(os.environ.get("AGENT_USAGE_CONFIG", "~/.config/agent-usage/providers.json"))
@@ -100,7 +100,8 @@ def _codex_reading(lines):
             win = [rl.get(k) for k in ("primary", "secondary") if rl.get(k)]
             if not win:
                 continue
-            reset = max((w.get("resets_at") or 0) for w in win) or None
+            # Attach a later usage_limit_exceeded to the most-used window's reset (tie-break: earliest reset, e.g. 5h over 7d).
+            reset = max(win, key=lambda w: (w.get("used_percent") or 0, -(w.get("resets_at") or 0))).get("resets_at") or None
             best, hit = (d.get("timestamp") or "", [((w.get("used_percent") or 0) / 100, w.get("resets_at")) for w in win], reset), False
         elif best and "usage_limit_exceeded" in line:
             hit = True
@@ -288,15 +289,25 @@ def hook(me):
     flag_dir = os.path.expanduser("~/.cache/agent-usage")
     os.makedirs(flag_dir, exist_ok=True)
     flag = os.path.join(flag_dir, f"warned-{me}-{data.get('session_id') or os.getppid()}")
-    try:
-        if time.time() - os.path.getmtime(flag) < HOOK_COOLDOWN_S:
+    fd = os.open(flag, os.O_RDWR | os.O_CREAT, 0o644)
+    with os.fdopen(fd, "r+") as fh:
+        try:
+            fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
             return
-    except OSError:
-        pass
-    due, text = check(me)
-    if not due or not text.startswith("HANDOFF"):
-        return
-    open(flag, "w").close()
+        try:
+            warned_at = float(fh.read().strip())
+        except ValueError:
+            warned_at = 0.0
+        if time.time() - warned_at < HOOK_COOLDOWN_S:
+            return
+        due, text = check(me)
+        if not due or not text.startswith("HANDOFF"):
+            return
+        fh.seek(0)
+        fh.truncate()
+        fh.write(f"{time.time()}\n")
+        fh.flush()
     print(json.dumps({"hookSpecificOutput": {"hookEventName": data.get("hook_event_name") or "PostToolUse",
                                              "additionalContext": text}}))
 
@@ -509,10 +520,18 @@ def self_test():
         {"type": "oauth", "status": "active", "disabled": True, "quota": {"unified5h": 0.1}},
         {"type": "apikey", "status": "active", "disabled": False, "unavailable": None},
     ], now=100) == (1.0, True)
-    rl = lambda p, r=10**10, lid="codex": json.dumps({"timestamp": "t", "payload": {"rate_limits": {"limit_id": lid, "primary": p if p is None else {"used_percent": p, "resets_at": r}, "secondary": None}}})
+    rl = lambda p, r=10**10, lid="codex", s=None, sr=10**10: json.dumps({"timestamp": "t", "payload": {"rate_limits": {
+        "limit_id": lid,
+        "primary": p if p is None else {"used_percent": p, "resets_at": r},
+        "secondary": None if s is None else {"used_percent": s, "resets_at": sr},
+    }}})
     assert _used(_codex_reading([rl(96), rl(None, lid="premium")])[1], 0) == 0.96  # empty bucket last: skipped
     assert _used(_codex_reading([rl(80), '{"error":{"codex_error_info":"usage_limit_exceeded"}}'])[1], 0) == 1.0
     assert _used(_codex_reading([rl(80, r=50), "usage_limit_exceeded"])[1], 100) == 0.0  # past its reset
+    assert _used(_codex_reading([rl(98, r=50, s=18, sr=10**10), "usage_limit_exceeded"])[1], 25) == 1.0  # 5h limit active
+    assert _used(_codex_reading([rl(98, r=50, s=18, sr=10**10), "usage_limit_exceeded"])[1], 100) == 0.18  # 5h reset, weekly 18%
+    assert _used(_codex_reading([rl(30, r=50, s=99, sr=10**10), "usage_limit_exceeded"])[1], 100) == 1.0  # 7d limit still active
+    assert _used(_codex_reading([rl(50, r=50, s=50, sr=10**10), "usage_limit_exceeded"])[1], 100) == 0.5  # tie breaks to 5h
     assert _codex_reading([rl(None, lid="premium")]) is None
     print("self-test passed")
 
