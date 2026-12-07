@@ -55,9 +55,9 @@ table{font-size:15px!important}th,td{padding:5px 8px!important}code{font-size:13
  <div class="loop"></div><div class="looplbl">back to Claude</div>
  <div class="step"><div class="num">1</div><div class="card k1"><div class="t">Claude Code · Opus 5.5</div><div class="m">Claude Max + Claude Pro, pooled by teamclaude</div><span class="pill">effort medium → high if hard</span><span class="pill w">hands off at 90%</span><span class="pill">auto hook</span></div></div>
  <div class="down"><span>full</span></div>
- <div class="step"><div class="num">2</div><div class="card k2"><div class="t">Codex · GPT-6.2 Sol</div><div class="m">Astra only for the hardest cross-service work</div><span class="pill">reasoning medium → high if hard</span><span class="pill w">hands off at 85%</span><span class="pill">auto hook</span></div></div>
+ <div class="step"><div class="num">2</div><div class="card k3"><div class="t">Antigravity · Gemini 4 Neon ⇄ Claude Opus 5.5</div><div class="m">two pools in one app: the other pool is tried first</div><span class="pill">thought level medium → high</span><span class="pill w">hands off at 95%</span><span class="pill">rule checkpoints</span></div></div>
  <div class="down"><span>full</span></div>
- <div class="step"><div class="num">3</div><div class="card k3"><div class="t">Antigravity · Gemini 4 Neon ⇄ Claude Opus 5.5</div><div class="m">two pools in one app: the other pool is tried first</div><span class="pill">thought level medium → high</span><span class="pill w">hands off at 95%</span><span class="pill">rule checkpoints</span></div></div>
+ <div class="step"><div class="num">3</div><div class="card k2"><div class="t">Codex · GPT-6.2 Sol</div><div class="m">Astra only for the hardest cross-service work</div><span class="pill">reasoning medium → high if hard</span><span class="pill w">hands off at 85%</span><span class="pill">auto hook</span></div></div>
  <div class="down"><span>every subscription full</span></div>
  <div class="step"><div class="num">4</div><div class="card k4"><div class="t">Claude API credit</div><div class="m">teamclaude's API key: Claude keeps working, small committed steps</div></div></div>
  <div class="down"><span>credit used up</span></div>
@@ -68,11 +68,12 @@ table{font-size:15px!important}th,td{padding:5px 8px!important}code{font-size:13
 <div class="card k4" style="margin-top:14px"><div class="t">Safety net: watchdog</div><div class="m">Every 2 min a timer finds stopped threads and keeps them going in <b>the same thread</b> (history kept). Usage limit → next free provider. Other error → retry once, then the next provider, then left for you.</div><span class="pill">agent-usage --watchdog</span><span class="pill">systemd timer</span></div>
 </section></div><div><section>
 <h2>2 · Helper agents (parallel work always goes here)</h2>
-<p class="sub">The main agent plans, does the hard code and checks the helpers. Up to 20 at once via delegate_task. Pick the first one that fits and still has usage left.</p>
+<div class="card k1" style="margin-bottom:10px"><div class="t">Building in parallel: strong helpers</div><div class="m">Coding parts → Opus 5.5 · Gemini 4 Neon · GPT-6.2 Sol (first with usage left), own worktree each; main agent splits, merges, reviews, tests.</div></div>
+<p class="sub">The main agent plans, does the hard code and checks the helpers. Up to 20 at once via delegate_task. Small tasks: the first cheap one that fits and still has usage left.</p>
 <div class="grid2">
  <div class="card k5"><div class="t">① OpenCode Go</div><div class="m">DeepSeek V4.1 Flash, then Qwen3.8 Flash</div><span class="pill">most headroom</span></div>
- <div class="card k2"><div class="t">② Codex GPT-6 Luna</div><div class="m">research synthesis, code review, light coding with tools</div><span class="pill">effort low</span></div>
- <div class="card k3"><div class="t">③ Gemini 4 Hydrogen</div><div class="m">long files, docs and logs, web research, screenshots</div><span class="pill">thought low/medium</span></div>
+ <div class="card k3"><div class="t">② Gemini 4 Hydrogen</div><div class="m">long files, docs and logs, web research, screenshots</div><span class="pill">thought low/medium</span></div>
+ <div class="card k2"><div class="t">③ Codex GPT-6 Luna</div><div class="m">research synthesis, code review, light coding with tools</div><span class="pill">effort low</span></div>
  <div class="card k1"><div class="t">④ Claude Haiku 5.5</div><div class="m">small precise fixes, classification, concise writing</div></div>
  <div class="card k1"><div class="t">⑤ Claude Sonnet 5.5</div><div class="m">small tasks too hard for the rest: tests across files, careful reviews</div></div>
  <div class="card k6 dash"><div class="t">⑥ OpenCode free</div><div class="m">only when Go reports its limit reached</div><span class="pill w">daily cap</span></div>
@@ -80,7 +81,7 @@ table{font-size:15px!important}th,td{padding:5px 8px!important}code{font-size:13
 <table>
 <tr><th>OpenCode Go</th><th>1st</th><th>2nd</th><th>3rd</th></tr>
 <tr><td>Every helper task</td><td><code>deepseek-v4.1-flash</code></td><td><code>qwen3.8-flash</code></td><td>—</td></tr>
-<tr><td>Long tasks (tests)</td><td><code>deepseek-v4.1-flash</code></td><td>Codex GPT-6 Luna</td><td><code>qwen3.8-flash</code></td></tr>
+<tr><td>Long tasks (tests)</td><td><code>deepseek-v4.1-flash</code></td><td>Gemini 4 Hydrogen</td><td>Codex GPT-6 Luna</td></tr>
 </table>
 <div class="no">Nothing else in OpenCode: GLM and MiMo write long answers on small limits; GPT, Claude, Gemini, Grok, Kimi, Qwen Max, DeepSeek V4 Pro drain the allowance.</div>
 </section><section>
@@ -88,9 +89,9 @@ table{font-size:15px!important}th,td{padding:5px 8px!important}code{font-size:13
 <p class="sub">RailRiders is the model for every project's files and flow.</p>
 <div class="grid2">
  <div class="card k1"><div class="t">Files (made if missing)</div><div class="m"><code>CLAUDE.md</code> rules · <code>AGENTS.md</code> · <code>GEMINI.md</code> · docs/ SPEC · HANDOVER · PROGRESS · BACKLOG · MEMORY · RESTART · prompts/</div></div>
- <div class="card k2"><div class="t">Specs &amp; mockups</div><div class="m">high-end only: Fable 5.2 → Opus 5.5 → Gemini 4 Carbon → GPT-6.2 Sol · each mockup its own subagent, matching the other mockups + spec · DeepSeek only as last resort, then reviewed twice</div></div>
- <div class="card k3"><div class="t">New project first</div><div class="m">stack · cheap design · MCP check · SPEC + CLAUDE.md · milestones · mockup</div></div>
- <div class="card k5"><div class="t">Every session</div><div class="m">own branch + PR (owner merges) · co-author line · update HANDOVER + PROGRESS</div></div>
+ <div class="card k2"><div class="t">Specs &amp; mockups</div><div class="m">Fable 5.2 → Opus 5.5 → Gemini 4 Carbon → GPT-6.2 Sol · one subagent per mockup, matching the others + spec · DeepSeek last, reviewed twice</div></div>
+ <div class="card k3"><div class="t">New project first</div><div class="m">stack · design · MCP check · SPEC + CLAUDE.md · milestones · mockup</div></div>
+ <div class="card k5"><div class="t">Every session</div><div class="m">own branch + PR · co-author line · HANDOVER + PROGRESS</div></div>
 </div>
 </section></div><div><section>
 <h2>3 · How hard to think</h2>

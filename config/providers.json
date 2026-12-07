@@ -22,25 +22,6 @@
       ]
     },
     {
-      "name": "codex",
-      "app": "Codex",
-      "usage": {
-        "type": "codex-log"
-      },
-      "t3": {
-        "instanceId": "codex",
-        "model": "gpt-6.2-sol",
-        "options": {
-          "reasoningEffort": "medium"
-        }
-      },
-      "model_lookup": "codex-log",
-      "rules": [
-        "~/.codex/AGENTS.md"
-      ],
-      "threshold": 0.85
-    },
-    {
       "name": "antigravity",
       "app": "Antigravity",
       "usage": {
@@ -73,6 +54,25 @@
         }
       },
       "rules": []
+    },
+    {
+      "name": "codex",
+      "app": "Codex",
+      "usage": {
+        "type": "codex-log"
+      },
+      "t3": {
+        "instanceId": "codex",
+        "model": "gpt-6.2-sol",
+        "options": {
+          "reasoningEffort": "medium"
+        }
+      },
+      "model_lookup": "codex-log",
+      "rules": [
+        "~/.codex/AGENTS.md"
+      ],
+      "threshold": 0.85
     },
     {
       "name": "grok",

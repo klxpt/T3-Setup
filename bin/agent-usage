@@ -597,23 +597,23 @@ Cut tokens without hurting the work:
   commands, folder layouts and reference detail into `docs/` and link to them.
 
 ## Model tiers
-- High-effort coding, debugging, review and design: the strongest model available (Claude Opus
-  5.5, Gemini 4 Neon, GPT-6.2 Sol). Use GPT-6.2 Astra only for the hardest cross-service work, and
+- High-effort coding, debugging, review and design: the strongest model available, in this order:
+  Claude Opus 5.5, Gemini 4 Neon (Antigravity), GPT-6.2 Sol (Codex). Use GPT-6.2 Astra only for the hardest cross-service work, and
   Claude Fable 5.2 (Claude Max only) when you are stuck or unsure.
 - Low-effort work (research, data gathering, scraping, GitHub and web lookups, summarising,
   classification, log triage, simple tests and small fixes): a cheap model as a subagent, in
   parallel where useful. Pick the one that fits the task best **among the providers that still
   have usage** (`agent-usage` shows it; skip any at or near its threshold), cheapest first:
   OpenCode Go (`opencode-go/<model>`; the most headroom), then
-  Codex GPT-6 Luna (`low`), Antigravity Gemini 4 Hydrogen, Claude Haiku 5.5 or Sonnet 5.5,
+  Antigravity Gemini 4 Hydrogen, Codex GPT-6 Luna (`low`), Claude Haiku 5.5 or Sonnet 5.5,
   and OpenCode's free models last (daily caps, weaker privacy). In OpenCode use **only DeepSeek
   V4.1 Flash, then Qwen3.8 Flash**; never any other OpenCode model (GLM and MiMo write long
   answers and drain their smaller limits; GPT, Claude, Gemini, Grok, Kimi, Qwen Max and DeepSeek
   V4 Pro drain the allowance; take GPT/Claude/Gemini from their own subscriptions). Every helper
   task: `deepseek-v4.1-flash` first, `qwen3.8-flash` second; long tasks such as running and fixing
-  tests: `deepseek-v4.1-flash`, then Codex GPT-6 Luna, then `qwen3.8-flash`. When a task needs
-  more than these, use Codex GPT-6 Luna
-  or Claude Haiku 5.5 from their own subscriptions. Best use of the other small agents: Codex
+  tests: `deepseek-v4.1-flash`, then Gemini 4 Hydrogen, then Codex GPT-6 Luna, then `qwen3.8-flash`.
+  When a task needs more than these, use Gemini 4 Hydrogen, Codex GPT-6 Luna or Claude Haiku 5.5
+  from their own subscriptions. Best use of the other small agents: Codex
   GPT-6 Luna (`low`): research synthesis, code review, light coding with tools; Antigravity
   Gemini 4 Hydrogen: reading long files, docs and logs, web research, screenshots; Claude Haiku
   5.5: small precise fixes, classification, concise writing; Claude Sonnet 5.5: small tasks
@@ -629,6 +629,13 @@ Cut tokens without hurting the work:
   (`delegate_task` on any provider and model, optionally in its own worktree; up to 20 parallel
   threads). Keep the main model for planning, hard code and checking the helpers' work; never
   hand a helper secrets, and give overlapping files to one helper only.
+- Building with strong helpers: when a milestone has parts that can be built side by side (for
+  example the API, a page and the worker job), the main agent hands each real coding part to a
+  **strong-model subagent**, the first with usage left among Claude Opus 5.5, Gemini 4 Neon and
+  GPT-6.2 Sol (not the main agent's own pool when it is near its threshold). Each gets a full brief
+  (spec sections, mockups, files it owns, tests to write) and its own worktree
+  (`isolation: "worktree"`) or files no other helper touches. The main agent plans the split,
+  merges the parts, reviews every one like another agent's work and runs the tests.
 
 ## T3 Code setup
 The T3-Setup repository (`~/Projects/T3-Setup`, `github.com/klxpt/T3-Setup`) rebuilds the
@@ -810,7 +817,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
