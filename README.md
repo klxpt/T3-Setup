@@ -12,7 +12,7 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
   continuation prompt and switches **the same T3 Code thread** in place to the next
   provider (via a tiny async `delegate_task` that runs `t3_thread_wait` → `t3_thread_configure` →
   `t3_thread_send` with `freshContext: true`, falling back to `t3_thread_launch` only if needed):
-  Claude (Opus 5.5) → Codex (GPT-6.2 Astra) → Antigravity (Gemini 4 Neon) → Antigravity's
+  Claude (Opus 5.5) → Codex (GPT-6.2 Sol) → Antigravity (Gemini 4 Neon) → Antigravity's
   Claude pool (Opus 5.5) → Claude. Then the Claude API credit, and only after that OpenCode's free
   DeepSeek V4.1 Flash, which hands the work back as soon as anything better is free again.
 - **The same rules for every agent** (`agent-usage --install` writes them from one template):
@@ -23,6 +23,9 @@ The coding-agent setup from the RailRiders server, ready to copy to another Linu
   after every handoff, a deep review of the whole branch before every pull request (and of a
   weaker model's work when taking over), and Opus by default with Fable only where the owner chose it.
 - **ponytail** (simplest working code) in every agent, at level **full** by default (a global rule).
+  **Model tiers:** strong models for coding/review, cheap or free models (OpenCode free,
+  Gemini 4 Hydrogen, Claude Haiku 5.5, GPT-6 Luna) for research, data and GitHub/log work, run as
+  subagents. Codex defaults to GPT-6.2 Sol (Astra only for the hardest work); see `docs/MEMORY.md`.
   The extra **superpowers** add-on is no longer installed (it was sent with every request); existing
   installs are disabled.
 - **More providers in one place.** The provider list, its order, models and rule files are in

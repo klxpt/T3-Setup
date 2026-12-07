@@ -406,6 +406,16 @@ Cut tokens without hurting the work:
 - Keep each project's rule files short: standing rules stay in `CLAUDE.md`/`AGENTS.md`; move
   commands, folder layouts and reference detail into `docs/` and link to them.
 
+## Model tiers
+- High-effort coding, debugging, review and design: the strongest model available (Claude Opus
+  5.5, Gemini 4 Neon, GPT-6.2 Sol). Use GPT-6.2 Astra only for the hardest cross-service work.
+- Research, data gathering, GitHub and web lookups, summarising, classification, log triage and
+  other low-effort work: a cheap model, ideally as a subagent, in parallel where useful. Cheapest
+  first: OpenCode free models (DeepSeek V4.1 Flash Free, Nemotron 3.5 Lightning Free, MiMo V2.6
+  Flash Free), Gemini 4 Hydrogen, Claude Haiku 5.5, GPT-6 Luna.
+- T3 Code runs subagents and parallel threads (`delegate_task`, up to 20 threads): use them for
+  isolated cheap work instead of spending the main model's context and quota.
+
 ## Spec and mockups
 The project's spec and its approved mockups are the source of truth: build what they say, and
 check your pages against the mockups. If the spec, a mockup and the code disagree, or the spec is
@@ -547,7 +557,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)

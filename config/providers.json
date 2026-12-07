@@ -29,9 +29,9 @@
       },
       "t3": {
         "instanceId": "codex",
-        "model": "gpt-6.2-astra",
+        "model": "gpt-6.2-sol",
         "options": {
-          "reasoningEffort": "high"
+          "reasoningEffort": "medium"
         }
       },
       "model_lookup": "codex-log",
