@@ -377,6 +377,22 @@ never invent facts, and ask the user only for what you cannot see.
 Commit them on your working branch, following the project's branch rules, and keep the notes
 current as you work. If the project has a spec or mockups, `CLAUDE.md` says where they are.
 
+## Starting a new project
+When there is no code yet (a new repository), do these first, before writing code; ask the owner
+only what they must decide, each question with your recommendation:
+1. Choose the tech stack that fits best: the smallest stack that does the job, platform features
+   before added dependencies; say why, and never swap it later without asking. Weigh running cost
+   (hosting, storage, egress), easy deployment and the target machines.
+2. Sketch how it works efficiently: the services, data model, background jobs, storage and the main
+   flows, plus what is expensive or risky.
+3. Check whether an MCP server or plugin helps this exact project (Serena, Context7 and grep
+   always; add another with `t3_mcp_server_update`, never by editing settings by hand).
+4. Write `docs/SPEC.md` and `CLAUDE.md` first, then milestones with their end checks in
+   `docs/PROGRESS.md`, using RailRiders' milestones as the model.
+5. For anything visible, get an HTML mockup approved before building it.
+Build one milestone per session on its own branch, with its tests, and a pull request the owner
+merges; never commit to `main` directly.
+
 ## Commit messages
 End every commit message with a blank line and one co-author line naming the model you are
 running on and the app running you, so the history shows who wrote what. Your app is
@@ -596,7 +612,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
