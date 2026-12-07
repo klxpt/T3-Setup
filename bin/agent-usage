@@ -232,7 +232,7 @@ def handoff_text(me, mine, nxt):
     inst, model, opts = T3[target]
     note = " (its subscriptions are full, so it will run on the Claude API credit: the last resort)" if nxt == "claude-api" else ""
     return "\n".join([head, f"Hand the work to {target}{note}.", *common,
-        f"5. Start a new T3 Code thread with the t3_thread_launch tool: title 'Continue: <task>', "
+        f"5. Start a new T3 Code thread with the t3_thread_launch tool: title '(Current) <task>', generateTitle false, "
         f"modelSelection {json.dumps({"instanceId": inst, "model": model, "options": opts})}, message = the continuation "
         "prompt, same project (omit projectId). Begin the message with: 'You are running "
         f"{model} in {APPS[target]}. For usage-limit checks you are {target}: run "
@@ -247,7 +247,9 @@ def handoff_text(me, mine, nxt):
            "part being continued (it says so in the project's PROGRESS or HANDOVER notes, or in the prompt "
            "you were given); then say so in the continuation prompt."
            if PROV[target].get("owner_choice_model") else ""),
-        "6. Tell the user in one line which thread took over (its link), then stop working.",
+        "6. After the new thread starts successfully, use t3_thread_update (action rename, omit threadId) "
+        "to prefix this outgoing thread's existing title with (Handoff). Replace any leading (Current) or "
+        "(Handoff) markers so titles have exactly one status prefix. Tell the user in one line which thread took over (its link), then stop working.",
         "If t3_thread_launch is not available to you: do 1-4, tell the user the prompt is ready and to "
         f"start it in a new {target} thread, then stop."])
 
@@ -425,6 +427,8 @@ Before each commit, and whenever a hook message says HANDOFF, run `agent-usage -
 (unless a continuation prompt named another name for you). If it prints HANDOFF, follow its steps
 exactly and then stop; if it prints OK, carry on. Don't run it more often than that. `agent-usage`
 alone shows every provider.
+On a T3 handoff, launch the receiving thread with (Current) before its task title. Once it starts,
+rename the outgoing thread with (Handoff) before its existing title. Replace any previous status prefix.
 """
 
 def model_of(me):
@@ -489,6 +493,8 @@ def self_test():
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "away mode" in t
+    assert "(Current) <task>" in t and "t3_thread_update" in t and "(Handoff)" in t
+    assert "t3_thread_update" not in handoff_text("codex", 0.99, None)
     assert FABLE not in handoff_text("claude", 0.99, "codex")
     assert "--check antigravity-claude" in handoff_text("antigravity", 0.99, "antigravity-claude")
     assert threshold_of("claude") == 0.9 and threshold_of("codex") == 0.95  # SAMPLE; the real file sets codex 0.85
