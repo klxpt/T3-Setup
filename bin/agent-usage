@@ -263,13 +263,11 @@ def handoff_text(me, mine, nxt):
         "immediately end your turn without waiting (so `t3_thread_wait` completes and the child switches "
         "this thread).",
         f"Fallback if `delegate_task` is unavailable or fails: launch a new thread with `t3_thread_launch` "
-        f"(title '(Current) <task>', generateTitle false, modelSelection {ms}, same project, "
+        f"(title '<task>', generateTitle false, modelSelection {ms}, same project, "
         "`workspaceStrategy: {\"type\": \"existing_worktree\", \"worktreePath\": \"<your folder>\"}` if in "
-        f"a worktree, message beginning with '{intro}' + continuation prompt), then rename this outgoing "
-        "thread via `t3_thread_update` (`action: \"rename\"`, omit threadId, prefix `(Handoff)` replacing "
-        "any prior `(Current)`/`(Handoff)` prefix), tell the user the new thread's link, and stop. If "
-        "neither tool is available: do 1-4, tell the user the prompt is ready and to continue in a "
-        f"{target} thread, then stop."])
+        f"a worktree, message beginning with '{intro}' + continuation prompt), tell the user the new "
+        "thread's link, and stop. If neither tool is available: do 1-4, tell the user the prompt is ready "
+        f"and to continue in a {target} thread, then stop."])
 
 
 def check(me):
@@ -465,8 +463,7 @@ alone shows every provider.
 On a T3 handoff, switch **this same thread** in place: read your `parentThreadId` from
 `orchestrator_capabilities`, launch an async `delegate_task` on the receiving provider that runs
 `t3_thread_wait` → `t3_thread_configure` → `t3_thread_send` (`mode: "auto"`, `freshContext: true`)
-with the continuation prompt, and end your turn immediately. Fall back to `t3_thread_launch`
-(`(Current)` on the new thread, `(Handoff)` on this outgoing thread via `t3_thread_update`) only if
+with the continuation prompt, and end your turn immediately. Fall back to `t3_thread_launch` only if
 `delegate_task` is unavailable or fails.
 """
 
@@ -533,9 +530,8 @@ def self_test():
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
-    assert "(Current) <task>" in t and "t3_thread_update" in t and "(Handoff)" in t
+    assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
-    assert "t3_thread_update" not in handoff_text("codex", 0.99, None)
     assert FABLE not in handoff_text("claude", 0.99, "codex")
     assert "--check antigravity-claude" in handoff_text("antigravity", 0.99, "antigravity-claude")
     assert threshold_of("claude") == 0.9 and threshold_of("codex") == 0.95  # SAMPLE; the real file sets codex 0.85
