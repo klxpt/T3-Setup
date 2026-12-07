@@ -383,6 +383,20 @@ def _ts(iso):
     return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
 
 
+# Cheap helpers that follow tool steps reliably, best first: (provider, model or None = its own, options).
+HELPERS = [("claude", "claude-haiku-5-5", []), ("antigravity", "gemini-4-hydrogen", []),
+           ("codex", "gpt-6-luna", ["reasoningEffort=low"]), ("opencode-free", None, [])]
+
+
+def pick_helper(me, used):
+    """The first cheap helper whose provider still has usage left; never the provider that just stopped."""
+    for name, model, opts in HELPERS:
+        u = used.get(name, 1.0) if name in PROV else 1.0
+        if name != me and (u is None or u < threshold_of(name)):
+            return T3[name][0], model or T3[name][1], opts
+    return None
+
+
 def retry_step(tries, now, known):
     """For a failure that isn't a usage limit, given (count, first time) of earlier tries in the last day:
     ("retry" | "switch" | "stop", the new tries entry)."""
@@ -411,7 +425,8 @@ def switch_message(tid, me, nxt, reason, limit=True):
             f"1. Call `t3_thread_configure` on `{tid}` with `modelSelection`: {json.dumps(sel)} (retry without "
             "`options` if rejected).\n"
             f"2. Call `t3_thread_send` on `{tid}` with `mode: \"auto\"` and `message`: {json.dumps(intro + body)}\n"
-            "3. Reply `done`.")
+            "3. Call `t3_thread_organize` with `action: \"settle\"` and no `threadId` (it settles this helper thread).\n"
+            "4. Reply `done`.")
 
 
 def watchdog(dry=False):
@@ -464,13 +479,16 @@ def watchdog(dry=False):
             if nxt is None:
                 print(f"{tid}: {me} hit its limit; every provider is full, trying again later")
                 continue
-            # A cheap helper that follows tool steps reliably; never the provider that just failed.
-            helper = (T3[claude_name()][0], "claude-haiku-5-5") if me != claude_name() else ("codex", "gpt-6-luna")
+            helper = pick_helper(me, used)
+            if helper is None:
+                print(f"{tid}: no helper provider has usage left, trying again later")
+                continue
             print(f"{tid} ({t.get('title', '')[:50]}): {me} {'hit its limit' if limit else 'failed twice'} -> {nxt}"
                   + (" (dry run)" if dry else ""))
             if dry:
                 continue
             res = subprocess.run(["t3", "thread", "start", "--provider", helper[0], "--model", helper[1],
+                                  *[x for o in helper[2] for x in ("--option", o)],
                                   "--title", f"Watchdog: {me} -> {nxt}", ".", "-"],
                                  input=switch_message(tid, me, nxt, reason, limit), cwd=d, capture_output=True, text=True,
                                  timeout=120)
@@ -828,6 +846,11 @@ def self_test():
     assert takeover("claude", full, True) == "claude" and takeover("codex", full, False) == "oc"
     assert "t3_thread_configure" in switch_message("T", "claude", "oc", "quota")
     assert "failed twice" in switch_message("T", "claude", "oc", "boom", limit=False)
+    assert pick_helper("codex", {"claude": 0.1}) == ("claudeAgent", "claude-haiku-5-5", [])
+    assert pick_helper("claude", {"claude": 0.1, "antigravity": 0.99, "codex": 0.2})[1] == "gpt-6-luna"
+    assert pick_helper("codex", {"claude": 0.95, "antigravity": None}) == ("antigravity", "gemini-4-hydrogen", [])
+    assert pick_helper("codex", {"claude": 1.0, "antigravity": 1.0}) is None  # opencode-free isn't in SAMPLE
+    assert "settle" in switch_message("T", "claude", "oc", "q")
     assert retry_step(None, 100, True) == ("retry", [1, 100])
     assert retry_step([1, 100], 200, True) == ("switch", [2, 100]) and retry_step([1, 100], 200, False)[0] == "stop"
     assert retry_step([2, 100], 200, True)[0] == "stop" and retry_step([2, 100], 100 + 2 * WATCH_MAX_AGE_S, True)[0] == "retry"
