@@ -70,7 +70,7 @@ table{font-size:15px!important}th,td{padding:5px 8px!important}code{font-size:13
 <h2>2 · Helper agents (parallel work always goes here)</h2>
 <p class="sub">The main agent plans, does the hard code and checks the helpers. Up to 20 at once via delegate_task. Pick the first one that fits and still has usage left.</p>
 <div class="grid2">
- <div class="card k5"><div class="t">① OpenCode Go</div><div class="m">cheap open models only (table below)</div><span class="pill">most headroom</span></div>
+ <div class="card k5"><div class="t">① OpenCode Go</div><div class="m">DeepSeek V4.1 Flash, then Qwen3.8 Flash</div><span class="pill">most headroom</span></div>
  <div class="card k2"><div class="t">② Codex GPT-6 Luna</div><div class="m">research synthesis, code review, light coding with tools</div><span class="pill">effort low</span></div>
  <div class="card k3"><div class="t">③ Gemini 4 Hydrogen</div><div class="m">long files, docs and logs, web research, screenshots</div><span class="pill">thought low/medium</span></div>
  <div class="card k1"><div class="t">④ Claude Haiku 5.5</div><div class="m">small precise fixes, classification, concise writing</div></div>
@@ -78,14 +78,11 @@ table{font-size:15px!important}th,td{padding:5px 8px!important}code{font-size:13
  <div class="card k6 dash"><div class="t">⑥ OpenCode free</div><div class="m">only when Go reports its limit reached</div><span class="pill w">daily cap</span></div>
 </div>
 <table>
-<tr><th>OpenCode Go: task</th><th>1st</th><th>2nd</th></tr>
-<tr><td>Light coding</td><td><code>deepseek-v4.1-flash</code></td><td><code>glm-5.3-flash</code></td></tr>
-<tr><td>Tests · code review</td><td><code>glm-5.3-flash</code></td><td><code>deepseek-v4.1-flash</code></td></tr>
-<tr><td>Research · summarising</td><td><code>mimo-v2.6-flash</code></td><td><code>qwen3.8-flash</code></td></tr>
-<tr><td>GitHub · logs · classifying</td><td><code>deepseek-v4.1-flash</code></td><td><code>mimo-v2.6-flash</code></td></tr>
-<tr><td>Scraping · extraction</td><td><code>qwen3.8-flash</code></td><td><code>glm-5.3-flash</code></td></tr>
+<tr><th>OpenCode Go</th><th>1st</th><th>2nd</th><th>3rd</th></tr>
+<tr><td>Every helper task</td><td><code>deepseek-v4.1-flash</code></td><td><code>qwen3.8-flash</code></td><td>—</td></tr>
+<tr><td>Long tasks (tests)</td><td><code>deepseek-v4.1-flash</code></td><td>Codex GPT-6 Luna</td><td><code>qwen3.8-flash</code></td></tr>
 </table>
-<div class="no">Never in OpenCode: GPT, Claude, Gemini, Grok, Kimi, GLM-5.3, Qwen Max, DeepSeek V4 Pro.</div>
+<div class="no">Nothing else in OpenCode: GLM and MiMo write long answers on small limits; GPT, Claude, Gemini, Grok, Kimi, Qwen Max, DeepSeek V4 Pro drain the allowance.</div>
 </section><section>
 <h2>6 · Every project</h2>
 <p class="sub">RailRiders is the model for every project's files and flow.</p>

@@ -606,15 +606,13 @@ Cut tokens without hurting the work:
   have usage** (`agent-usage` shows it; skip any at or near its threshold), cheapest first:
   OpenCode Go (`opencode-go/<model>`; the most headroom), then
   Codex GPT-6 Luna (`low`), Antigravity Gemini 4 Hydrogen, Claude Haiku 5.5 or Sonnet 5.5,
-  and OpenCode's free models last (daily caps, weaker privacy). In OpenCode use **only the cheap
-  open models** (DeepSeek V4.1 Flash, Qwen3.8 Flash, GLM-5.3-Flash, MiMo V2.6 Flash, MiniMax-M3);
-  never GPT, Claude, Gemini, Grok, Kimi, GLM-5.3, Qwen Max or DeepSeek V4 Pro there (they drain
-  the allowance; take GPT/Claude/Gemini from their own subscriptions). Preferred per task (1st,
-  then 2nd): light coding `deepseek-v4.1-flash`/`glm-5.3-flash`; tests
-  `glm-5.3-flash`/`deepseek-v4.1-flash`; research and summarising `mimo-v2.6-flash`/
-  `qwen3.8-flash`; GitHub lookups, log triage and classification `deepseek-v4.1-flash`/
-  `mimo-v2.6-flash`; scraping and extraction `qwen3.8-flash`/`glm-5.3-flash`; code review
-  `glm-5.3-flash`/`deepseek-v4.1-flash`. When a task needs more than these, use Codex GPT-6 Luna
+  and OpenCode's free models last (daily caps, weaker privacy). In OpenCode use **only DeepSeek
+  V4.1 Flash, then Qwen3.8 Flash**; never any other OpenCode model (GLM and MiMo write long
+  answers and drain their smaller limits; GPT, Claude, Gemini, Grok, Kimi, Qwen Max and DeepSeek
+  V4 Pro drain the allowance; take GPT/Claude/Gemini from their own subscriptions). Every helper
+  task: `deepseek-v4.1-flash` first, `qwen3.8-flash` second; long tasks such as running and fixing
+  tests: `deepseek-v4.1-flash`, then Codex GPT-6 Luna, then `qwen3.8-flash`. When a task needs
+  more than these, use Codex GPT-6 Luna
   or Claude Haiku 5.5 from their own subscriptions. Best use of the other small agents: Codex
   GPT-6 Luna (`low`): research synthesis, code review, light coding with tools; Antigravity
   Gemini 4 Hydrogen: reading long files, docs and logs, web research, screenshots; Claude Haiku
@@ -659,7 +657,7 @@ that does only that mockup**: its brief names the spec sections, the project's e
 to match (layout, design tokens, components) and the file to write, and it returns only the path.
 Only if none of those four has usage left: DeepSeek V4.1 Flash (OpenCode Go), told to follow the
 existing mockups and the spec exactly. A DeepSeek mockup is then reviewed by another subagent
-(another OpenCode Go model is fine) against the spec and the other mockups, and the main coding
+(Qwen3.8 Flash on OpenCode Go is fine) against the spec and the other mockups, and the main coding
 agent checks it again itself as soon as it can, before the owner sees it.
 
 ## Questions first; never stall while the owner is away
@@ -812,7 +810,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only the cheap\n  open models" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)

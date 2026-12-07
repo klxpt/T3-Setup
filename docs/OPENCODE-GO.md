@@ -121,3 +121,5 @@ The first choice is the cheap, high-headroom model that is credible for the task
 - [Artificial Analysis: Qwen3.6 Plus](https://artificialanalysis.ai/models/qwen3-6-plus)
 
 > **Owner, 2026-12-07:** OpenCode is used only for the cheap open models; the GPT/Claude picks below are superseded by the global rule.
+
+> **Owner, 2026-12-07 (later):** helpers use only DeepSeek V4.1 Flash, then Qwen3.8 Flash; GLM-5.3-Flash and MiMo dropped (verbose, smaller limits, slow on long tasks).
