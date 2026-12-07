@@ -349,20 +349,33 @@ rules (its AGENTS.md / CLAUDE.md win where they say more).
 
 ## Project files
 Before your first change in a project (a git repository), make sure it has these, or an
-equivalent under another name or folder (for example HANDOVER.md at the root): never make a
-second copy of one that exists.
-- `AGENTS.md`: the project's rules for every agent: what it is, the stack, the commands, the
-  conventions, the rules. The one source of rules. If only `CLAUDE.md` holds them, `AGENTS.md`
-  says in one line that `CLAUDE.md` applies to every agent, and nothing more.
-- `CLAUDE.md`: if missing, one line: read `AGENTS.md`, which applies to Claude too.
-- `GEMINI.md`: if missing, one line: `@AGENTS.md`.
-- Handover notes (`docs/HANDOVER.md`: where things stand, branches, known problems), progress
-  (`docs/PROGRESS.md`: what is done and next, decisions, open questions), gotchas
-  (`docs/MEMORY.md`), and `docs/prompts/` for continuation prompts.
-Fill them from what the repository shows, briefly; never invent facts, and ask the user only for
-what you cannot see. Commit them on your working branch, following the project's branch rules.
-Keep the handover and progress notes current as you work.
-If the project has a spec (for example `docs/SPEC.md`) or mockups, `AGENTS.md` says where they are.
+equivalent under another name or folder: never make a second copy of one that exists. **Create
+every missing one** from what the repository shows, in this format (a good example is RailRiders);
+never invent facts, and ask the user only for what you cannot see.
+- `CLAUDE.md`: the project's rules, the one source of rules: what it is; "Before any work" (which
+  docs to read); "After work" (which docs to update); stack (don't swap without asking); commands;
+  conventions; non-negotiable rules; working style. A good existing one is the tone and layout model.
+- `AGENTS.md`: one line that `CLAUDE.md` applies word for word to every agent, then only the
+  genuine agent extras (tools, quirks). Never repeat a rule here.
+- `GEMINI.md`: one line pointing to `AGENTS.md` (for example `@./AGENTS.md`), plus only
+  Gemini/Antigravity extras.
+- `docs/SPEC.md`: the source of truth: the full product and technical spec, versioned at the top.
+  Build what it says; summarize rules in `CLAUDE.md` and track status in `PROGRESS.md`.
+- `docs/HANDOVER.md`: where the project stands now for whoever picks it up: a short header (last
+  updated: date, branch, migrations), the current state and next step, then dated "Earlier:" lines
+  newest first. Update at the end of every session.
+- `docs/PROGRESS.md`: milestones as a checklist (`[ ]` todo, `[~]` in progress, `[x]` done), then
+  decisions (date and "owner, YYYY-MM-DD"), open questions and a session log, newest first.
+  Update at the end of every session.
+- `docs/BACKLOG.md`: loose ends that are not in a milestone: small fixes, follow-ups, ideas waiting
+  for the owner. Each item: what, why, where it came from; newest first; delete it when done.
+- `docs/MEMORY.md`: things easy to forget and costly when forgotten: how the owner works, and
+  technical gotchas with the date. Not rules (`CLAUDE.md`), not decisions (`PROGRESS.md`).
+- `docs/RESTART.md`: how to restart the site (services, the machine, the scripts) and how to resume
+  work in a new session (which files to read, what to do first).
+- `docs/prompts/`: continuation prompts for handing work to the next session.
+Commit them on your working branch, following the project's branch rules, and keep the notes
+current as you work. If the project has a spec or mockups, `CLAUDE.md` says where they are.
 
 ## Commit messages
 End every commit message with a blank line and one co-author line naming the model you are
@@ -583,7 +596,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
