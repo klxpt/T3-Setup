@@ -652,6 +652,15 @@ reasoning effort to **high** for that task rather than grinding at a lower level
 The project's spec and its approved mockups are the source of truth: build what they say, and
 check your pages against the mockups. If the spec, a mockup and the code disagree, or the spec is
 silent, ask the owner (with a recommendation); never guess product behaviour.
+Specs and mockups are written only on a high-end model, the first one with usage left, in this
+order: Claude Fable 5.2 (Claude Max), Claude Opus 5.5 (Claude Pro when Max is at its limit),
+Gemini 4 Carbon (Antigravity), GPT-6.2 Sol (Codex). Every mockup is made by **its own subagent
+that does only that mockup**: its brief names the spec sections, the project's existing mockups
+to match (layout, design tokens, components) and the file to write, and it returns only the path.
+Only if none of those four has usage left: DeepSeek V4.1 Flash (OpenCode Go), told to follow the
+existing mockups and the spec exactly. A DeepSeek mockup is then reviewed by another subagent
+(another OpenCode Go model is fine) against the spec and the other mockups, and the main coding
+agent checks it again itself as soon as it can, before the owner sees it.
 
 ## Questions first; never stall while the owner is away
 - Ask every question you have **at the start**, before you begin, all in one message, each with
@@ -803,7 +812,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only the cheap\n  open models" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only the cheap\n  open models" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
