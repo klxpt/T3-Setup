@@ -1,0 +1,8 @@
+[Unit]
+Description=Switch T3 Code threads that stopped on an uncaught usage limit
+After=t3code.service
+
+[Service]
+Type=oneshot
+Environment="PATH=%h/.local/bin:%h/.npm-global/bin:%h/.opencode/bin:/usr/local/bin:/usr/bin:/bin"
+ExecStart=%h/.local/bin/agent-usage --watchdog

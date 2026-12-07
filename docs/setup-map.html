@@ -42,10 +42,10 @@ body{width:1920px;height:1080px;padding:28px 34px;font-size:15px!important;overf
 .cols{display:grid;grid-template-columns:600px 640px 1fr;gap:30px}
 h2{font-size:18px!important}.sub{font-size:13.5px!important}
 .t{font-size:17px!important}.m{font-size:14.5px!important}.pill{font-size:13px!important;padding:2px 8px!important}
-section{margin:0 0 24px!important}.grid2{gap:12px!important}
+section{margin:0 0 18px!important}.grid2{gap:12px!important}
 .card{padding:8px 12px!important}
 .down{height:30px!important;opacity:1!important;border-left-width:3px!important}.down span{top:7px!important;font-size:13px!important}.down:after{left:-7px!important;border-width:6px!important;border-top-width:9px!important}.num{width:32px!important;height:32px!important;font-size:15px!important}.step{grid-template-columns:32px 1fr!important}.down{margin-left:14px!important}.card{padding:10px 14px!important}
-table{font-size:15px!important}th,td{padding:8px 8px!important}code{font-size:13.5px!important}
+table{font-size:15px!important}th,td{padding:5px 8px!important}code{font-size:13.5px!important}
 </style></head><body>
 <div class="top"><h1>How the T3 Code setup works</h1><span>rebuilt from github.com/klxpt/T3-Setup · 2026-12-07</span></div>
 <div class="cols"><div><section>
@@ -65,6 +65,7 @@ table{font-size:15px!important}th,td{padding:8px 8px!important}code{font-size:13
  <div class="down"><span>free cap reached</span></div>
  <div class="step"><div class="num">6</div><div class="card k5"><div class="t">OpenCode Go · DeepSeek V4.1 Flash</div><div class="m">very last resort; next agent deep-reviews OpenCode's work</div><span class="pill">variant default</span></div></div>
 </div>
+<div class="card k4" style="margin-top:14px"><div class="t">Safety net: limit watchdog</div><div class="m">A limit hit mid-turn that no check caught stops the thread with an error. Every 2 min a timer finds it and a Claude Haiku helper switches <b>the same thread</b> to the next free provider (history kept).</div><span class="pill">agent-usage --watchdog</span><span class="pill">systemd timer</span></div>
 </section></div><div><section>
 <h2>2 · Helper agents (parallel work always goes here)</h2>
 <p class="sub">The main agent plans, does the hard code and checks the helpers. Up to 20 at once via delegate_task. Pick the first one that fits and still has usage left.</p>
@@ -85,6 +86,15 @@ table{font-size:15px!important}th,td{padding:8px 8px!important}code{font-size:13
 <tr><td>Scraping · extraction</td><td><code>qwen3.8-flash</code></td><td><code>glm-5.3-flash</code></td></tr>
 </table>
 <div class="no">Never in OpenCode: GPT, Claude, Gemini, Grok, Kimi, GLM-5.3, Qwen Max, DeepSeek V4 Pro.</div>
+</section><section>
+<h2>6 · Every project</h2>
+<p class="sub">Before the first change, any missing file is created from what the repo shows (RailRiders is the model).</p>
+<div class="grid2">
+ <div class="card k1"><div class="t">Rule files</div><div class="m"><code>CLAUDE.md</code> the one source of rules · <code>AGENTS.md</code> → it · <code>GEMINI.md</code> → AGENTS</div></div>
+ <div class="card k2"><div class="t">docs/</div><div class="m">SPEC · HANDOVER · PROGRESS · BACKLOG · MEMORY · RESTART · prompts/</div></div>
+ <div class="card k3"><div class="t">New project first</div><div class="m">stack · cheap design · MCP check · SPEC + CLAUDE.md · milestones · mockup</div></div>
+ <div class="card k5"><div class="t">Every session</div><div class="m">own branch + PR (owner merges) · co-author line · update HANDOVER + PROGRESS</div></div>
+</div>
 </section></div><div><section>
 <h2>3 · How hard to think</h2>
 <p class="sub">Every task: a short numbered plan first, concise reasoning, same code quality.</p>

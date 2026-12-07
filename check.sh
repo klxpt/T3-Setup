@@ -121,6 +121,9 @@ fi
 if installed antigravity agy && integration ponytail-antigravity; then
   check "Ponytail in Antigravity" bash -c 'cd "$HOME" && agy plugin list </dev/null 2>/dev/null | grep -q "ponytail (enabled"'
 fi
+if installed agent-usage && installed t3code t3; then
+  check "limit watchdog timer running" systemctl --user is-active agent-usage-watchdog.timer
+fi
 if installed codex; then
   check "superpowers off in Codex" grep -Fq '[plugins."superpowers@openai-curated-remote"]' "${CODEX_HOME:-$HOME/.codex}/config.toml"
 fi

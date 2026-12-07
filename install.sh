@@ -123,6 +123,13 @@ if selected teamclaude; then
   systemctl --user daemon-reload
   systemctl --user enable --now teamclaude.service teamclaude-watchdog.timer
 fi
+if selected agent-usage && selected t3code; then
+  for unit in agent-usage-watchdog.service agent-usage-watchdog.timer; do
+    copy_missing "$HERE/systemd/$unit" "$UNITS/$unit"
+  done
+  systemctl --user daemon-reload
+  systemctl --user enable --now agent-usage-watchdog.timer
+fi
 
 integrations=()
 for dir in "${claude_dirs[@]}"; do

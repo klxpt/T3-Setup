@@ -7,6 +7,9 @@
   agent-usage --self-test      checks the rotation rules
   agent-usage --install        (re)writes every agent's global rule file from RULE below
   agent-usage --model <self>   the model this agent runs on, where its app records it
+  agent-usage --watchdog [--dry-run]
+                               finds T3 Code threads that stopped on a usage limit nobody caught
+                               and switches them to the next free provider (systemd timer)
 
 Providers, their order, models and rule files come from providers.json
 ($AGENT_USAGE_CONFIG, default ~/.config/agent-usage/providers.json). Adding a provider is one
@@ -15,7 +18,7 @@ the file's order (enabled providers only); a provider at the threshold or more i
 Claude API credit (teamclaude's API-key account) is the last resort: used only when every
 subscription is full.
 """
-import fcntl, glob, json, os, subprocess, sys, time, urllib.request
+import fcntl, glob, json, os, re, subprocess, sys, time, urllib.request
 from datetime import datetime
 
 CONFIG = os.path.expanduser(os.environ.get("AGENT_USAGE_CONFIG", "~/.config/agent-usage/providers.json"))
@@ -340,6 +343,109 @@ def table():
         print(f"{n:<19} {pct(used[n]):>8}  (last resort, after the API credit)")
     for n in ORDER + LAST:
         print(f"after {n}: {next_provider(n, used, api) or ('stays (nothing better free)' if n in LAST else 'nobody (stop)')}")
+
+
+# ---- watchdog: a usage limit hit mid-turn that no hook or checkpoint caught stops the thread with
+# an error. Every few minutes (systemd timer) this finds such threads and switches them in place.
+LIMIT_RE = re.compile(r"quota|usage limit|rate.?limit|limit (?:was )?reached|reached your|credit balance"
+                      r"|billed from your balance|resets in|\b429\b|too many requests", re.I)
+WATCH_STATE = os.path.expanduser("~/.cache/agent-usage/watchdog.json")
+WATCH_MAX_AGE_S = 24 * 3600   # older failures are left to the owner
+FAILED_FULL_S = 3600          # a provider that just failed counts as full for an hour
+
+
+def provider_of(inst, model):
+    """The providers.json name for a thread's T3 instance and model (claude_pro etc. count as claude)."""
+    for exact in (True, False):
+        for n, (i, m, _) in T3.items():
+            if i == inst and (m == model or not exact):
+                return n
+    return claude_name() if (inst or "").startswith("claude") else None
+
+
+def takeover(me, used, api):
+    """Who continues a thread `me` stopped on. Unlike next_provider, a last resort that failed moves on."""
+    nxt = next_provider(me, used, api)
+    if nxt == "claude-api":
+        return claude_name()
+    if nxt is None and me in LAST:
+        return next((n for n in LAST[LAST.index(me) + 1:] if used.get(n) is None or used[n] < 1), None)
+    return nxt
+
+
+def _t3(args, cwd):
+    out = subprocess.run(["t3", "thread", *args, "--json"], cwd=cwd, capture_output=True, text=True, timeout=60)
+    return json.loads(out.stdout) if out.returncode == 0 and out.stdout.strip() else None
+
+
+def _ts(iso):
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).timestamp()
+
+
+def switch_message(tid, me, nxt, reason):
+    inst, model, opts = T3[nxt]
+    sel = {"instanceId": inst, "model": model, **({"options": opts} if opts else {})}
+    intro = (f"You are running {model} in {APPS[nxt]}. For usage-limit checks you are {nxt}: run "
+             f"`agent-usage --check {nxt}`.")
+    body = (f" The previous agent ({me}) stopped mid-turn on its usage limit. Read this thread's latest messages "
+            "and the project's handover notes, review what the previous agent changed since its last commit "
+            "(git status, git diff, recent commits) as your rules say for taking over, then continue the task "
+            "where it stopped.")
+    if PROV.get(me, {}).get("deep_review"):
+        body += " It ran on a weaker model: do the deep review from your global rules first."
+    return (f"You are the owner's limit watchdog helper (T3-Setup, `agent-usage --watchdog`). Thread `{tid}` "
+            f"stopped because {me} hit its usage limit ({reason[:200]!r}). Edit no files. Do exactly this:\n"
+            f"1. Call `t3_thread_configure` on `{tid}` with `modelSelection`: {json.dumps(sel)} (retry without "
+            "`options` if rejected).\n"
+            f"2. Call `t3_thread_send` on `{tid}` with `mode: \"auto\"` and `message`: {json.dumps(intro + body)}\n"
+            "3. Reply `done`.")
+
+
+def watchdog(dry=False):
+    now = time.time()
+    try:
+        state = json.load(open(WATCH_STATE))
+    except (OSError, ValueError):
+        state = {}
+    handled, failed = state.setdefault("handled", {}), state.setdefault("failed", {})
+    seen = set()
+    for d in sorted(glob.glob(os.path.expanduser(os.environ.get("AGENT_USAGE_PROJECTS", "~/Projects/*/")))):
+        for t in (_t3(["list"], d) if os.path.isdir(os.path.join(d, ".git")) else None) or []:
+            tid, run = t["threadId"], t.get("latestRunId")
+            if tid in seen or t.get("status") != "failed" or t.get("parentThreadId") or t.get("settled") \
+                    or t.get("snoozed") or handled.get(tid) == run or now - _ts(t["updatedAt"]) > WATCH_MAX_AGE_S:
+                continue
+            seen.add(tid)
+            show = _t3(["show", tid, "--messages", "2"], d) or {}
+            said = [m.get("text") or "" for m in show.get("messages", []) if m.get("role") == "assistant"]
+            reason = " ".join([show.get("error") or "", *said[-1:]]).strip()
+            me = provider_of(t.get("providerInstanceId"), t.get("model"))
+            if not LIMIT_RE.search(reason) or me is None:
+                handled[tid] = run  # another kind of failure: the owner's call
+                continue
+            failed[me] = max(failed.get(me, 0), _ts(t["updatedAt"]))
+            full = lambda n: n == me or now - failed.get(n, 0) < FAILED_FULL_S
+            used = {n: 1.0 if full(n) else usage(n, now) for n in ORDER + LAST}
+            nxt = takeover(me, used, claude_usage(now)[1])
+            if nxt is None:
+                print(f"{tid}: {me} hit its limit; every provider is full, trying again later")
+                continue
+            # A cheap helper that follows tool steps reliably; never the provider that just failed.
+            helper = (T3[claude_name()][0], "claude-haiku-5-5") if me != claude_name() else ("codex", "gpt-6-luna")
+            print(f"{tid} ({t.get('title', '')[:50]}): {me} hit its limit -> {nxt}" + (" (dry run)" if dry else ""))
+            if dry:
+                continue
+            res = subprocess.run(["t3", "thread", "start", "--provider", helper[0], "--model", helper[1],
+                                  "--title", f"Limit watchdog: {me} -> {nxt}", ".", "-"],
+                                 input=switch_message(tid, me, nxt, reason), cwd=d, capture_output=True, text=True,
+                                 timeout=120)
+            if res.returncode == 0:
+                handled[tid] = run
+            else:
+                print(f"  helper failed: {res.stderr.strip()[:300]}")
+    if not dry:
+        os.makedirs(os.path.dirname(WATCH_STATE), exist_ok=True)
+        json.dump(state, open(WATCH_STATE, "w"))
 
 
 RULE = """# Every project: handoff and project files
@@ -675,6 +781,18 @@ def self_test():
     assert _used(_codex_reading([rl(30, r=50, s=99, sr=10**10), "usage_limit_exceeded"])[1], 100) == 1.0  # 7d limit still active
     assert _used(_codex_reading([rl(50, r=50, s=50, sr=10**10), "usage_limit_exceeded"])[1], 100) == 0.5  # tie breaks to 5h
     assert _codex_reading([rl(None, lid="premium")]) is None
+    for msg in ["You have reached your Antigravity quota for this period.", "Free usage limit reached.",
+                "This model is from OpenCode API, which is billed from your balance", "Rate limit exceeded (429)"]:
+        assert LIMIT_RE.search(msg), msg
+    assert not LIMIT_RE.search("TypeError: cannot read properties of undefined")
+    configure(SAMPLE)
+    assert provider_of("claude_pro", "claude-opus-5-5") == "claude" and provider_of("opencode", "x") == "oc"
+    assert provider_of("antigravity", "claude-opus-5-5") == "antigravity-claude"
+    full = {n: 1.0 for n in ORDER}
+    assert takeover("oc", full, False) is None and takeover("oc", {**full, "codex": 0.1}, False) == "codex"
+    assert takeover("claude", full, True) == "claude" and takeover("codex", full, False) == "oc"
+    assert "t3_thread_configure" in switch_message("T", "claude", "oc", "quota")
+    assert "deep review" in switch_message("T", "oc", "claude", "q") and "deep review" not in switch_message("T", "claude", "oc", "q")
     print("self-test passed")
 
 
@@ -696,6 +814,8 @@ if __name__ == "__main__":
             hook(a[1])
         else:
             print(check(a[1])[1])
+    elif a[:1] == ["--watchdog"] and a[1:] in ([], ["--dry-run"]):
+        watchdog(dry=a[1:] == ["--dry-run"])
     elif not a:
         table()
     else:

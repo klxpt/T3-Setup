@@ -62,7 +62,7 @@ when those integrations are in use.
 | `config/codex-hooks.json` | Appends the Codex handoff hook. Approve local hook trust in Codex. |
 | `config/antigravity.json` and `config/opencode.jsonc` | Antigravity and OpenCode plugin settings. |
 | `config/teamclaude.json` | Starts TeamClaude with its current non-account settings and a locally generated proxy value. |
-| `systemd/` | TeamClaude service and watchdog, T3 generated unit reference, and provider PATH drop-in. |
+| `systemd/` | TeamClaude service and watchdog, the limit watchdog (`agent-usage --watchdog` every 2 min: switches a thread that stopped on an uncaught usage limit to the next free provider, same thread), T3 generated unit reference, and provider PATH drop-in. |
 
 ## Everyday use
 
