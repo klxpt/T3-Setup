@@ -428,8 +428,8 @@ Cut tokens without hurting the work:
   the failures.
 - Read narrowly: search first (Serena/MCP symbol tools, grep), read only the ranges you need, and
   never re-read a file you just edited.
-- Use helper agents and subagents only for work that is genuinely parallel or isolated, and run
-  them on the cheapest suitable models (DeepSeek, Haiku, Sonnet, lower GPT/Gemini tiers).
+- Hand work to helper agents and subagents freely whenever it gets done faster or better that
+  way (see Model tiers); give each one a tight, self-contained brief and only read its summary.
 - Set reasoning effort yourself, dynamically: lower for routine questions and small fixes, higher
   for building and reviews. Never ask the owner about it.
 - Keep the prompt cache warm: do not edit these global rule files or switch models in a thread
@@ -441,12 +441,34 @@ Cut tokens without hurting the work:
 - High-effort coding, debugging, review and design: the strongest model available (Claude Opus
   5.5, Gemini 4 Neon, GPT-6.2 Sol). Use GPT-6.2 Astra only for the hardest cross-service work, and
   Claude Fable 5.2 (Claude Max only) when you are stuck or unsure.
-- Research, data gathering, GitHub and web lookups, summarising, classification, log triage and
-  other low-effort work: a cheap model, ideally as a subagent, in parallel where useful. Cheapest
-  first: OpenCode free models (DeepSeek V4.1 Flash Free, Nemotron 3.5 Lightning Free, MiMo V2.6
-  Flash Free), Gemini 4 Hydrogen, Claude Haiku 5.5, GPT-6 Luna.
-- T3 Code runs subagents and parallel threads (`delegate_task`, up to 20 threads): use them for
-  isolated cheap work instead of spending the main model's context and quota.
+- Low-effort work (research, data gathering, scraping, GitHub and web lookups, summarising,
+  classification, log triage, simple tests and small fixes): a cheap model as a subagent, in
+  parallel where useful. Pick the one that fits the task best **among the providers that still
+  have usage** (`agent-usage` shows it; skip any at or near its threshold), cheapest first:
+  OpenCode Go (`opencode-go/<model>`; the most headroom), then
+  Codex GPT-6 Luna (`low`), Antigravity Gemini 4 Hydrogen, Claude Haiku 5.5 or Sonnet 5.5,
+  and OpenCode's free models last (daily caps, weaker privacy). Preferred OpenCode Go model per
+  task (1st, then 2nd):
+  light coding `deepseek-v4.1-flash`/`gpt-6-luna`; tests `glm-5.3-flash`/`deepseek-v4.1-flash`;
+  research `gpt-6-luna`/`claude-haiku-5-5`; GitHub lookups, log triage and classification
+  `deepseek-v4.1-flash`/`mimo-v2.6-flash`; scraping and extraction `qwen3.8-flash`/`glm-5.3-flash`;
+  summarising `mimo-v2.6-flash`; code review `gpt-6-luna`/`glm-5.3-flash`. Avoid for routine work
+  (they drain the allowance): Kimi K3/K3.1 Pro, GLM-5.3, Qwen3.8 Max, Grok 4.7, DeepSeek V4 Pro.
+  Details: T3-Setup `docs/OPENCODE-GO.md`.
+- **Always** run work that can go in parallel as subagents or parallel agents, never one after
+  another yourself: building independent parts, running and fixing tests, research, scraping,
+  reviews and comparisons. Before starting each one, check this list for the model preferred for
+  that kind of task and whether its provider still has usage. T3 Code runs them
+  (`delegate_task` on any provider and model, optionally in its own worktree; up to 20 parallel
+  threads). Keep the main model for planning, hard code and checking the helpers' work; never
+  hand a helper secrets, and give overlapping files to one helper only.
+
+## T3 Code setup
+The T3-Setup repository (`~/Projects/T3-Setup`, `github.com/klxpt/T3-Setup`) rebuilds the
+owner's whole T3 Code setup. Every change to it (global rules, providers and models, MCP servers,
+plugins, hooks, the statusline, systemd services, teamclaude, `agent-usage`) goes into that
+repository in the same session: change it there, install it with its `install.sh` /
+`agent-usage --install`, run `check.sh`, then commit and push. Never put secrets in it.
 
 ## Thinking
 Think the task through before acting, then keep the reasoning structured and concise: a short
@@ -612,7 +634,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
