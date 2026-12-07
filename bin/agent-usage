@@ -417,10 +417,11 @@ Cut tokens without hurting the work:
   isolated cheap work instead of spending the main model's context and quota.
 
 ## Thinking
-Keep reasoning structured and concise: a short numbered plan, then act. Do not restate the
-prompt, re-derive known facts, or write out rejected options at length. Spend deep reasoning only
-on genuinely hard problems; otherwise use the lowest thinking-token spend that still gets the task
-right. Short lists and labels beat prose.
+Think the task through before acting, then keep the reasoning structured and concise: a short
+numbered plan and the key decisions, not a stream of consciousness. Concise is not short or
+careless: cover the edge cases and risks that matter and keep the same quality of code; only drop
+the filler (no restating the prompt, re-deriving known facts, or writing out rejected options at
+length). The aim is fewer thinking tokens at the same result, never less care.
 When a task turns out harder (multi-file bugs, tricky logic, security, a hard review), raise
 reasoning effort to **high** for that task rather than grinding at a lower level.
 
