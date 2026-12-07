@@ -4,6 +4,7 @@
     {
       "name": "claude",
       "app": "Claude Code",
+      "threshold": 0.9,
       "usage": {
         "type": "teamclaude"
       },

@@ -34,6 +34,13 @@ def configure(cfg):
     APPS = {n: p["app"] for n, p in PROV.items()}
 
 
+def threshold_of(name):
+    """Per-provider handoff threshold (env AGENT_USAGE_THRESHOLD overrides all for tests)."""
+    if "AGENT_USAGE_THRESHOLD" in os.environ:
+        return THRESHOLD
+    return float(PROV.get(name, {}).get("threshold", THRESHOLD))
+
+
 def claude_name():
     """The provider whose usage comes from teamclaude: its API-key account is the last resort."""
     return next((n for n, p in PROV.items() if p["usage"]["type"] == "teamclaude"), None)
@@ -48,6 +55,27 @@ def _used(pairs, now):
     return max(vals) if vals else None
 
 
+def _parse_claude_accounts(accounts, now):
+    """(used of least-used usable subscription, API-key account usable) from teamclaude accounts."""
+    subs, api, has_oauth = [], False, False
+    for a in accounts:
+        usable = (a.get("status") == "active" and not a.get("disabled")
+                  and not a.get("cordoned") and not a.get("unavailable"))
+        if a.get("type") == "apikey":
+            if usable:
+                api = True
+            continue
+        has_oauth = True
+        if not usable:
+            subs.append(1.0)
+            continue
+        q = a.get("quota") or {}
+        ms = lambda k: (q.get(k) or 0) / 1000
+        u = _used([(q.get("unified5h"), ms("unified5hReset")), (q.get("unified7d"), ms("unified7dReset"))], now)
+        subs.append(0.0 if u is None else u)
+    return (min(subs) if subs else (1.0 if has_oauth else None)), api
+
+
 def claude_usage(now):
     """(used of the least-used subscription, API-key account available) or (None, False)."""
     try:
@@ -55,18 +83,7 @@ def claude_usage(now):
             accounts = json.load(r)["accounts"]
     except Exception:
         return None, False
-    subs, api = [], False
-    for a in accounts:
-        if a.get("status") != "active":
-            continue
-        if a.get("type") == "apikey":
-            api = True
-            continue
-        q = a.get("quota") or {}
-        ms = lambda k: (q.get(k) or 0) / 1000
-        u = _used([(q.get("unified5h"), ms("unified5hReset")), (q.get("unified7d"), ms("unified7dReset"))], now)
-        subs.append(0.0 if u is None else u)
-    return (min(subs) if subs else None), api
+    return _parse_claude_accounts(accounts, now)
 
 
 def codex_usage(now):
@@ -106,12 +123,23 @@ def _find(obj, key):
     return None
 
 
+_AGY_CACHE = None
+
+
+def _agy_output():
+    global _AGY_CACHE
+    if _AGY_CACHE is None:
+        agy = os.path.expanduser("~/.local/bin/agy")
+        try:
+            _AGY_CACHE = subprocess.run([agy, "usage"], capture_output=True, text=True, timeout=30,
+                                        cwd=os.path.expanduser("~")).stdout
+        except Exception:
+            _AGY_CACHE = ""
+    return _AGY_CACHE
+
+
 def antigravity_usage(now, pool="Gemini"):
-    agy = os.path.expanduser("~/.local/bin/agy")
-    try:
-        out = subprocess.run([agy, "usage"], capture_output=True, text=True, timeout=30, cwd=os.path.expanduser("~")).stdout
-    except Exception:
-        return None
+    out = _agy_output()
     pairs = []
     for line in out.splitlines():
         cols = line.split("\t")
@@ -143,7 +171,7 @@ def next_provider(me, used, api):
     """Who takes over from `me`. used: name -> fraction or None (unknown counts as free).
     Returns a name, "claude-api", a last-resort provider, or None (everything is full: stop).
     For a last-resort `me`, only something better counts (None: stay)."""
-    free = lambda n: used.get(n) is None or used[n] < THRESHOLD
+    free = lambda n: used.get(n) is None or used[n] < threshold_of(n)
     i = ORDER.index(me) if me in ORDER else len(ORDER)
     for name in ORDER[i + 1:] + ORDER[:i]:
         if free(name):
@@ -162,23 +190,23 @@ def pct(u):
 def handoff_text(me, mine, nxt):
     head = (f"HANDOFF: {me} is only the last resort, and a better provider is free again."
             if me in LAST else
-            f"HANDOFF: {me} is at {pct(mine)} of a usage limit (threshold {round(THRESHOLD * 100)}%).")
+            f"HANDOFF: {me} is at {pct(mine)} of a usage limit (threshold {round(threshold_of(me) * 100)}%).")
     if me == claude_name() and nxt == "claude-api":
         return ("OK: every subscription is full, so Claude carries on with the Claude API credit "
                 "(last resort; teamclaude switches by itself). Work in small, committed steps.")
     common = [
-        "1. Finish or cleanly stop the current small step; never leave the build broken.",
-        "2. Commit all work on your branch and push it (never to main). Follow the project's own rules "
-        "(CLAUDE.md / AGENTS.md) for branches and commits.",
-        "3. If the project keeps handover notes (for example docs/HANDOVER.md, docs/PROGRESS.md), update "
-        "them as its rules say.",
-        "4. Write a continuation prompt for the next agent: the task, what is done, what is next, the branch "
+        "Stop new work immediately and batch steps 1-4 into 1-2 turns so you do not run out of quota mid-handoff:",
+        "1. Stop cleanly at the current point (cancel background runs if needed); never leave the build broken.",
+        "2. If the project keeps handover notes (for example docs/HANDOVER.md, docs/PROGRESS.md), update "
+        "them briefly as its rules say.",
+        "3. Write a concise continuation prompt for the next agent: the task, what is done, what is next, the branch "
         "name, the files involved, the spec sections and mockups that apply, and any open questions. It must "
         "start with 'Check out branch <name> and read the project's rules first.', say whether away mode is "
         "on (if it is, the next agent keeps going without questions too), and name the commit "
         "range you made this session (first..last), which the next agent reviews before going on. If the "
-        "project has a prompts folder (for example docs/prompts/), "
-        "save it there, then commit and push.",
+        "project has a prompts folder (for example docs/prompts/), save it there.",
+        "4. Commit all work (including notes and prompt) on your branch and push it (never to main). Follow the "
+        "project's own rules (CLAUDE.md / AGENTS.md) for branches and commits.",
     ]
     if nxt is None:
         return "\n".join([head, "Every provider is full, including the Claude API credit.", *common,
@@ -212,22 +240,26 @@ def check(me):
     now = time.time()
     # tests: AGENT_USAGE_FORCE=codex (or a comma list; "api" = the API credit is used up) counts as full
     forced = set(os.environ.get("AGENT_USAGE_FORCE", "").split(","))
-    if me == claude_name():
-        mine, api = claude_usage(now)
-    else:
-        mine, api = usage(me, now), claude_usage(now)[1]
-    api = api and "api" not in forced
+    api = None
     if me in forced:
         mine = 1.0
-    used = lambda: {n: 1.0 if n in forced else (mine if n == me else usage(n, now)) for n in ORDER + LAST}
-    if me in LAST:
-        nxt = next_provider(me, used(), api)
-        if nxt is None:
-            return False, f"OK: {me} is the last resort and nothing better is free yet; carry on."
-        return True, handoff_text(me, mine, nxt)
-    if mine is None or mine < THRESHOLD:
+    elif me == claude_name():
+        mine, api = claude_usage(now)
+    else:
+        mine = usage(me, now)
+    if me not in LAST and (mine is None or mine < threshold_of(me)):
         return False, f"OK: {me} at {pct(mine)}."
-    return True, handoff_text(me, mine, next_provider(me, used(), api))
+    if api is None:
+        api = claude_usage(now)[1]
+    api = api and "api" not in forced
+    used = {n: 1.0 if n in forced else (mine if n == me else usage(n, now)) for n in ORDER + LAST}
+    nxt = next_provider(me, used, api)
+    if me in LAST and nxt is None:
+        return False, f"OK: {me} is the last resort and nothing better is free yet; carry on."
+    return True, handoff_text(me, mine, nxt)
+
+
+HOOK_COOLDOWN_S = 3600  # re-warn if a long/resumed session hits the limit again after a reset
 
 
 def hook(me):
@@ -235,13 +267,16 @@ def hook(me):
         data = json.load(sys.stdin)
     except ValueError:
         data = {}
-    due, text = check(me)
-    if not due or not text.startswith("HANDOFF"):
-        return
     flag_dir = os.path.expanduser("~/.cache/agent-usage")
     os.makedirs(flag_dir, exist_ok=True)
     flag = os.path.join(flag_dir, f"warned-{me}-{data.get('session_id') or os.getppid()}")
-    if os.path.exists(flag):
+    try:
+        if time.time() - os.path.getmtime(flag) < HOOK_COOLDOWN_S:
+            return
+    except OSError:
+        pass
+    due, text = check(me)
+    if not due or not text.startswith("HANDOFF"):
         return
     open(flag, "w").close()
     print(json.dumps({"hookSpecificOutput": {"hookEventName": data.get("hook_event_name") or "PostToolUse",
@@ -395,7 +430,7 @@ def install():
 
 
 SAMPLE = {"threshold": 0.95, "providers": [
-    {"name": "claude", "app": "Claude Code", "usage": {"type": "teamclaude"}, "owner_choice_model": "claude-fable-5-2",
+    {"name": "claude", "app": "Claude Code", "threshold": 0.9, "usage": {"type": "teamclaude"}, "owner_choice_model": "claude-fable-5-2",
      "t3": {"instanceId": "claudeAgent", "model": "claude-opus-5-5", "options": {"effort": "high"}}},
     {"name": "codex", "app": "Codex", "usage": {"type": "codex-log"}, "t3": {"instanceId": "codex", "model": "gpt-6.2-astra"}},
     {"name": "antigravity", "app": "Antigravity", "usage": {"type": "agy"}, "t3": {"instanceId": "antigravity", "model": "gemini-4-neon"}},
@@ -435,6 +470,18 @@ def self_test():
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "away mode" in t
     assert FABLE not in handoff_text("claude", 0.99, "codex")
     assert "--check antigravity-claude" in handoff_text("antigravity", 0.99, "antigravity-claude")
+    assert threshold_of("claude") == 0.9 and threshold_of("codex") == 0.95
+    assert "threshold 90%" in handoff_text("claude", 0.91, "codex")
+    assert next_provider("codex", f(claude=0.91, codex=0.96), True) == "antigravity"  # skips claude over its 90% threshold
+    assert _parse_claude_accounts([
+        {"type": "oauth", "status": "active", "disabled": False, "unavailable": "quota", "quota": {"unified7d": 0.99}},
+        {"type": "oauth", "status": "active", "disabled": False, "unavailable": None, "quota": {"unified5h": 0.68}},
+        {"type": "apikey", "status": "active", "disabled": False, "unavailable": "billing"},
+    ], now=100) == (0.68, False)
+    assert _parse_claude_accounts([
+        {"type": "oauth", "status": "active", "disabled": True, "quota": {"unified5h": 0.1}},
+        {"type": "apikey", "status": "active", "disabled": False, "unavailable": None},
+    ], now=100) == (1.0, True)
     print("self-test passed")
 
 
