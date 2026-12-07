@@ -4,3 +4,4 @@ Fixed Codex 5h vs 7d reset selection after usage_limit_exceeded and deduped para
 Added the global Token economy rules (no interim updates, short output, narrow reads, cheap helper models, dynamic reasoning effort, short project rule files) and dropped the superpowers add-on everywhere (installer, checks, README, Claude settings, Antigravity).
 Switched Codex from GPT-6.2 Astra/high to GPT-6.2 Sol/medium (≈1/5 token cost, ~3x messages, same coding quality) and added a global Model tiers rule for cheap subagents on research/data/GitHub/log work; documented costs and the OpenCode Go option in MEMORY.
 Added a global Thinking rule (structured/concise reasoning, least thinking tokens that still work) and lowered default reasoning effort one notch (Claude/Antigravity/Codex medium, OpenCode t3:default).
+Global Thinking rule now says to raise reasoning to high for harder tasks (multi-file bugs, tricky logic, security, hard reviews) instead of staying at the lower default.

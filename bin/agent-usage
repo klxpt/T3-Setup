@@ -421,6 +421,8 @@ Keep reasoning structured and concise: a short numbered plan, then act. Do not r
 prompt, re-derive known facts, or write out rejected options at length. Spend deep reasoning only
 on genuinely hard problems; otherwise use the lowest thinking-token spend that still gets the task
 right. Short lists and labels beat prose.
+When a task turns out harder (multi-file bugs, tricky logic, security, a hard review), raise
+reasoning effort to **high** for that task rather than grinding at a lower level.
 
 ## Spec and mockups
 The project's spec and its approved mockups are the source of truth: build what they say, and
@@ -563,7 +565,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Token economy" in RULE and "cheapest suitable models" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "away mode" in t
     assert "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
