@@ -51,29 +51,44 @@ The model IDs below come from the current Go catalog. “Monthly limit” is how
 
 `agent-usage` reads Go usage itself: token counts come from OpenCode's local database (`~/.local/share/opencode/opencode.db`), priced at the list prices in OpenCode's models cache (`~/.cache/opencode/models.json`), and summed as a share of the one shared allowance (the limits live in `providers.json` under `usage.limits`). It shows as the `opencode` row, and routes skip Go once it nears its threshold. Known gaps: the month is the last 30 days, the 5-hour window rolls, and peak-hour prices are not counted. On 2026-12-08 DeepSeek V4.1 Flash had used about $0.56 of its $100, under 1% of the allowance, so Go was barely used.
 
+## Capacity check (2026-12-08)
+
+From OpenCode's own token counts: all OpenCode traffic of the last 3 days (864 requests, free and Go), priced as if it all ran on one model, would use these shares of Go's weekly allowance:
+
+| Model | Share of weekly cap | Est. requests / 5h |
+|---|---:|---:|
+| GLM-5.3 | 30.5 % | ~1,100 |
+| Qwen3.7 Plus | 20.8 % | ~1,700 |
+| GLM-5.3 Flash | 11.5 % | ~3,000 |
+| DeepSeek V4.1 Flash | 2.8 % | ~12,000 |
+| Hy4 Flash | 1.6 % | ~22,000 |
+
+So the allowance can carry the mix; `agent-usage` skips Go near its threshold anyway.
+
 ## Cost, speed, context, likely fit
 
 OpenCode computes Go usage against the one shared allowance using token-equivalent costs. Low-cost models buy more request-equivalents. Provider token prices below are the published regular prices where exposed; estimates are not per-request promises. Artificial Analysis throughput is model/provider benchmark data and does **not** guarantee the OpenCode route’s latency. No credible, comparable public benchmark could establish web-scraping or tool-call reliability per Go route, so those fit judgments are conservative heuristics, not measured pass rates.
 
 | Model | Go allowance / relative drain | Context and speed evidence | Best use / caution |
 |---|---|---|---|
-| DeepSeek V4.1 Flash | $100 limit; the most headroom of the two models in use. $0.15/$0.60 per million input/output off peak, peak doubles. | 1M context; Artificial Analysis reports 221–243 tok/s depending mode and ~0.82s first answer for non-reasoning; reasoning modes take longer. | Best default for light coding, tests, triage, extraction/classification; use non-reasoning for simple tasks. Strong value; inspect outputs on delicate changes. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/deepseek-v4-1-flash) |
-| GLM-5.3-Flash | $60; very high request estimate 6,320/5h. $0.15/$0.50 per million. | 1M context; AA speed page shows 54–69 tok/s across updated snapshots; ~97s TTFT on one snapshot. | Strong reasoning per allowance, code/test generation; generous context. Can be verbose and slower to first token. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/glm-5-3-flash) |
-| Qwen3.8 Flash | $30. $0.15/$0.47 per million. | Qwen’s official cloud page lists 1M context; AA snapshot for “Flash-Next” shows 89 tok/s and 101.8s first answer, but a separate AA entry reports 256K. Serving/model revision differs; verify the exact Go metadata. | General coding, research and extraction with multimodal/context capacity; actual version’s context is uncertain across sources. [Go](https://opencode.ai/docs/console/go/) · [Qwen](https://docs.qwencloud.com/developer-guides/getting-started/text-generation-models) · [AA](https://artificialanalysis.ai/models/qwen3-8-flash-next) |
+| DeepSeek V4.1 Flash | $100 limit; high headroom (2.8 % of Go's weekly cap in the 2026-12-08 check). $0.15/$0.60 per million input/output off peak, peak doubles. | 1M context; Artificial Analysis reports 221–243 tok/s depending mode and ~0.82s first answer for non-reasoning; reasoning modes take longer. | Best default for light coding, tests, triage, extraction/classification; use non-reasoning for simple tasks. Strong value; inspect outputs on delicate changes. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/deepseek-v4-1-flash) |
+| GLM-5.3-Flash | $60; very high request estimate 6,320/5h. $0.15/$0.50 per million. | 1M context; AA speed page shows 54–69 tok/s across updated snapshots; ~97s TTFT on one snapshot. | Allowed (owner, 2026-12-08) for extra second-opinion reviews: good all-round, SWE-bench 92.0 % (Vals), but slow first token (64.8 s). Can be verbose. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/glm-5-3-flash) |
+| Qwen3.8 Flash | $30. $0.15/$0.47 per million. | Qwen’s official cloud page lists 1M context; AA snapshot for “Flash-Next” shows 89 tok/s and 101.8s first answer, but a separate AA entry reports 256K. Serving/model revision differs; verify the exact Go metadata. | Kept off (owner, 2026-12-08): no longer used. [Go](https://opencode.ai/docs/console/go/) · [Qwen](https://docs.qwencloud.com/developer-guides/getting-started/text-generation-models) · [AA](https://artificialanalysis.ai/models/qwen3-8-flash-next) |
+| Hy4 Flash | `hy4-flash`; $100 limit in the catalog. | Concise: 73.9M tokens on AA's run, cheapest ($0.056/task), but weak at terminal work (Terminal-Bench 4.1 11.8 %) and low AA non-hallucination rate (7.6 %). | Allowed (owner, 2026-12-08) for docs and notes; the main agent checks its docs. [Go](https://opencode.ai/docs/console/go/) |
 | MiMo-V2.6-Flash | $60; 30,100 estimated requests/5h. | 1M context; AA 39 tok/s, 27.8s TTFT, 56.9 min per benchmark task; highly verbose in that test. | Extremely high allowance; cheap triage, summaries, extraction. Lengthy reasoning may spend time/output despite high limit. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/mimo-v2-6-flash) |
 | MiniMax M3 | $60; 3,200 estimated requests/5h. | 1M context; AA ~122 tok/s; ~61–74s TTFT depending snapshot. | Fast outputs; short coding tasks, tests and summaries. Lower benchmark intelligence than stronger choices; M4 is now listed separately at $15. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/minimax-m3) |
 | GPT 6 Luna | $15. Go price $0.10/$0.50 per million at ≤272K, more above. | 1M context per AA; ~89–103 tok/s; low/medium effort is substantially faster than max. | Reliable general-purpose coding, test writing, review/synthesis; set low/medium effort for routine work. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/gpt-6-luna) |
 | Claude Haiku 5.5 | $15. Go pricing jumps 5× over 100K context. | 1M context; AA low effort ~2.1 minutes/task and 6.5s first answer; max effort is ~14.8 min and 178.7s. | Good concise research, summaries, classification and careful test/review at low/medium effort. Avoid max effort for bulk triage; >100K contexts drain faster. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/claude-haiku-5-5) |
 | DeepSeek V4 Pro | $15; low headroom; off-peak $0.66/$1.98, peak doubles. | 1M context; AA ~79–83 tok/s; ~53s TTFT max; benchmark task 14.6–20.5 min. | More capable reasoning fallback, but kept off with the other strong models. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/deepseek-v4-pro) |
-| GLM-5.3 | $200; $1.40/$4.40 per million. | 1M context; AA 71–85 tok/s, max effort ~23.9 min/task (low ~12.1). | Not used: the owner's rule keeps the strong Go models off the shared allowance. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/glm-5-3) |
+| GLM-5.3 | $200; $1.40/$4.40 per million. | 1M context; AA 71–85 tok/s, max effort ~23.9 min/task (low ~12.1). | Allowed (owner, 2026-12-08) for simple build parts and main-thread takeovers on Go: SWE-bench Verified 95.4 % (Vals), Terminal-Bench 4.1 41.2 %, best for long sessions. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/glm-5-3) |
 | Kimi K3 / K3.1 Pro | K3 $15, K3.1 Pro $60. K3 $3/$15, K3.1 $2/$10 per million. | 1M context. K3.1 Pro AA ~31–33 tok/s and ~155–175s first answer. K3 low effort ~17–19 min/task. | Not used, like the other strong models. [Go](https://opencode.ai/docs/console/go/) · [AA K3](https://artificialanalysis.ai/models/kimi-k3) · [AA K3.1](https://artificialanalysis.ai/models/kimi-k3-1-pro) |
 | Qwen3.8 Max | $15; $2/$6 per million. | AA lists 1M context, but comparable speed detail not verified. | Hard research/reasoning, but kept off per the owner's rule. [Go](https://opencode.ai/docs/console/go/) · [AA](https://artificialanalysis.ai/models/qwen3-8-max) |
-| Qwen3.7 Plus / Qwen3.6 Plus | Current Go list includes 3.7 Plus; 3.6 Plus is absent. 3.7 Plus $60, 4,300/5h. | 3.6 Plus AA says 1M context, 56 tok/s, but is not listed currently. | Do not assume 3.6 Plus is an active Go option. [Go](https://opencode.ai/docs/console/go/) · [AA 3.6](https://artificialanalysis.ai/models/qwen3-6-plus) |
+| Qwen3.7 Plus / Qwen3.6 Plus | Current Go list includes 3.7 Plus; 3.6 Plus is absent. 3.7 Plus $60, 4,300/5h. | 3.6 Plus AA says 1M context, 56 tok/s, but is not listed currently. | Qwen3.7 Plus is allowed (owner, 2026-12-08) for research in long documents: MRCR-v2 91.7 %, AA-LCR 73.0 %, but weak at terminal work (Terminal-Bench 4.1 1.0 %). Do not assume 3.6 Plus is an active Go option. [Go](https://opencode.ai/docs/console/go/) · [AA 3.6](https://artificialanalysis.ai/models/qwen3-6-plus) |
 | Zen free (`deepseek-v4.1-flash-free`, `mimo-v2.6-flash-free`, etc.) | Free, no Go allowance drain; transient free-tier availability. | Same named model family does not promise identical serving/context/limits. | Keep as no-cost fallback if present; never mistake Zen `opencode/<id>` for Go `opencode-go/<id>`. [Zen](https://opencode.ai/docs/zen/) · [free prices](https://opencode.ai/docs/console/models/) |
 
 ## Recommendation matrix (favoring endurance)
 
-The first choice is the cheap, high-headroom model that is credible for the task; second is a different high-headroom fallback. The owner's rule (2026-12-08) now wins over this matrix: use DeepSeek V4.1 Flash, then Qwen3.8 Flash, and keep the other Go models off the shared allowance. External web search/browser tools still do the actual browsing; a language model cannot scrape a site by itself without tools.
+The first choice is the cheap, high-headroom model that is credible for the task; second is a different high-headroom fallback. The owner's rule (2026-12-08) now wins over this matrix: only five Go models are allowed, each for the work it does best — DeepSeek V4.1 Flash (tests, small fixes, bug-finding, research), Qwen3.7 Plus (research in long documents), Hy4 Flash (docs and notes), GLM-5.3 (simple build parts and main-thread takeovers on Go) and GLM-5.3 Flash (extra second-opinion reviews). Every other Go model stays off, including Qwen3.8 Flash. External web search/browser tools still do the actual browsing; a language model cannot scrape a site by itself without tools.
 
 | Work | 1st choice | 2nd choice | Why / when to upgrade |
 |---|---|---|---|
@@ -89,7 +104,7 @@ The first choice is the cheap, high-headroom model that is credible for the task
 
 ### Avoid for routine, high-volume requests
 
-- **Every Go model except DeepSeek V4.1 Flash and Qwen3.8 Flash:** they all draw on the one shared allowance and the stronger ones use it many times faster.
+- **Every Go model except the five allowed ones:** DeepSeek V4.1 Flash, Qwen3.7 Plus, Hy4 Flash, GLM-5.3 and GLM-5.3 Flash; all draw on the one shared allowance and the stronger ones use it many times faster. Qwen3.8 Flash is kept off (no longer used).
 - **Claude Haiku 5.5 at max effort or above 100K context:** quality can be useful, but high effort is slow and long context uses a higher token tier.
 - Do not infer request counts from model names alone: Go bills according to input, output, cached tokens, peak periods and context tier.
 
@@ -121,6 +136,6 @@ The first choice is the cheap, high-headroom model that is credible for the task
 
 > **Owner, 2026-12-07:** OpenCode is used only for the cheap open models; the GPT/Claude picks below are superseded by the global rule.
 
-> **Owner, 2026-12-07 (later):** helpers use only DeepSeek V4.1 Flash, then Qwen3.8 Flash; GLM-5.3-Flash and MiMo dropped (verbose, smaller limits, slow on long tasks).
+> **Owner, 2026-12-07 (later, superseded):** helpers used only DeepSeek V4.1 Flash, then Qwen3.8 Flash; GLM-5.3-Flash and MiMo were dropped then, but GLM-5.3 Flash is allowed again from 2026-12-08 and Qwen3.8 Flash is no longer used.
 
-> **Owner, 2026-12-08:** all Go models share one allowance, so only DeepSeek V4.1 Flash, then Qwen3.8 Flash, are used. Main-thread takeovers go to OpenCode Go first and OpenCode free last; `agent-usage` tracks the shared allowance.
+> **Owner, 2026-12-08:** all Go models share one allowance, so only five are used, each for what it does best: DeepSeek V4.1 Flash (tests, small fixes, bug-finding, research), Qwen3.7 Plus (research in long documents), Hy4 Flash (docs and notes), GLM-5.3 (simple build parts and main-thread takeovers on Go) and GLM-5.3 Flash (extra second-opinion reviews). Every other Go model stays off, including Qwen3.8 Flash. Main-thread takeovers go to OpenCode free first until its daily cap, then OpenCode Go on GLM-5.3; `agent-usage` tracks the shared allowance.

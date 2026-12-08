@@ -437,20 +437,20 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
         <div class="step">
           <div class="num">5</div>
-          <div class="card k5">
-            <div class="t">OpenCode Go · DeepSeek V4.1 Flash</div>
-            <div class="m">1st last resort: one <b>shared allowance</b> that <code>agent-usage</code> tracks; <b>hands back</b> as soon as any plan or credit frees up; next agent <b>deep-reviews</b> its commits.</div>
-            <div class="pills"><span class="pill">5h 20% · week 50% · month</span><span class="pill w">deep-reviewed after</span></div>
+          <div class="card k6 dash">
+            <div class="t">OpenCode free · DeepSeek V4.1 Flash Free</div>
+            <div class="m">1st last resort: used up first (daily cap, weaker privacy); <b>hands back</b> as soon as any plan or credit frees up.</div>
+            <div class="pills"><span class="pill w">daily cap</span><span class="pill">deep_review: true</span></div>
           </div>
         </div>
-        <div class="down"><span>Go allowance near its limit</span></div>
+        <div class="down"><span>free daily cap reached</span></div>
 
         <div class="step">
           <div class="num">6</div>
-          <div class="card k6 dash">
-            <div class="t">OpenCode free · DeepSeek V4.1 Flash Free</div>
-            <div class="m">Very last resort (daily cap, weaker privacy); hands back early.</div>
-            <div class="pills"><span class="pill w">daily cap</span><span class="pill">Grok Build off (needs paid xAI)</span></div>
+          <div class="card k5">
+            <div class="t">OpenCode Go · GLM-5.3</div>
+            <div class="m">Very last resort: one <b>shared allowance</b> that <code>agent-usage</code> tracks; hands back early; next agent <b>deep-reviews</b> its commits.</div>
+            <div class="pills"><span class="pill">5h 20% · week 50% · month</span><span class="pill w">deep-reviewed after</span><span class="pill">Grok Build off (needs paid xAI)</span></div>
           </div>
         </div>
       </div>
@@ -615,7 +615,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         </tr>
         <tr>
           <td><code>research</code></td>
-          <td><span class="tag-o">DeepSeek V4.1 Flash</span> (Go)</td>
+          <td><span class="tag-o">DeepSeek V4.1 Flash</span> · <span class="tag-o">Qwen3.7 Plus</span> (Go)</td>
           <td><span class="tag-g">Hydrogen</span> med · <span class="tag-x">GPT-6 Luna</span> low → <span class="tag-c">Haiku 5.5</span></td>
           <td>Long logs, docs &amp; lookups (1M context models first)</td>
         </tr>
@@ -633,19 +633,19 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         </tr>
         <tr>
           <td><code>docs</code></td>
-          <td><span class="tag-o">DeepSeek V4.1 Flash</span> (Go)</td>
+          <td><span class="tag-o">Hy4 Flash</span> (Go)</td>
           <td><span class="tag-g">Hydrogen</span> · <span class="tag-x">Luna</span> low → <span class="tag-c">Haiku 5.5</span></td>
           <td>Notes, READMEs, summaries, commit messages</td>
         </tr>
         <tr>
           <td><code>second-review</code></td>
-          <td><span class="tag-o">DeepSeek V4.1 Flash</span> (Go)</td>
+          <td><span class="tag-o">DeepSeek V4.1 Flash</span> · <span class="tag-o">GLM-5.3 Flash</span> (Go)</td>
           <td><span class="tag-c">Sonnet 5.5</span> · <span class="tag-x">Luna</span> · <span class="tag-g">Hydrogen</span></td>
           <td>Cheap extra opinion on top of the main review</td>
         </tr>
         <tr>
           <td><code>build-simple</code></td>
-          <td><span class="tag-o">DeepSeek V4.1 Flash</span> · <span class="tag-x">GPT-6.2 Sol</span> · <span class="tag-g">Gemini 4 Neon</span></td>
+          <td><span class="tag-o">GLM-5.3</span> · <span class="tag-x">GPT-6.2 Sol</span> · <span class="tag-g">Gemini 4 Neon</span></td>
           <td><span class="tag-c">Sonnet 5.5</span> med</td>
           <td>Small, well-specified build parts</td>
         </tr>
@@ -696,7 +696,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
       <div class="grid3">
         <div class="card k5">
           <div class="t">① OpenCode Go</div>
-          <div class="m"><code>opencode-go/*</code> · Most headroom ($10 plan, Global hosting).</div>
+          <div class="m">One shared allowance ($10 plan). Allowed: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus.</div>
         </div>
         <div class="card k3">
           <div class="t">② Gemini 4 Hydrogen</div>
@@ -722,13 +722,13 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
       <table class="mini-tbl">
         <tr><th>OpenCode &amp; helper order</th><th>1st choice</th><th>2nd choice</th><th>3rd / 4th</th></tr>
-        <tr><td>Every OpenCode Go task</td><td><code>deepseek-v4.1-flash</code></td><td><code>qwen3.8-flash</code></td><td>Then Hydrogen / Luna / Haiku</td></tr>
-        <tr><td>Long tasks (run &amp; fix tests)</td><td><code>deepseek-v4.1-flash</code></td><td>Gemini 4 Hydrogen</td><td>GPT-6 Luna → <code>qwen3.8-flash</code></td></tr>
-        <tr><td>Free vs Go</td><td colspan="3"><b>Subagents and main-thread takeover:</b> Go 1st → Free last (one shared Go allowance, tracked by <code>agent-usage</code>)</td></tr>
+        <tr><td>Go model per task</td><td>tests, small, bugs, research: <code>deepseek-v4.1-flash</code></td><td>long docs: <code>qwen3.7-plus</code> · docs: <code>hy4-flash</code></td><td>build-simple, main thread: <code>glm-5.3</code> · reviews: <code>glm-5.3-flash</code></td></tr>
+        <tr><td>Capacity (3 days of all OpenCode traffic)</td><td colspan="3">as if all on GLM-5.3: 30% of the weekly cap · Qwen3.7 Plus 21% · GLM-5.3 Flash 12% · DeepSeek 3% · Hy4 Flash 2%</td></tr>
+        <tr><td>Free vs Go</td><td colspan="3"><b>Subagents:</b> Go 1st → Free last &nbsp;·&nbsp; <b>Main-thread takeover:</b> Free 1st (until its daily cap) → Go on GLM-5.3</td></tr>
       </table>
 
       <div class="card k4" style="margin-top:8px">
-        <div class="m"><b>Banned in OpenCode:</b> never GLM or MiMo (verbose answers drain small caps); never GPT, Claude, Gemini, Grok, Kimi, Qwen Max or DeepSeek V4 Pro (drain Go allowance — always use GPT/Claude/Gemini from their own plans).</div>
+        <div class="m"><b>Every other Go model is off</b> (owner, 2026-12-08): MiMo, Qwen3.8, Kimi, Grok, DeepSeek V4 Pro and the GPT/Claude/Gemini ones would use the shared allowance many times faster; use GPT/Claude/Gemini from their own plans.</div>
       </div>
     </section>
 
@@ -839,7 +839,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         <div class="card k2">
           <div class="t">Specs &amp; HTML mockups</div>
           <div class="m">
-            <code>SPEC.md</code> + approved mockups are truth; if they disagree or are silent, ask w/ recommendation (<b>never guess product behaviour</b>). Written on top models (<code>--route spec</code>, <code>--route ui</code>). <b>One dedicated subagent per mockup</b> (matches existing mockups' layout/tokens, returns path only). If all top pools full: <code>DeepSeek V4.1 Flash</code> (Go) → <b>reviewed twice</b> (<code>Qwen3.8 Flash</code> + main agent) before owner sees it.
+            <code>SPEC.md</code> + approved mockups are truth; if they disagree or are silent, ask w/ recommendation (<b>never guess product behaviour</b>). Written on top models (<code>--route spec</code>, <code>--route ui</code>). <b>One dedicated subagent per mockup</b> (matches existing mockups' layout/tokens, returns path only). If all top pools full: <code>DeepSeek V4.1 Flash</code> (Go) → <b>reviewed twice</b> (<code>GLM-5.3 Flash</code> + main agent) before owner sees it.
           </div>
         </div>
       </div>

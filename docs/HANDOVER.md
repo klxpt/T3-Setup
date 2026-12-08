@@ -6,10 +6,12 @@ The T3 setup can be rebuilt with optional components and the [VPS guide](VPS-SET
 T3 Connect with LAN disabled matches the live access method. Fresh account sign-ins and
 the first new OCI provision remain manual. The live T3 service stayed running during implementation.
 
-OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hosting on, so DeepSeek works); Main-thread handoffs go to OpenCode Go first, then OpenCode free (owner, 2026-12-08: Go was barely used, about $0.56 of DeepSeek Flash's $100). Global rules: low-effort work goes to the best-fitting cheap model among providers with usage left (per-task OpenCode Go picks, `docs/OPENCODE-GO.md`), parallel work always runs as subagents, and every setup change lands here. `check.sh`/`install.sh` close stdin for `plugin list` calls (`codex plugin list` hung without it).
+OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hosting on, so DeepSeek works); Main-thread handoffs go to OpenCode free first, then OpenCode Go on GLM-5.3 (owner, 2026-12-08). Global rules: low-effort work goes to the best-fitting cheap model among providers with usage left (per-task OpenCode Go picks, `docs/OPENCODE-GO.md`), parallel work always runs as subagents, and every setup change lands here. `check.sh`/`install.sh` close stdin for `plugin list` calls (`codex plugin list` hung without it).
 
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
+
+2026-12-08 (evening): **More Go models** (owner): GLM-5.3, GLM-5.3 Flash, Hy4 Flash and Qwen3.7 Plus join DeepSeek V4.1 Flash, each only on the work it does best (research by DeepSeek V4.1 Flash on Go, checked by Opus): build-simple GLM-5.3, docs Hy4 Flash, research DeepSeek + Qwen3.7 Plus, second-review DeepSeek + GLM-5.3 Flash; Qwen3.8 Flash dropped. Takeovers back to free first, then Go on GLM-5.3. Capacity check from real traffic: fits (GLM-5.3 worst case 30% of the weekly cap).
 
 2026-12-08 (afternoon): **OpenCode Go used more** (owner): its usage is now tracked (`opencode-go` reader: OpenCode's local token counts x list prices from its models cache, as a share of Go's ONE shared allowance, verified on opencode.ai; limits in providers.json `usage.limits`); takeovers go Go first, free last; new routes `docs`, `second-review`, `build-simple`; rule: built-in subagents (Explore/`Agent`) route too. Stronger Go models stay off because the allowance is shared (owner's condition). Map and rotation SVG updated.
 

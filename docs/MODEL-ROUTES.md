@@ -32,13 +32,27 @@ source.
 | review | GPT-6.2 Astra · Opus 5.5 high · Gemini 4 Carbon high | - | A reviewer at least as strong as the author, from another family. Greptile: Opus 4.7 found 53.7 % of bugs in its own family's code vs 60.0 % in another's; GPT 5.5 went from 50.5 % to 62.0 % |
 | ui | Opus 5.5 high · Gemini 4 Carbon high | GPT-6.2 Astra | WebDev Arena: Claude leads (Fable 1838, Opus tops design-to-site), Carbon 1768, Astra-class 1764 |
 | spec | Fable 5.2 high · Gemini 4 Carbon high · GPT-6.2 Astra high | Opus 5.5 | The strongest reasoner of each family; no direct spec benchmark found |
-| tests | DeepSeek V4.1 Flash (OpenCode Go) | Gemini 4 Hydrogen · Sonnet 5.5 · GPT-6.2 Sol low | Cheap and fast first. Sonnet: Terminal-Bench 4.0 70.6 %; Hydrogen: 57 % with a low quota cost |
-| research | DeepSeek V4.1 Flash | Gemini 4 Hydrogen · GPT-6 Luna low, then Haiku 5.5 | All have 1M context. Hydrogen is fast and multimodal; Luna is the cheapest OpenAI model |
+| tests | DeepSeek V4.1 Flash (OpenCode Go) | Gemini 4 Hydrogen · Sonnet 5.5 · GPT-6.2 Sol low | Cheap and fast: Bug Hunt 42.7 fixes (GLM-5.3 19.0), AA long-context 82.7-84.0 %, 206 tok/s, but very verbose. Sonnet: Terminal-Bench 4.0 70.6 %; Hydrogen: 57 % with a low quota cost |
+| research | DeepSeek V4.1 Flash · Qwen3.7 Plus (OpenCode Go) | Gemini 4 Hydrogen · GPT-6 Luna low, then Haiku 5.5 | DeepSeek is strong on long context (AA 82.7-84.0 %); Qwen3.7 Plus leads MRCR-v2 91.7 % and AA-LCR 73.0 %, but is weak at terminal work (Terminal-Bench 4.1 1.0 %). Hydrogen is fast and multimodal; Luna is the cheapest OpenAI model |
 | visual | Gemini 4 Hydrogen · GPT-6.1 Terra | Sonnet 5.5 | Native multimodal. Terra is OpenAI's visual and computer-use model |
-| small | DeepSeek V4.1 Flash | Haiku 5.5 low · GPT-6 Luna low · Gemini 4 Hydrogen low | Cheapest. Haiku is weak at agentic work (Terminal-Bench 39 %), so it gets only small, precise tasks |
-| docs | DeepSeek V4.1 Flash (OpenCode Go) | Gemini 4 Hydrogen · GPT-6 Luna low, then Haiku 5.5 | Go has the most room; writing notes needs little reasoning |
-| second-review | DeepSeek V4.1 Flash | Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen | A cheap extra opinion from a fourth family, on top of the main review |
-| build-simple | DeepSeek V4.1 Flash · GPT-6.2 Sol medium · Gemini 4 Neon high | Sonnet 5.5 | Small, well-specified parts; turns spread them over Go, Codex and Antigravity |
+| small | DeepSeek V4.1 Flash (OpenCode Go) | Haiku 5.5 low · GPT-6 Luna low · Gemini 4 Hydrogen low | Cheap and fast (206 tok/s), though very verbose, so it gets small, precise fixes; Haiku is weak at agentic work (Terminal-Bench 39 %) |
+| docs | Hy4 Flash (OpenCode Go) | Gemini 4 Hydrogen · GPT-6 Luna low, then Haiku 5.5 | Concise (73.9M tokens on AA's run) and cheapest ($0.056/task), but weak at terminal work (Terminal-Bench 4.1 11.8 %) and low AA non-hallucination rate (7.6 %), so the main agent checks its docs |
+| second-review | DeepSeek V4.1 Flash · GLM-5.3 Flash (OpenCode Go, in turns) | Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen | Cheap extra opinions: DeepSeek finds many bugs (Bug Hunt 42.7 fixes); GLM-5.3 Flash is good all-round (SWE-bench 92.0 %, Vals) but slow to first token (64.8 s). A fourth-family opinion on top of the main review |
+| build-simple | GLM-5.3 (OpenCode Go) · GPT-6.2 Sol medium · Gemini 4 Neon high | Sonnet 5.5 | Small, well-specified parts; GLM-5.3 suits long sessions (SWE-bench Verified 95.4 %, Vals; Terminal-Bench 4.1 41.2 %). Turns spread them over Go, Codex and Antigravity |
+
+## OpenCode Go models
+
+Only these five Go models are on (owner, 2026-12-08), each for the work it does best; every other Go model stays off, and Qwen3.8 Flash is no longer used.
+
+| Model | Use |
+|---|---|
+| DeepSeek V4.1 Flash | Tests, small fixes, bug-finding, research |
+| Qwen3.7 Plus | Research in long documents |
+| Hy4 Flash | Docs and notes |
+| GLM-5.3 | Simple build parts; main-thread takeovers on Go |
+| GLM-5.3 Flash | Extra second-opinion reviews |
+
+Capacity check (2026-12-08, from OpenCode's own token counts): all OpenCode traffic of the last 3 days (864 requests, free and Go), priced as if it all ran on one model, would use this much of Go's weekly cap: GLM-5.3 30.5 %, Qwen3.7 Plus 20.8 %, GLM-5.3 Flash 11.5 %, DeepSeek V4.1 Flash 2.8 %, Hy4 Flash 1.6 %. Per 5 hours that is about 1,100 requests on GLM-5.3, 1,700 on Qwen3.7 Plus, 3,000 on GLM-5.3 Flash, 12,000 on DeepSeek V4.1 Flash, 22,000 on Hy4 Flash. The allowance can carry the mix; `agent-usage` skips Go near its threshold anyway.
 
 ## Limits, in short
 - **Claude Max / Pro:**

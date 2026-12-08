@@ -70,19 +70,19 @@
 
     <line x1="260" y1="317" x2="307" y2="317" stroke="#8b93a6" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-dash)"/>
 
-    <!-- Fallback 2: OpenCode Go -->
+    <!-- Fallback 2: OpenCode free -->
     <rect x="308" y="294" width="204" height="46" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1" stroke-dasharray="4 3"/>
-    <rect x="308" y="304" width="3" height="26" rx="1.5" fill="#a879e6"/>
-    <text x="410" y="322" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">OpenCode Go</text>
+    <rect x="308" y="304" width="3" height="26" rx="1.5" fill="#8b93a6"/>
+    <text x="410" y="322" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">OpenCode free</text>
 
     <line x1="512" y1="317" x2="559" y2="317" stroke="#8b93a6" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-dash)"/>
 
-    <!-- Fallback 3: OpenCode free -->
+    <!-- Fallback 3: OpenCode Go -->
     <rect x="560" y="294" width="204" height="46" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1" stroke-dasharray="4 3"/>
-    <rect x="560" y="304" width="3" height="26" rx="1.5" fill="#8b93a6"/>
-    <text x="662" y="322" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">OpenCode free</text>
+    <rect x="560" y="304" width="3" height="26" rx="1.5" fill="#a879e6"/>
+    <text x="662" y="322" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">OpenCode Go</text>
 
-    <!-- Dashed return from OpenCode free back to Claude Code -->
+    <!-- Dashed return from OpenCode Go back to Claude Code -->
     <path d="M 764 317 L 820 317 Q 832 317 832 305 L 832 68 Q 832 56 820 56 L 220 56 Q 208 56 208 68 L 208 85" fill="none" stroke="#6ee7b7" stroke-opacity="0.8" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-ok)"/>
     <rect x="396" y="45" width="248" height="22" rx="11" fill="#14332a" stroke="#235747" stroke-width="1"/>
     <text x="520" y="60" fill="#6ee7b7" font-size="12" font-weight="500" text-anchor="middle">hands back once anything is free</text>
