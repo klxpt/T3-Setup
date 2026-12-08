@@ -7,7 +7,7 @@
 - [ ] Verify on a freshly provisioned OCI host.
 
 ## Decisions
-- 2026-12-08 · Go models allowed: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, each on the tasks it fits; takeovers free first, then Go on GLM-5.3 (owner, 2026-12-08; replaces Go-first takeovers from earlier the same day).
+- 2026-12-08 · Go models allowed: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, Qwen3.8 Flash (small: classification, extraction), each on the tasks it fits; takeovers free first, then Go on GLM-5.3 (owner, 2026-12-08; replaces Go-first takeovers from earlier the same day).
 - 2026-12-08 · OpenCode Go: takeovers Go first, free last; routes `docs`, `second-review` (on top of the cross-family review) and `build-simple` put Go first or in turns; built-in subagents must route; Go usage tracked as one shared allowance; the stronger Go models stay off since the allowance is shared (owner, 2026-12-08).
 - 2026-12-08 · Subagents are used by default for research, reviews, tests, mockups and separate build parts, and are spread by turns among the models that fit the task, not by the emptiest pool: the subscriptions' limits should be used (owner, 2026-12-08).
 

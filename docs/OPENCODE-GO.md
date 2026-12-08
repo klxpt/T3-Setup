@@ -104,7 +104,7 @@ The first choice is the cheap, high-headroom model that is credible for the task
 
 ### Avoid for routine, high-volume requests
 
-- **Every Go model except the five allowed ones:** DeepSeek V4.1 Flash, Qwen3.7 Plus, Hy4 Flash, GLM-5.3 and GLM-5.3 Flash; all draw on the one shared allowance and the stronger ones use it many times faster. Qwen3.8 Flash is kept off (no longer used).
+- **Every Go model except the six allowed ones:** DeepSeek V4.1 Flash, Qwen3.7 Plus, Qwen3.8 Flash, Hy4 Flash, GLM-5.3 and GLM-5.3 Flash; all draw on the one shared allowance and the stronger ones use it many times faster. Qwen3.8 Flash is kept off (no longer used).
 - **Claude Haiku 5.5 at max effort or above 100K context:** quality can be useful, but high effort is slow and long context uses a higher token tier.
 - Do not infer request counts from model names alone: Go bills according to input, output, cached tokens, peak periods and context tier.
 
@@ -139,3 +139,5 @@ The first choice is the cheap, high-headroom model that is credible for the task
 > **Owner, 2026-12-07 (later, superseded):** helpers used only DeepSeek V4.1 Flash, then Qwen3.8 Flash; GLM-5.3-Flash and MiMo were dropped then, but GLM-5.3 Flash is allowed again from 2026-12-08 and Qwen3.8 Flash is no longer used.
 
 > **Owner, 2026-12-08:** all Go models share one allowance, so only five are used, each for what it does best: DeepSeek V4.1 Flash (tests, small fixes, bug-finding, research), Qwen3.7 Plus (research in long documents), Hy4 Flash (docs and notes), GLM-5.3 (simple build parts and main-thread takeovers on Go) and GLM-5.3 Flash (extra second-opinion reviews). Every other Go model stays off, including Qwen3.8 Flash. Main-thread takeovers go to OpenCode free first until its daily cap, then OpenCode Go on GLM-5.3; `agent-usage` tracks the shared allowance.
+
+> **Owner, 2026-12-08 (later):** Qwen3.8 Flash is allowed again, for classification and structured extraction (`small`, in turns with DeepSeek V4.1 Flash). On the 3-day traffic check it would use 15.5 % of the weekly cap.

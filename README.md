@@ -69,7 +69,7 @@ Antigravity the sibling pool (Gemini ↔ Claude) is tried first.
 | `tests` | DeepSeek V4.1 Flash | Gemini 4 Hydrogen · Sonnet 5.5 · GPT-6.2 Sol |
 | `research` | DeepSeek V4.1 Flash · Qwen3.7 Plus | Gemini 4 Hydrogen · GPT-6 Luna, then Haiku 5.5 |
 | `visual` | Gemini 4 Hydrogen · GPT-6.1 Terra | Sonnet 5.5 |
-| `small` | DeepSeek V4.1 Flash | Haiku 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
+| `small` | DeepSeek V4.1 Flash · Qwen3.8 Flash | Haiku 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
 | `docs` | Hy4 Flash | Gemini 4 Hydrogen · GPT-6 Luna, then Haiku 5.5 |
 | `second-review` | DeepSeek V4.1 Flash · GLM-5.3 Flash | Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
 | `build-simple` | GLM-5.3 · GPT-6.2 Sol · Gemini 4 Neon | Sonnet 5.5 |
@@ -264,7 +264,7 @@ docs/                  spec, VPS guide, model routes, OpenCode Go research, hand
 
 - If teamclaude stops, every Claude session stops with it; its watchdog restarts it within a minute.
 - Codex usage comes from its last session log, so it can lag after a quiet spell.
-- OpenCode Go has one shared allowance for all its models; `agent-usage` adds it up from OpenCode's local token counts at list prices. Allowed Go models: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, each on what it does best.
+- OpenCode Go has one shared allowance for all its models; `agent-usage` adds it up from OpenCode's local token counts at list prices. Allowed Go models: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, Qwen3.8 Flash, each on what it does best.
 - Antigravity has no hooks: it checks usage only before commits, as its rules say.
 - Credentials, accounts and sessions stay on each machine; nothing secret lives in this repo.
 

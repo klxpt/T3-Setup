@@ -627,7 +627,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         </tr>
         <tr>
           <td><code>small</code></td>
-          <td><span class="tag-o">DeepSeek V4.1 Flash</span> (Go)</td>
+          <td><span class="tag-o">DeepSeek V4.1 Flash</span> · <span class="tag-o">Qwen3.8 Flash</span> (Go)</td>
           <td><span class="tag-c">Haiku 5.5</span> low · <span class="tag-x">Luna</span> low · <span class="tag-g">Hydrogen</span> low</td>
           <td>Small precise fixes, classification &amp; log triage</td>
         </tr>
@@ -696,7 +696,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
       <div class="grid3">
         <div class="card k5">
           <div class="t">① OpenCode Go</div>
-          <div class="m">One shared allowance ($10 plan). Allowed: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus.</div>
+          <div class="m">One shared allowance ($10 plan). Allowed: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, Qwen3.8 Flash.</div>
         </div>
         <div class="card k3">
           <div class="t">② Gemini 4 Hydrogen</div>
@@ -722,13 +722,13 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
       <table class="mini-tbl">
         <tr><th>OpenCode &amp; helper order</th><th>1st choice</th><th>2nd choice</th><th>3rd / 4th</th></tr>
-        <tr><td>Go model per task</td><td>tests, small, bugs, research: <code>deepseek-v4.1-flash</code></td><td>long docs: <code>qwen3.7-plus</code> · docs: <code>hy4-flash</code></td><td>build-simple, main thread: <code>glm-5.3</code> · reviews: <code>glm-5.3-flash</code></td></tr>
+        <tr><td>Go model per task</td><td>tests, small, bugs, research: <code>deepseek-v4.1-flash</code> · classify/extract: <code>qwen3.8-flash</code></td><td>long docs: <code>qwen3.7-plus</code> · docs: <code>hy4-flash</code></td><td>build-simple, main thread: <code>glm-5.3</code> · reviews: <code>glm-5.3-flash</code></td></tr>
         <tr><td>Capacity (3 days of all OpenCode traffic)</td><td colspan="3">as if all on GLM-5.3: 30% of the weekly cap · Qwen3.7 Plus 21% · GLM-5.3 Flash 12% · DeepSeek 3% · Hy4 Flash 2%</td></tr>
         <tr><td>Free vs Go</td><td colspan="3"><b>Subagents:</b> Go 1st → Free last &nbsp;·&nbsp; <b>Main-thread takeover:</b> Free 1st (until its daily cap) → Go on GLM-5.3</td></tr>
       </table>
 
       <div class="card k4" style="margin-top:8px">
-        <div class="m"><b>Every other Go model is off</b> (owner, 2026-12-08): MiMo, Qwen3.8, Kimi, Grok, DeepSeek V4 Pro and the GPT/Claude/Gemini ones would use the shared allowance many times faster; use GPT/Claude/Gemini from their own plans.</div>
+        <div class="m"><b>Every other Go model is off</b> (owner, 2026-12-08): MiMo, Qwen Max, Kimi, Grok, DeepSeek V4 Pro and the GPT/Claude/Gemini ones would use the shared allowance many times faster; use GPT/Claude/Gemini from their own plans.</div>
       </div>
     </section>
 

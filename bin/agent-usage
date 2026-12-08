@@ -467,7 +467,8 @@ HELPERS = [("claude", "claude-haiku-5-5", []), ("antigravity", "gemini-4-hydroge
 # threshold is skipped, and the caller's own provider only gets a turn when nothing else in the tier is free.
 C, X, G, O = "claude", "codex", "antigravity", "opencode"
 # OpenCode Go models the owner allows (2026-12-08), each on the work it does best (docs/MODEL-ROUTES.md); all share Go's one allowance.
-DS, GLM, GLMF, HY4, QWEN = (f"opencode-go/{m}" for m in ("deepseek-v4.1-flash", "glm-5.3", "glm-5.3-flash", "hy4-flash", "qwen3.7-plus"))
+DS, GLM, GLMF, HY4, QWEN, QWF = (f"opencode-go/{m}" for m in ("deepseek-v4.1-flash", "glm-5.3", "glm-5.3-flash", "hy4-flash",
+                                                       "qwen3.7-plus", "qwen3.8-flash"))
 ROUTES = {
     "plan":     [[(C, "claude-opus-5-5", {"effort": "high"}), (X, "gpt-6.2-astra", {"reasoningEffort": "medium"})],
                  [(G, "gemini-4-carbon", {"thought_level": "high"})]],
@@ -487,7 +488,7 @@ ROUTES = {
                   (X, "gpt-6-luna", {"reasoningEffort": "low"})], [(C, "claude-haiku-5-5", {"effort": "medium"})]],
     "visual":   [[(G, "gemini-4-hydrogen", {"thought_level": "medium"}), (X, "gpt-6.1-terra", {"reasoningEffort": "medium"})],
                  [(C, "claude-sonnet-5-5", {"effort": "medium"})]],
-    "small":    [[(O, DS, {})], [(C, "claude-haiku-5-5", {"effort": "low"}), (X, "gpt-6-luna", {"reasoningEffort": "low"}),
+    "small":    [[(O, DS, {}), (O, QWF, {})], [(C, "claude-haiku-5-5", {"effort": "low"}), (X, "gpt-6-luna", {"reasoningEffort": "low"}),
                   (G, "gemini-4-hydrogen", {"thought_level": "low"})]],
     # OpenCode Go has the most room (owner, 2026-12-08): notes and docs, a cheap extra review, simple build parts.
     "docs":     [[(O, HY4, {})], [(G, "gemini-4-hydrogen", {"thought_level": "medium"}),
@@ -788,7 +789,7 @@ Cut tokens without hurting the work:
   | `tests` (run and fix) | DeepSeek V4.1 Flash / Gemini 4 Hydrogen · Sonnet 5.5 · GPT-6.2 Sol low |
   | `research`, long logs and docs | DeepSeek V4.1 Flash · Qwen3.7 Plus / Gemini 4 Hydrogen · GPT-6 Luna low / Haiku 5.5 |
   | `visual` (screenshots, UI checks) | Gemini 4 Hydrogen · GPT-6.1 Terra / Sonnet 5.5 |
-  | `small` (precise fixes, classification) | DeepSeek V4.1 Flash / Haiku 5.5 · GPT-6 Luna low · Gemini 4 Hydrogen low |
+  | `small` (precise fixes, classification) | DeepSeek V4.1 Flash · Qwen3.8 Flash / Haiku 5.5 · GPT-6 Luna low · Gemini 4 Hydrogen low |
   | `docs` (notes, READMEs, summaries, commit messages) | Hy4 Flash / Gemini 4 Hydrogen · GPT-6 Luna low / Haiku 5.5 |
   | `second-review` (a cheap extra review) | DeepSeek V4.1 Flash · GLM-5.3 Flash / Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
   | `build-simple` (small, well-specified parts) | GLM-5.3 · GPT-6.2 Sol medium · Gemini 4 Neon high / Sonnet 5.5 |
@@ -827,7 +828,8 @@ Cut tokens without hurting the work:
   and OpenCode's free models last (daily caps, weaker privacy). In OpenCode Go use **only the
   models the owner allows, each for what it does best** (owner, 2026-12-08; the routes pick them):
   DeepSeek V4.1 Flash for tests, small fixes, bug-finding and research; Qwen3.7 Plus for research
-  in long documents; Hy4 Flash for docs and notes; GLM-5.3 for simple build parts and long main
+  in long documents; Qwen3.8 Flash for classification and structured extraction (with DeepSeek on
+  small tasks); Hy4 Flash for docs and notes; GLM-5.3 for simple build parts and long main
   sessions; GLM-5.3 Flash for extra reviews. Never any other Go model (they all share one
   allowance, and GPT, Claude, Gemini, Grok, Kimi and the Max/Pro models use it many times faster;
   take GPT/Claude/Gemini from their own subscriptions).
@@ -1139,6 +1141,7 @@ def self_test():
     assert provider_of("opencode", "opencode/qwen-free") == "ocf" and provider_of("opencode", "m") == "oc"
     configure({**SAMPLE, "providers": SAMPLE["providers"] + [{"name": "opencode", "app": "OpenCode", "last_resort": True,
                "usage": {"type": "none"}, "t3": {"instanceId": "opencode", "model": "opencode-go/glm-5.3"}}]})
+    assert {route("small", {}, turn=t)[2] for t in range(2)} == {DS, QWF}
     assert route("docs", {})[2] == HY4 and {route("research", {}, turn=t)[2] for t in range(2)} == {DS, QWEN}
     full = {**{n: 1.0 for n in ORDER}, "opencode": 0.1}
     assert pick_helper("opencode-free", full) == ("opencode", "opencode-go/deepseek-v4.1-flash", [])  # free used up: Go helps
