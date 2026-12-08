@@ -7,10 +7,11 @@
   agent-usage --self-test      checks the rotation rules
   agent-usage --install        (re)writes every agent's global rule file from RULE below
   agent-usage --model <self>   the model this agent runs on, where its app records it
-  agent-usage --route <task> [--me <self>] [--not <family>]
+  agent-usage --route <task> [--me <self>] [--not <family>] [--skip <provider,...>]
                                the model for a helper or reviewer: takes turns among the models that fit
                                the task, skipping full providers (tasks: ROUTES below; --not
-                               claude|gpt|gemini for a review by another family)
+                               claude|gpt|gemini for a review by another family; --skip for a provider
+                               a subagent just stopped on)
   agent-usage --watchdog [--dry-run]
                                finds T3 Code threads that stopped on a usage limit nobody caught
                                and switches them to the next free provider (systemd timer)
@@ -713,6 +714,12 @@ Cut tokens without hurting the work:
   least as strong as the author, in a fresh context with the code, not your conclusions. Fix what
   it finds yourself, or hand it to the author model. Reviews by another family catch bugs a
   model misses in its own family's code (research 2026-12-08).
+- **Subagents are not watched by the limit watchdog** (it sees only main threads): the agent that
+  started a subagent continues it. When one ends failed or stopped (`delegate_task` reports the
+  status; a native subagent returns the error), never drop its part: on a usage limit, start the
+  same brief again on `agent-usage --route <task> --skip <its provider>`; on any other error, start
+  it once more on the same model, then on the next route pick, and only then tell the owner. Tell
+  the new subagent what the stopped one already changed (`git status`, its worktree).
 - Low-effort work (research, data gathering, scraping, GitHub and web lookups, summarising,
   classification, log triage, simple tests and small fixes): a cheap model as a subagent, in
   parallel where useful (`--route research|tests|small|visual`). By hand: the one that fits the task best **among the providers that still
@@ -931,7 +938,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "different model\n  family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "--skip <its provider>" in RULE and "different model\n  family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
@@ -1010,7 +1017,9 @@ if __name__ == "__main__":
     elif a[:1] == ["--route"] and len(a) >= 2 and a[1] in ROUTES:
         opt = dict(zip(a[2::2], a[3::2]))
         now = time.time()
-        r = route(a[1], {n: usage(n, now) for n in ORDER + LAST}, opt.get("--me"), opt.get("--not"), next_turn(a[1]))
+        used = {n: usage(n, now) for n in ORDER + LAST}
+        used.update({n: 1.0 for n in opt.get("--skip", "").split(",") if n})  # a subagent just stopped there: count it full
+        r = route(a[1], used, opt.get("--me"), opt.get("--not"), next_turn(a[1]))
         if not r:
             sys.exit("agent-usage: every provider for this task is full")
         print(json.dumps({"provider": r[0], "providerInstanceId": r[1], "model": r[2], "options": r[3]}))

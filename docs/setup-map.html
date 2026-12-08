@@ -470,6 +470,10 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
           </div>
         </div>
       </div>
+      <div class="card k4" style="margin-top:10px">
+        <div class="t">Subagents: the parent continues them</div>
+        <div class="m">The watchdog sees <b>main threads only</b> (T3 does not list delegated subagents). The agent that started a subagent watches its result: on a <b>usage limit</b> it restarts the same brief on <code>agent-usage --route &lt;task&gt; --skip &lt;its provider&gt;</code>; on <b>any other error</b> once more on the same model, then on the next route pick, then tells the owner. The new subagent is told what the stopped one already changed.</div>
+      </div>
     </section>
 
     <section>
