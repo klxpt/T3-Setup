@@ -1,124 +1,850 @@
-<!doctype html><html><head><meta charset="utf-8"><style>
-*{box-sizing:border-box}
-body{margin:0;font-family:var(--font-sans);color:var(--foreground);font-size:13.5px;line-height:1.35}
-section{margin:0 0 26px}
-h2{font-size:15px;margin:0 0 4px}
-.sub{color:var(--muted-foreground);font-size:12.5px;margin:0 0 12px}
-.card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px;border-left-width:5px}
-.k1{border-left-color:var(--chart-1)}.k2{border-left-color:var(--chart-2)}.k3{border-left-color:var(--chart-3)}
-.k4{border-left-color:var(--chart-4)}.k5{border-left-color:var(--chart-5)}.k6{border-left-color:var(--chart-6)}
-.dash{border-style:dashed;border-left-style:solid}
-.t{font-weight:650;font-size:14px}
-.m{color:var(--muted-foreground);font-size:12.5px}
-.pill{display:inline-block;font-size:11.5px;padding:1px 7px;border-radius:99px;background:var(--secondary);color:var(--secondary-foreground);margin:4px 4px 0 0;white-space:nowrap}
-.pill.w{background:var(--warning-surface,var(--secondary));color:var(--warning,var(--foreground))}
-/* vertical flow */
-.flow{position:relative;padding-right:34px}
-.step{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:center}
-.num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--secondary);color:var(--foreground)}
-.down{height:22px;margin-left:13px;border-left:2px solid var(--muted-foreground);position:relative;opacity:.7}
-.down:after{content:"";position:absolute;left:-6px;bottom:-1px;border:5px solid transparent;border-top:7px solid var(--muted-foreground)}
-.down span{position:absolute;left:14px;top:3px;font-size:11.5px;color:var(--muted-foreground);white-space:nowrap}
-.loop{position:absolute;right:6px;top:14px;bottom:60px;width:22px;border:2px dashed var(--muted-foreground);border-left:none;border-radius:0 12px 12px 0;opacity:.6}
-.loop:before{content:"";position:absolute;left:-2px;top:-7px;border:6px solid transparent;border-right:8px solid var(--muted-foreground)}
-.looplbl{position:absolute;right:-4px;top:50%;transform:translateY(-50%) rotate(90deg);transform-origin:center;font-size:11px;color:var(--muted-foreground);white-space:nowrap;width:22px;text-align:center}
-.row{display:flex;gap:10px;flex-wrap:wrap}.row>.card{flex:1 1 150px}
-.tree{position:relative;padding-top:24px}
-.tree:before{content:"";position:absolute;top:0;left:12%;right:12%;height:12px;border:2px solid var(--muted-foreground);border-bottom:none;border-radius:8px 8px 0 0;opacity:.6}
-.root{display:block;width:max-content;max-width:100%;margin:0 auto 10px}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
-table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}
-th,td{padding:6px 8px;border-bottom:1px solid var(--border);text-align:left;vertical-align:top}
-th{font-weight:600;color:var(--muted-foreground);font-size:12px}
-code{font-family:var(--font-mono);font-size:12px;background:var(--code-background);padding:1px 5px;border-radius:4px}
-.no{margin-top:8px;font-size:12.5px;color:var(--muted-foreground)}
-:root{--font-sans:'DejaVu Sans',sans-serif;--font-mono:'DejaVu Sans Mono',monospace;--foreground:#e8eaf0;--muted-foreground:#9aa3b5;
---card:#171b24;--border:#2a3040;--secondary:#252b38;--secondary-foreground:#d6dbe6;--warning:#f5c26b;--warning-surface:#3a2f17;
---code-background:#222838;--radius:10px;--chart-1:#d97757;--chart-2:#3fb68b;--chart-3:#5b8def;--chart-4:#e0b341;--chart-5:#a879e6;--chart-6:#8b93a6}
-html,body{background:#0d1017;margin:0}
-body{width:1920px;height:1080px;padding:28px 34px;font-size:15px!important;overflow:hidden}
-.top{display:flex;align-items:baseline;gap:18px;margin-bottom:18px}
-.top h1{font-size:28px;margin:0}.top span{color:var(--muted-foreground);font-size:15px}
-.cols{display:grid;grid-template-columns:600px 640px 1fr;gap:30px}
-h2{font-size:18px!important}.sub{font-size:13.5px!important}
-.t{font-size:17px!important}.m{font-size:14.5px!important}.pill{font-size:13px!important;padding:2px 8px!important}
-section{margin:0 0 18px!important}.grid2{gap:12px!important}
-.card{padding:8px 12px!important}
-.down{height:30px!important;opacity:1!important;border-left-width:3px!important}.down span{top:7px!important;font-size:13px!important}.down:after{left:-7px!important;border-width:6px!important;border-top-width:9px!important}.num{width:32px!important;height:32px!important;font-size:15px!important}.step{grid-template-columns:32px 1fr!important}.down{margin-left:14px!important}.card{padding:10px 14px!important}
-table{font-size:15px!important}th,td{padding:5px 8px!important}code{font-size:13.5px!important}
-</style></head><body>
-<div class="top"><h1>How the T3 Code setup works</h1><span>rebuilt from github.com/klxpt/T3-Setup · 2026-12-07</span></div>
-<div class="cols"><div><section>
-<h2>1 · Main thread: who works, and who takes over</h2>
-<p class="sub">agent-usage hands the same thread to the next provider at its threshold. Order top to bottom, then it loops back to Claude.</p>
-<div class="flow">
- <div class="loop"></div><div class="looplbl">back to Claude</div>
- <div class="step"><div class="num">1</div><div class="card k1"><div class="t">Claude Code · Opus 5.5</div><div class="m">Claude Max + Claude Pro, pooled by teamclaude</div><span class="pill">effort medium → high if hard</span><span class="pill w">hands off at 90%</span><span class="pill">auto hook</span></div></div>
- <div class="down"><span>full</span></div>
- <div class="step"><div class="num">2</div><div class="card k3"><div class="t">Antigravity · Gemini 4 Neon ⇄ Claude Opus 5.5</div><div class="m">two pools in one app: the other pool is tried first</div><span class="pill">thought level medium → high</span><span class="pill w">hands off at 95%</span><span class="pill">rule checkpoints</span></div></div>
- <div class="down"><span>full</span></div>
- <div class="step"><div class="num">3</div><div class="card k2"><div class="t">Codex · GPT-6.2 Sol</div><div class="m">Astra only for the hardest cross-service work</div><span class="pill">reasoning medium → high if hard</span><span class="pill w">hands off at 85%</span><span class="pill">auto hook</span></div></div>
- <div class="down"><span>every subscription full</span></div>
- <div class="step"><div class="num">4</div><div class="card k4"><div class="t">Claude API credit</div><div class="m">teamclaude's API key: Claude keeps working, small committed steps</div></div></div>
- <div class="down"><span>credit used up</span></div>
- <div class="step"><div class="num">5</div><div class="card k6 dash"><div class="t">OpenCode free · DeepSeek V4.1 Flash Free</div><div class="m">last resort; hands back as soon as a plan frees up</div><span class="pill w">daily cap</span><span class="pill">keeps Go free for small tasks</span></div></div>
- <div class="down"><span>free cap reached</span></div>
- <div class="step"><div class="num">6</div><div class="card k5"><div class="t">OpenCode Go · DeepSeek V4.1 Flash</div><div class="m">very last resort; next agent deep-reviews OpenCode's work</div><span class="pill">variant default</span></div></div>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How the T3 Code setup works · 2026-12-08</title>
+<style>
+:root {
+  --font-sans: 'DejaVu Sans', sans-serif;
+  --font-mono: 'DejaVu Sans Mono', monospace;
+  --bg: #0d1017;
+  --foreground: #e8eaf0;
+  --muted-foreground: #9aa3b5;
+  --card: #171b24;
+  --card-alt: #131720;
+  --border: #2a3040;
+  --secondary: #252b38;
+  --secondary-foreground: #d6dbe6;
+  --warning: #f5c26b;
+  --warning-surface: #3a2f17;
+  --danger: #f28b82;
+  --danger-surface: #3b1d22;
+  --ok: #6ee7b7;
+  --ok-surface: #14332a;
+  --code-background: #222838;
+  --radius: 10px;
+  --chart-1: #d97757; /* Claude */
+  --chart-2: #3fb68b; /* Codex / Ponytail */
+  --chart-3: #5b8def; /* Antigravity / Gemini */
+  --chart-4: #e0b341; /* Watchdog / System / Caution */
+  --chart-5: #a879e6; /* OpenCode Go / Deep review */
+  --chart-6: #8b93a6; /* OpenCode free / Neutral */
+}
+* { box-sizing: border-box; }
+html, body {
+  background: var(--bg);
+  margin: 0;
+  padding: 0;
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.38;
+}
+body {
+  width: 1920px;
+  height: auto;
+  padding: 26px 34px 34px;
+}
+
+/* Header */
+.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+.top-left {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+}
+.top h1 {
+  font-size: 28px;
+  font-weight: 750;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+.top .meta {
+  color: var(--muted-foreground);
+  font-size: 15px;
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.lg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--secondary-foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  padding: 3px 10px;
+  border-radius: 99px;
+}
+.dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+/* 3-column grid */
+.cols {
+  display: grid;
+  grid-template-columns: 580px 652px 1fr;
+  gap: 26px;
+  align-items: stretch;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+}
+section {
+  margin: 0;
+}
+h2 {
+  font-size: 18.5px;
+  font-weight: 700;
+  margin: 0 0 4px;
+  letter-spacing: -0.01em;
+}
+.sub {
+  color: var(--muted-foreground);
+  font-size: 13.5px;
+  margin: 0 0 10px;
+}
+
+/* Cards & accents */
+.card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 13px;
+  border-left-width: 5px;
+}
+.k1 { border-left-color: var(--chart-1); }
+.k2 { border-left-color: var(--chart-2); }
+.k3 { border-left-color: var(--chart-3); }
+.k4 { border-left-color: var(--chart-4); }
+.k5 { border-left-color: var(--chart-5); }
+.k6 { border-left-color: var(--chart-6); }
+.dash { border-style: dashed; border-left-style: solid; }
+
+.t {
+  font-weight: 700;
+  font-size: 15.5px;
+  margin-bottom: 3px;
+  color: var(--foreground);
+}
+.m {
+  color: var(--muted-foreground);
+  font-size: 13.5px;
+  line-height: 1.38;
+}
+.m b, .t b {
+  color: var(--foreground);
+  font-weight: 650;
+}
+.m ul, .m ol {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.m li {
+  margin: 2px 0;
+}
+
+/* Pills & code */
+.pills {
+  margin-top: 4px;
+}
+.pill {
+  display: inline-block;
+  font-size: 13px;
+  line-height: 1.25;
+  padding: 2px 8px;
+  border-radius: 99px;
+  background: var(--secondary);
+  color: var(--secondary-foreground);
+  margin: 4px 4px 0 0;
+  white-space: nowrap;
+}
+.pill.w {
+  background: var(--warning-surface);
+  color: var(--warning);
+}
+.pill.d {
+  background: var(--danger-surface);
+  color: var(--danger);
+}
+.pill.ok {
+  background: var(--ok-surface);
+  color: var(--ok);
+}
+code {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  background: var(--code-background);
+  color: var(--foreground);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.codeblock {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.42;
+  background: var(--card-alt);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 6px 9px;
+  margin-top: 6px;
+  color: var(--secondary-foreground);
+}
+
+/* Vertical numbered flow */
+.flow {
+  position: relative;
+  padding-right: 38px;
+}
+.step {
+  display: grid;
+  grid-template-columns: 32px 1fr;
+  gap: 10px;
+  align-items: center;
+}
+.num {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 14.5px;
+  background: var(--secondary);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+.down {
+  height: 25px;
+  margin-left: 15px;
+  border-left: 3px solid var(--muted-foreground);
+  position: relative;
+}
+.down:after {
+  content: "";
+  position: absolute;
+  left: -7px;
+  bottom: -1px;
+  border: 6px solid transparent;
+  border-top: 8px solid var(--muted-foreground);
+}
+.down span {
+  position: absolute;
+  left: 12px;
+  top: 3px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.loop {
+  position: absolute;
+  right: 8px;
+  top: 22px;
+  bottom: 42px;
+  width: 22px;
+  border: 2px dashed var(--muted-foreground);
+  border-left: none;
+  border-radius: 0 12px 12px 0;
+  opacity: 0.65;
+}
+.loop:before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  top: -7px;
+  border: 6px solid transparent;
+  border-right: 8px solid var(--muted-foreground);
+}
+.looplbl {
+  position: absolute;
+  right: -2px;
+  top: 50%;
+  transform: translateY(-50%) rotate(90deg);
+  transform-origin: center;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+  width: 22px;
+  text-align: center;
+}
+
+/* Grids, rows & trees */
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.grid3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.tree {
+  position: relative;
+  padding-top: 20px;
+}
+.tree:before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14%;
+  right: 14%;
+  height: 11px;
+  border: 2px solid var(--muted-foreground);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  opacity: 0.65;
+}
+.root {
+  display: block;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 auto 8px;
+}
+
+/* Tables */
+table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13.5px;
+  margin-top: 8px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+th, td {
+  padding: 5.5px 8px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+tr:last-child td {
+  border-bottom: none;
+}
+th {
+  font-weight: 700;
+  color: var(--secondary-foreground);
+  background: var(--card-alt);
+  font-size: 13px;
+}
+tr:first-child th:first-child { border-top-left-radius: 9px; }
+tr:first-child th:last-child { border-top-right-radius: 9px; }
+.mini-tbl {
+  margin-top: 6px;
+}
+.mini-tbl th, .mini-tbl td {
+  padding: 4px 7px;
+  font-size: 13px;
+}
+.tag-c { color: #f09a7e; font-weight: 650; }
+.tag-x { color: #67d5ad; font-weight: 650; }
+.tag-g { color: #84aef7; font-weight: 650; }
+.tag-o { color: #c39ef3; font-weight: 650; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div class="top-left">
+    <h1>How the T3 Code setup works</h1>
+    <span class="meta">rebuilt from github.com/klxpt/T3-Setup · one rule template, multi-provider rotation &amp; cross-family review · 2026-12-08</span>
+  </div>
+  <div class="legend">
+    <span class="lg"><span class="dot" style="background:var(--chart-1)"></span>Claude</span>
+    <span class="lg"><span class="dot" style="background:var(--chart-3)"></span>Antigravity</span>
+    <span class="lg"><span class="dot" style="background:var(--chart-2)"></span>Codex / Ponytail</span>
+    <span class="lg"><span class="dot" style="background:var(--chart-4)"></span>Watchdog / Rules</span>
+    <span class="lg"><span class="dot" style="background:var(--chart-5)"></span>OpenCode Go / Deep review</span>
+    <span class="lg"><span class="dot" style="background:var(--chart-6)"></span>OpenCode free</span>
+  </div>
 </div>
-<div class="card k4" style="margin-top:14px"><div class="t">Safety net: watchdog</div><div class="m">Every 2 min a timer finds stopped threads and keeps them going in <b>the same thread</b> (history kept). Usage limit → next free provider. Other error → retry once, then the next provider, then left for you.</div><span class="pill">agent-usage --watchdog</span><span class="pill">systemd timer</span></div>
-</section></div><div><section>
-<h2>2 · Helper agents (parallel work always goes here)</h2>
-<div class="card k1" style="margin-bottom:10px"><div class="t">Building in parallel: strong helpers</div><div class="m">Coding parts → Opus 5.5 · Gemini 4 Neon · GPT-6.2 Sol (first with usage left), own worktree each; main agent splits, merges, reviews, tests.</div></div>
-<p class="sub">The main agent plans, does the hard code and checks the helpers. Up to 20 at once via delegate_task. Small tasks: the first cheap one that fits and still has usage left.</p>
-<div class="grid2">
- <div class="card k5"><div class="t">① OpenCode Go</div><div class="m">DeepSeek V4.1 Flash, then Qwen3.8 Flash</div><span class="pill">most headroom</span></div>
- <div class="card k3"><div class="t">② Gemini 4 Hydrogen</div><div class="m">long files, docs and logs, web research, screenshots</div><span class="pill">thought low/medium</span></div>
- <div class="card k2"><div class="t">③ Codex GPT-6 Luna</div><div class="m">research synthesis, code review, light coding with tools</div><span class="pill">effort low</span></div>
- <div class="card k1"><div class="t">④ Claude Haiku 5.5</div><div class="m">small precise fixes, classification, concise writing</div></div>
- <div class="card k1"><div class="t">⑤ Claude Sonnet 5.5</div><div class="m">small tasks too hard for the rest: tests across files, careful reviews</div></div>
- <div class="card k6 dash"><div class="t">⑥ OpenCode free</div><div class="m">only when Go reports its limit reached</div><span class="pill w">daily cap</span></div>
+
+<div class="cols">
+
+  <!-- ==================== COLUMN 1 ==================== -->
+  <div class="col">
+
+    <section>
+      <h2>1 · Main thread: handoff rotation, thresholds &amp; watchdog</h2>
+      <p class="sub"><code>agent-usage</code> switches <b>the same T3 thread in place</b> to the next free provider (<code>providers.json</code> order), then loops back to Claude.</p>
+
+      <div class="flow">
+        <div class="loop"></div>
+        <div class="looplbl">back to Claude</div>
+
+        <div class="step">
+          <div class="num">1</div>
+          <div class="card k1">
+            <div class="t">Claude Code · Opus 5.5</div>
+            <div class="m">Claude Max + Pro pooled by <code>teamclaude</code> (switches account at 98%). Stuck/unsure → <b>Fable 5.2</b> (Max).</div>
+            <div class="pills"><span class="pill">effort medium → high</span><span class="pill w">hands off at 90%</span><span class="pill">PostToolUse hook + pre-commit</span></div>
+          </div>
+        </div>
+        <div class="down"><span>at 90% (headroom before teamclaude's 98% cutoff)</span></div>
+
+        <div class="step">
+          <div class="num">2</div>
+          <div class="card k3">
+            <div class="t">Antigravity · Gemini 4 Neon ⇄ Claude Opus 5.5</div>
+            <div class="m">Two billing pools in one app (<code>antigravity</code> &amp; <code>antigravity-claude</code>): sibling pool is tried first.</div>
+            <div class="pills"><span class="pill">thought medium → high</span><span class="pill w">hands off at 95%</span><span class="pill">pre-commit --check (no hooks)</span></div>
+          </div>
+        </div>
+        <div class="down"><span>both Antigravity pools at 95%</span></div>
+
+        <div class="step">
+          <div class="num">3</div>
+          <div class="card k2">
+            <div class="t">Codex · GPT-6.2 Sol</div>
+            <div class="m">Everyday default (<b>Astra</b> for hardest cross-service work). Parallel helpers can burn 10%/min.</div>
+            <div class="pills"><span class="pill">reasoning medium → high</span><span class="pill w">hands off at 85%</span><span class="pill">PostToolUse hook + session log</span></div>
+          </div>
+        </div>
+        <div class="down"><span>every paid subscription full</span></div>
+
+        <div class="step">
+          <div class="num">4</div>
+          <div class="card k4">
+            <div class="t">Claude API credit</div>
+            <div class="m"><code>teamclaude</code>'s API-key fallback (Max monthly credit): Claude keeps going in small, committed steps.</div>
+          </div>
+        </div>
+        <div class="down"><span>API credit used up</span></div>
+
+        <div class="step">
+          <div class="num">5</div>
+          <div class="card k6 dash">
+            <div class="t">OpenCode free · DeepSeek V4.1 Flash Free</div>
+            <div class="m">1st last resort (keeps Go free for helpers); <b>hands back</b> as soon as any plan or credit frees up.</div>
+            <div class="pills"><span class="pill w">daily cap</span><span class="pill">deep_review: true</span></div>
+          </div>
+        </div>
+        <div class="down"><span>free daily cap reached</span></div>
+
+        <div class="step">
+          <div class="num">6</div>
+          <div class="card k5">
+            <div class="t">OpenCode Go · DeepSeek V4.1 Flash</div>
+            <div class="m">Very last resort (<code>variant: t3:default</code>); hands back early; next agent <b>deep-reviews</b> all its commits.</div>
+            <div class="pills"><span class="pill w">deep-reviewed after</span><span class="pill">Grok Build off (needs paid xAI)</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stack" style="margin-top:10px">
+        <div class="card k3">
+          <div class="t">How an in-place handoff works (1–2 turns max)</div>
+          <div class="m">
+            <b>1)</b> Stop subagents &amp; background tasks cleanly; never break the build. <b>2)</b> Update <code>HANDOVER.md</code> &amp; <code>PROGRESS.md</code>. <b>3)</b> Save prompt in <code>docs/prompts/</code> (starts <i>"Check out branch &lt;name&gt; and read the project's rules first."</i>, away-mode flag, commit range <code>first..last</code>, model history table). <b>4)</b> Commit &amp; push branch (never <code>main</code>). <b>5)</b> Read <code>parentThreadId</code> via <code>orchestrator_capabilities</code>, spawn an async <code>delegate_task</code> on the next provider running <code>t3_thread_wait</code> → <code>t3_thread_configure</code> → <code>t3_thread_send</code> (<code>mode:"auto", freshContext:true</code>), say 1 line &amp; end turn. Fallback: <code>t3_thread_launch</code>.
+          </div>
+        </div>
+
+        <div class="card k4">
+          <div class="t">Safety net: 2-minute limit watchdog</div>
+          <div class="m">
+            <code>agent-usage-watchdog.timer</code> checks <code>~/Projects/*/</code> every 2 min for failed top-level threads (&lt;24h, unsettled). <b>Uncaught quota/429:</b> marks provider full 1h; spawns a cheap helper on another free app (<code>Haiku 5.5</code> → <code>Hydrogen</code> → <code>Luna low</code> → <code>OpenCode free</code>) to reconfigure &amp; resume <b>the same thread</b> and settle itself. <b>Other error:</b> 1st try retries same provider; 2nd switches to next free provider; 3rd leaves it for the owner (2 tries/day).
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>2 · Token economy &amp; concise thinking</h2>
+      <p class="sub">Every token-saving rule from <code>RULE</code>: cut waste without dropping edge-case care or code quality.</p>
+      <div class="grid2">
+        <div class="card k2">
+          <div class="t">Only needed tools &amp; MCPs</div>
+          <div class="m">Leave extras off: <code>superpowers</code> disabled everywhere; keep <code>Serena</code>, <code>Context7</code>, <code>grep</code> + only helpful project MCPs.</div>
+        </div>
+        <div class="card k1">
+          <div class="t">No play-by-play messages</div>
+          <div class="m">Keep tool calls going silently and give <b>one final reply</b> (1 short line only if a step is long or needs input).</div>
+        </div>
+        <div class="card k3">
+          <div class="t">Short command &amp; test output</div>
+          <div class="m">Use <code>grep</code>/<code>tail</code> on long output; run tests with a quiet reporter and print <b>only failures</b>.</div>
+        </div>
+        <div class="card k4">
+          <div class="t">Read narrowly</div>
+          <div class="m">Search first (Serena/MCP symbols, <code>grep</code>), read only needed line ranges, and <b>never re-read a file just edited</b>.</div>
+        </div>
+        <div class="card k5">
+          <div class="t">Use helpers freely</div>
+          <div class="m">Delegate whenever faster or better; give a tight, self-contained brief and <b>read only its summary</b>.</div>
+        </div>
+        <div class="card k2">
+          <div class="t">Dynamic effort (set yourself)</div>
+          <div class="m">Lower for routine questions &amp; small fixes; raise to <b>high</b> for build, hard bugs &amp; reviews. Never ask owner.</div>
+        </div>
+        <div class="card k4">
+          <div class="t">Keep prompt cache warm</div>
+          <div class="m">Never edit global rule files or switch models mid-thread unless handing off (both re-read full context at full price).</div>
+        </div>
+        <div class="card k3">
+          <div class="t">Keep project rule files short</div>
+          <div class="m">Standing rules stay in <code>CLAUDE.md</code>/<code>AGENTS.md</code>; move commands, layouts &amp; reference into <code>docs/</code> and link.</div>
+        </div>
+      </div>
+      <div class="card k1" style="margin-top:10px">
+        <div class="t">Structured, concise thinking (<code>## Thinking</code>)</div>
+        <div class="m">Think before acting with a <b>short numbered plan and key decisions</b>, never a stream of consciousness. Drop filler (no restating prompts, re-deriving known facts, or writing out rejected options at length), keep full care on edge cases/security, and raise effort to <b>high</b> if a task turns harder rather than grinding low.</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>3 · Services underneath &amp; T3-Setup install / check / push</h2>
+      <p class="sub">Everything rebuilds from <code>~/Projects/T3-Setup</code> (<code>github.com/klxpt/T3-Setup</code>).</p>
+      <div class="grid2">
+        <div class="card k1">
+          <div class="t">T3 Code + Connect</div>
+          <div class="m"><code>t3code.service</code> (LAN off, T3 Connect tunnel). Instances: Claude Max/Pro, Codex, Antigravity, OpenCode ≥ 2.0.18.</div>
+        </div>
+        <div class="card k4">
+          <div class="t">teamclaude :3456</div>
+          <div class="m">Proxies all Claude accounts (98% switch), API key last; <code>claude</code> CLI runs via it; 1-min watchdog + systemd restart.</div>
+        </div>
+        <div class="card k2">
+          <div class="t">agent-usage + MCPs</div>
+          <div class="m">Reads live quotas; writes all global rules from 1 template; <code>Serena</code> · <code>Context7</code> · <code>grep</code> &amp; <code>ponytail</code> everywhere.</div>
+        </div>
+        <div class="card k5">
+          <div class="t">Every setup change</div>
+          <div class="m">Edit in <code>T3-Setup</code> same session → <code>--self-test</code> → <code>install.sh</code> / <code>agent-usage --install</code> → <code>check.sh</code> → commit &amp; push. <b>No secrets.</b></div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ==================== COLUMN 2 ==================== -->
+  <div class="col">
+
+    <section>
+      <h2>4 · Task routing table &amp; turn-taking (<code>agent-usage --route</code>)</h2>
+      <p class="sub">New 2026-12-08: spreads helpers, builders and reviewers across all 3 paid subscriptions instead of draining one.</p>
+
+      <div class="card k1" style="margin-bottom:10px">
+        <div class="t">Subagents by default; the main thread works too</div>
+        <div class="m">Every research task, review, test run &amp; fix, mockup and stand-alone build part goes to a <b>subagent</b>. The <b>main thread</b> still does real work while they run (planning, the hardest code, the glue between parts, checking &amp; merging) but hands off <b>everything it can</b>: each subagent keeps its file reads and tool output <b>out of the main context</b>, so the main thread stays focused and lasts longer, and all 3 subscriptions get used.</div>
+      </div>
+
+      <div class="card k2">
+        <div class="t">How <code>agent-usage --route &lt;task&gt; --me &lt;you&gt; [--not &lt;family&gt;]</code> picks a model</div>
+        <div class="m">
+          • <b>Equal-fit tiers + round-robin turns:</b> inside the first tier with a free provider, calls <b>take turns</b> (counter per task in <code>~/.cache/agent-usage/routes.json</code>) so Claude, Codex &amp; Antigravity quotas all get used.<br>
+          • <b>Threshold &amp; caller rule:</b> skips providers ≥ threshold; your own app (<code>--me</code>) gets a turn <b>only when nothing else in that tier is free</b>. Main threads stay put (use <b>Fable 5.2</b> when stuck, <b>Astra</b> for hardest cross-service work).
+        </div>
+      </div>
+
+      <table>
+        <tr>
+          <th style="width:78px">Task</th>
+          <th style="width:238px">Tier 1 (takes turns)</th>
+          <th style="width:154px">Then (fallback tiers)</th>
+          <th>Purpose &amp; benchmark fit</th>
+        </tr>
+        <tr>
+          <td><code>plan</code></td>
+          <td><span class="tag-c">Opus 5.5</span> high · <span class="tag-x">GPT-6.2 Astra</span> med</td>
+          <td><span class="tag-g">Gemini 4 Carbon</span> high</td>
+          <td>Architecture &amp; work split (planner+exec: 69.7 vs 58.4 TB2)</td>
+        </tr>
+        <tr>
+          <td><code>build</code></td>
+          <td><span class="tag-c">Opus 5.5</span> med · <span class="tag-x">GPT-6.2 Sol</span> med · <span class="tag-g">Gemini 4 Neon</span> high</td>
+          <td>—</td>
+          <td>Feature parts across 3 apps (Sol ≈ Astra at 1/5 cost)</td>
+        </tr>
+        <tr>
+          <td><code>debug</code></td>
+          <td><span class="tag-x">GPT-6.2 Astra</span> high · <span class="tag-c">Opus 5.5</span> high · <span class="tag-g">Gemini 4 Carbon</span> high</td>
+          <td>—</td>
+          <td>Hard multi-file bugs: deepest reasoner per family</td>
+        </tr>
+        <tr>
+          <td><code>review</code></td>
+          <td><span class="tag-x">GPT-6.2 Astra</span> med · <span class="tag-c">Opus 5.5</span> high · <span class="tag-g">Gemini 4 Carbon</span> high</td>
+          <td>—</td>
+          <td>Always <code>--not &lt;author family&gt;</code> (+6–12% bugs caught)</td>
+        </tr>
+        <tr>
+          <td><code>ui</code></td>
+          <td><span class="tag-c">Opus 5.5</span> high · <span class="tag-g">Gemini 4 Carbon</span> high</td>
+          <td><span class="tag-x">GPT-6.2 Astra</span> med</td>
+          <td>Pages &amp; HTML mockups (WebDev Arena leaders)</td>
+        </tr>
+        <tr>
+          <td><code>spec</code></td>
+          <td><span class="tag-c">Fable 5.2</span> high · <span class="tag-g">Gemini 4 Carbon</span> high · <span class="tag-x">GPT-6.2 Astra</span> high</td>
+          <td><span class="tag-c">Opus 5.5</span> high</td>
+          <td>Product &amp; technical specs: strongest reasoners</td>
+        </tr>
+        <tr>
+          <td><code>tests</code></td>
+          <td><span class="tag-o">DeepSeek V4.1 Flash</span> (Go)</td>
+          <td><span class="tag-g">Hydrogen</span> med · <span class="tag-c">Sonnet 5.5</span> · <span class="tag-x">Sol</span> low</td>
+          <td>Run &amp; fix tests: cheap/fast 1st; Sonnet 70.6% TB4</td>
+        </tr>
+        <tr>
+          <td><code>research</code></td>
+          <td><span class="tag-o">DeepSeek V4.1 Flash</span> (Go)</td>
+          <td><span class="tag-g">Hydrogen</span> med · <span class="tag-x">GPT-6 Luna</span> low → <span class="tag-c">Haiku 5.5</span></td>
+          <td>Long logs, docs &amp; lookups (1M context models first)</td>
+        </tr>
+        <tr>
+          <td><code>visual</code></td>
+          <td><span class="tag-g">Gemini 4 Hydrogen</span> med · <span class="tag-x">GPT-6.1 Terra</span> med</td>
+          <td><span class="tag-c">Sonnet 5.5</span> med</td>
+          <td>Screenshots &amp; UI checks: native multimodal / CU</td>
+        </tr>
+        <tr>
+          <td><code>small</code></td>
+          <td><span class="tag-o">DeepSeek V4.1 Flash</span> (Go)</td>
+          <td><span class="tag-c">Haiku 5.5</span> low · <span class="tag-x">Luna</span> low · <span class="tag-g">Hydrogen</span> low</td>
+          <td>Small precise fixes, classification &amp; log triage</td>
+        </tr>
+      </table>
+
+      <div class="grid3" style="margin-top:10px">
+        <div class="card k1">
+          <div class="t">Claude windows</div>
+          <div class="m">5h + weekly token caps; Fable has own weekly cap; Opus burns faster than Sonnet.</div>
+        </div>
+        <div class="card k2">
+          <div class="t">Codex windows</div>
+          <div class="m">5h + weekly shared w/ ChatGPT Work; higher effort burns faster; skip routine <code>ultra</code>.</div>
+        </div>
+        <div class="card k3">
+          <div class="t">Antigravity pools</div>
+          <div class="m">1 shared Gemini 5h/weekly pool (Carbon fastest); Claude models use a separate pool.</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>5 · Parallel building with worktrees &amp; cross-family review</h2>
+      <p class="sub">Independent tasks <b>always</b> run in parallel (up to 20 <code>delegate_task</code> threads) — never one after another yourself.</p>
+      <div class="grid2">
+        <div class="card k1">
+          <div class="t">1. Split &amp; route across apps</div>
+          <div class="m">Main agent plans, does hard core code &amp; routes parts (API, page, worker) via <code>--route build</code> / <code>ui</code> so they build on different apps at once. Never pass secrets; no shared files.</div>
+        </div>
+        <div class="card k3">
+          <div class="t">2. Own worktree &amp; 1 check cmd</div>
+          <div class="m">Each builder runs in <code>isolation: "worktree"</code> (own branch) with a full brief: spec sections, mockups, owned files, tests &amp; <b>1 check command</b>. Early check: <code>git merge-tree</code>.</div>
+        </div>
+        <div class="card k5">
+          <div class="t">3. Cross-family review</div>
+          <div class="m"><b>Every</b> piece of work is reviewed by a <b>different model family</b> (<code>--route review --not claude|gpt|gemini</code>) ≥ author's strength, in a fresh context with the code (not your conclusions).</div>
+        </div>
+        <div class="card k2">
+          <div class="t">4. Merge one part at a time</div>
+          <div class="m">Main agent merges <b>one part at a time</b> and runs tests <b>after every single merge</b> (renames across branches pass <code>git merge</code> silently!). Fix small findings directly.</div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>6 · Cheap helpers &amp; strict OpenCode rules</h2>
+      <p class="sub">For research, scraping, GitHub/web lookups, summarizing, logs, simple tests &amp; small fixes (cheapest free pool first):</p>
+      <div class="grid3">
+        <div class="card k5">
+          <div class="t">① OpenCode Go</div>
+          <div class="m"><code>opencode-go/*</code> · Most headroom ($10 plan, Global hosting).</div>
+        </div>
+        <div class="card k3">
+          <div class="t">② Gemini 4 Hydrogen</div>
+          <div class="m">1M context: long files, docs/logs, web search, screenshots.</div>
+        </div>
+        <div class="card k2">
+          <div class="t">③ Codex GPT-6 Luna</div>
+          <div class="m"><code>low</code> effort: research synthesis, review, light coding w/ tools.</div>
+        </div>
+        <div class="card k1">
+          <div class="t">④ Claude Haiku 5.5</div>
+          <div class="m">Small precise fixes, classification, concise writing.</div>
+        </div>
+        <div class="card k1">
+          <div class="t">⑤ Claude Sonnet 5.5</div>
+          <div class="m">Harder small tasks: multi-file tests, careful reviews.</div>
+        </div>
+        <div class="card k6 dash">
+          <div class="t">⑥ OpenCode free</div>
+          <div class="m">Daily cap, weaker privacy; <b>last choice for helpers</b> (only if Go is full).</div>
+        </div>
+      </div>
+
+      <table class="mini-tbl">
+        <tr><th>OpenCode &amp; helper order</th><th>1st choice</th><th>2nd choice</th><th>3rd / 4th</th></tr>
+        <tr><td>Every OpenCode Go task</td><td><code>deepseek-v4.1-flash</code></td><td><code>qwen3.8-flash</code></td><td>Then Hydrogen / Luna / Haiku</td></tr>
+        <tr><td>Long tasks (run &amp; fix tests)</td><td><code>deepseek-v4.1-flash</code></td><td>Gemini 4 Hydrogen</td><td>GPT-6 Luna → <code>qwen3.8-flash</code></td></tr>
+        <tr><td>Free vs Go (reversed!)</td><td colspan="3"><b>Subagents:</b> Go 1st → Free last &nbsp;·&nbsp; <b>Main-thread takeover:</b> Free 1st → Go 2nd (keeps Go for helpers)</td></tr>
+      </table>
+
+      <div class="card k4" style="margin-top:8px">
+        <div class="m"><b>Banned in OpenCode:</b> never GLM or MiMo (verbose answers drain small caps); never GPT, Claude, Gemini, Grok, Kimi, Qwen Max or DeepSeek V4 Pro (drain Go allowance — always use GPT/Claude/Gemini from their own plans).</div>
+      </div>
+    </section>
+
+    <section>
+      <h2>7 · Ponytail &amp; commit co-author lines</h2>
+      <p class="sub">Smallest complete working change in every session, and exact model attribution on every commit.</p>
+      <div class="stack">
+        <div class="card k2">
+          <div class="t">Ponytail at level <code>full</code> by default</div>
+          <div class="m">Every session &amp; project uses Ponytail <b>full</b> (Claude: <code>ponytail:ponytail</code>; Codex: <code>$ponytail:ponytail</code>; apps without it: <b>smallest complete change</b>). Change level <b>only</b> when the owner asks.</div>
+        </div>
+        <div class="card k1">
+          <div class="t">Commits &amp; <code>Co-Authored-By</code> lines</div>
+          <div class="m">Run <code>agent-usage --check &lt;me&gt;</code> before each commit; never commit to <code>main</code>. Git author stays configured user; end with a blank line + 1 exact co-author line (real model from prompt or <code>--model</code>, never guess; maker's noreply address):</div>
+          <div class="codeblock">Co-Authored-By: Claude Opus 5.5 (Claude Code) &lt;noreply@anthropic.com&gt;<br>Co-Authored-By: GPT-6.2 Sol (Codex) &lt;noreply@openai.com&gt;<br>Co-Authored-By: Gemini 4 Neon (Antigravity) &lt;noreply@google.com&gt;<br>Co-Authored-By: Claude Opus 5.5 (Antigravity) &lt;noreply@anthropic.com&gt;</div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <!-- ==================== COLUMN 3 ==================== -->
+  <div class="col">
+
+    <section>
+      <h2>8 · Effort tree, questions first &amp; away mode</h2>
+      <p class="sub">Decide effort dynamically, ask everything upfront in choice boxes, and never stall overnight.</p>
+
+      <div class="card k1 root"><div class="t" style="margin:0">What kind of task is it?</div></div>
+      <div class="tree">
+        <div class="grid2">
+          <div class="card k2"><div class="t">Routine</div><div class="m">Quick questions, small fixes</div><div class="pills"><span class="pill">effort low / medium</span></div></div>
+          <div class="card k4"><div class="t">Harder</div><div class="m">Build, multi-file bugs, security, review</div><div class="pills"><span class="pill w">raise effort to high</span></div></div>
+          <div class="card k1"><div class="t">Stuck / unsure</div><div class="m">Hardest problem parts (log in notes)</div><div class="pills"><span class="pill">Claude Fable 5.2 (Max)</span></div></div>
+          <div class="card k3"><div class="t">Cross-service</div><div class="m">Hardest multi-service work</div><div class="pills"><span class="pill">GPT-6.2 Astra</span></div></div>
+        </div>
+      </div>
+
+      <div class="stack" style="margin-top:10px">
+        <div class="card k3">
+          <div class="t">Questions first — all at the start, in a choice box</div>
+          <div class="m">Ask <b>every</b> question before starting work, in one message, each with your recommendation. Never stop mid-work. Use the app's choice tool (<code>AskUserQuestion</code> / question box): 1 question per box, 2–4 options, recommended choice first marked <b><code>(Recommended)</code></b>. Plain text only when choices cannot fit.</div>
+        </div>
+
+        <div class="card k4">
+          <div class="t">Away mode (overnight / "continue without questions")</div>
+          <div class="m">
+            Overrides <b>every</b> "ask the owner" rule (global &amp; project). Ask nothing, wait for nobody:<br>
+            <b>1)</b> Pick what you'd recommend (closest to spec, mockups &amp; rules). <b>2)</b> Log right away in <code>PROGRESS.md</code> under <i>"Decisions made while the owner was away"</i> (question, choice, why, <b>how to undo</b>). <b>3)</b> Carry on &amp; list every choice in the final reply.<br>
+            <span class="pill d">Never: delete data · merge to main · deploy · spend money · change secrets</span>
+            <div style="margin-top:4px">True blocker (e.g. owner-only login) → note in <code>HANDOVER.md</code>, skip to next work, list in report.</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>9 · Replies to the owner &amp; model history</h2>
+      <p class="sub">Scannable replies with zero walls of text, quiet progress, and exact timestamp attribution.</p>
+      <div class="stack">
+        <div class="card k2">
+          <div class="t">Final reply structure (concise, no filler)</div>
+          <div class="m">
+            <b>1. Needs you</b> <i>(if anything)</i>: numbered step-by-step owner actions first, one clear step per line.<br>
+            <b>2. Done:</b> tiny summary (2–5 short bullets) of what changed and was verified.<br>
+            <b>3. Heads-up</b> <i>(if anything)</i>: risks, skipped checks, away-mode choices or blockers — 1 short line each.
+          </div>
+        </div>
+
+        <div class="card k6">
+          <div class="t">Messages in the middle of work (rarely read)</div>
+          <div class="m">
+            • <b>Away mode:</b> at most <b>1 short line</b> (e.g. <i>"Step 6 PR #196 open; step 7 running."</i>) or nothing. Never relay helper findings to the owner — pass them to the fixer and report once at the end.<br>
+            • <b>Owner present:</b> at most <b>3 short lines</b> (what changed &amp; what's next; no finding lists).
+          </div>
+        </div>
+
+        <div class="card k1">
+          <div class="t">Model history table (end of every final reply &amp; prompt)</div>
+          <div class="m">Every model that touched the task, <b>oldest first</b> (carried from prompts &amp; <code>HANDOVER.md</code>). <code>When</code> is always exact <b><code>HH:MM - DD/MM</code></b> in the owner's timezone (commit/helper/<code>date</code> — never <i>"night"</i> or <i>"?"</i>):</div>
+          <table class="mini-tbl">
+            <tr><th>Model (app)</th><th>When</th><th>What it built</th></tr>
+            <tr><td>Claude Opus 5.5 (Claude Code)</td><td>21:40 - 07/12</td><td>finished step 4, deep review, PR #193</td></tr>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>10 · Project files, new projects, specs &amp; mockups</h2>
+      <p class="sub">RailRiders is the model. Create any missing file from repo facts before your 1st edit (never duplicate or invent).</p>
+      <div class="stack">
+        <div class="card k1">
+          <div class="t">10 required project files</div>
+          <div class="m">
+            • <code>CLAUDE.md</code> (single source of rules: Before/After docs, stack, commands, conventions, spec/mockup paths) · <code>AGENTS.md</code> (1 line applying <code>CLAUDE.md</code> + agent quirks) · <code>GEMINI.md</code> (<code>@./AGENTS.md</code> + extras).<br>
+            • <code>docs/SPEC.md</code> (versioned truth) · <code>HANDOVER.md</code> (header, state &amp; next step, <code>Earlier:</code> newest-first; <b>update every session</b>) · <code>PROGRESS.md</code> (<code>[ ]/[~]/[x]</code> milestones, <code>owner, YYYY-MM-DD</code> &amp; away decisions, open questions, session log; <b>update every session</b>) · <code>BACKLOG.md</code> (loose ends, delete when done) · <code>MEMORY.md</code> (owner habits &amp; dated gotchas) · <code>RESTART.md</code> (restart &amp; resume guide) · <code>docs/prompts/</code> (handoff prompts).
+          </div>
+        </div>
+
+        <div class="card k3">
+          <div class="t">Starting a new project (5 steps before code)</div>
+          <div class="m">
+            <b>1)</b> Smallest fitting stack (platform features first; weigh hosting/storage/egress cost, deploy &amp; target machines; never swap unasked) → <b>2)</b> Sketch services, data model, jobs, storage, flows &amp; expensive/risky parts → <b>3)</b> Check MCPs/plugins (<code>t3_mcp_server_update</code>, never hand-edit settings) → <b>4)</b> Write <code>SPEC.md</code> + <code>CLAUDE.md</code>, then <code>PROGRESS.md</code> milestones w/ end-checks → <b>5)</b> Get HTML mockup approved for anything visible. Build <b>1 milestone/session</b> on own branch + tests + PR (never <code>main</code>).
+          </div>
+        </div>
+
+        <div class="card k2">
+          <div class="t">Specs &amp; HTML mockups</div>
+          <div class="m">
+            <code>SPEC.md</code> + approved mockups are truth; if they disagree or are silent, ask w/ recommendation (<b>never guess product behaviour</b>). Written on top models (<code>--route spec</code>, <code>--route ui</code>). <b>One dedicated subagent per mockup</b> (matches existing mockups' layout/tokens, returns path only). If all top pools full: <code>DeepSeek V4.1 Flash</code> (Go) → <b>reviewed twice</b> (<code>Qwen3.8 Flash</code> + main agent) before owner sees it.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>11 · Taking over &amp; deep review</h2>
+      <p class="sub">Fresh-model review on every handoff; zero-trust deep review before PRs and after OpenCode.</p>
+      <div class="stack">
+        <div class="card k3">
+          <div class="t">Taking over from another agent (every handoff)</div>
+          <div class="m">Before anything else: <b>1)</b> run <code>/ponytail-review</code> on the previous agent's commit range vs spec, mockups &amp; rules (bugs, security, missing tests, needless code — never skip); <b>2)</b> fix w/ tests &amp; commit <code>"Review of &lt;agent&gt;'s work: ..."</code>; <b>3)</b> note in <code>HANDOVER.md</code>, then continue.</div>
+        </div>
+
+        <div class="card k5">
+          <div class="t">Deep review — trust nothing claimed (2 triggers · 5 steps)</div>
+          <div class="m">
+            <b>When:</b> ① <b>Before EVERY pull request</b> (whole branch <code>base..HEAD</code>, your own commits included) · ② <b>Taking over from OpenCode</b> (weakest model).<br>
+            <b>1)</b> Ponytail-review <b>every commit one by one</b> + read every changed file in full and its callers. <b>2)</b> Check spec, mockups &amp; rules: edge cases, security (validation, auth, secrets, injection), data safety, i18n, a11y. <b>3)</b> Run touched tests &amp; add skipped ones. <b>4)</b> Verify <code>HANDOVER</code>, <code>PROGRESS</code> &amp; prompt match real code. <b>5)</b> Fix or <b>replace wrong approaches</b>, commit <code>"Deep review..."</code>, list fixes in <code>HANDOVER.md</code> (&amp; PR body), then open PR.
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
 </div>
-<table>
-<tr><th>OpenCode Go</th><th>1st</th><th>2nd</th><th>3rd</th></tr>
-<tr><td>Every helper task</td><td><code>deepseek-v4.1-flash</code></td><td><code>qwen3.8-flash</code></td><td>—</td></tr>
-<tr><td>Long tasks (tests)</td><td><code>deepseek-v4.1-flash</code></td><td>Gemini 4 Hydrogen</td><td>Codex GPT-6 Luna</td></tr>
-</table>
-<div class="no">Nothing else in OpenCode: GLM and MiMo write long answers on small limits; GPT, Claude, Gemini, Grok, Kimi, Qwen Max, DeepSeek V4 Pro drain the allowance.</div>
-</section><section>
-<h2>6 · Every project</h2>
-<p class="sub">RailRiders is the model for every project's files and flow.</p>
-<div class="grid2">
- <div class="card k1"><div class="t">Files (made if missing)</div><div class="m"><code>CLAUDE.md</code> rules · <code>AGENTS.md</code> · <code>GEMINI.md</code> · docs/ SPEC · HANDOVER · PROGRESS · BACKLOG · MEMORY · RESTART · prompts/</div></div>
- <div class="card k2"><div class="t">Specs &amp; mockups</div><div class="m">Fable 5.2 → Opus 5.5 → Gemini 4 Carbon → GPT-6.2 Sol · one subagent per mockup, matching the others + spec · DeepSeek last, reviewed twice</div></div>
- <div class="card k3"><div class="t">New project first</div><div class="m">stack · design · MCP check · SPEC + CLAUDE.md · milestones · mockup</div></div>
- <div class="card k5"><div class="t">Every session</div><div class="m">own branch + PR · co-author line · HANDOVER + PROGRESS</div></div>
-</div>
-</section></div><div><section>
-<h2>3 · How hard to think</h2>
-<p class="sub">Every task: a short numbered plan first, concise reasoning, same code quality.</p>
-<div class="card k1 root"><div class="t">What kind of task is it?</div></div>
-<div class="tree"><div class="grid2">
- <div class="card k2"><div class="t">Routine</div><div class="m">small fixes, questions</div><span class="pill">effort medium</span></div>
- <div class="card k4"><div class="t">Harder</div><div class="m">multi-file bugs, security, reviews</div><span class="pill">effort high</span></div>
- <div class="card k1"><div class="t">Stuck / unsure</div><div class="m">the hardest part</div><span class="pill">Claude Fable 5.2 (Max)</span></div>
- <div class="card k3"><div class="t">Hardest cross-service</div><div class="m">many services at once</div><span class="pill">GPT-6.2 Astra</span></div>
-</div></div>
-</section><section>
-<h2>4 · Reviews and working rules</h2>
-<div class="grid2">
- <div class="card k3"><div class="t">Taking over</div><div class="m">ponytail-review of the last agent's commits, fix, note it</div></div>
- <div class="card k5"><div class="t">From OpenCode</div><div class="m">deep review: every commit, every file</div></div>
- <div class="card k4"><div class="t">Before a PR</div><div class="m">deep review of the whole branch</div></div>
- <div class="card k6"><div class="t">Always</div><div class="m">ponytail full · Needs you → Done → Heads-up · away mode logs choices</div></div>
-</div>
-</section><section>
-<h2>5 · What runs underneath</h2>
-<p class="sub">All rebuilt from T3-Setup: install.sh (each part optional) → check.sh. Every setup change goes back into it.</p>
-<div class="grid2">
- <div class="card k1"><div class="t">T3 Code</div><div class="m">t3code.service · T3 Connect tunnel · instances: Claude Max, Claude Pro, Codex, Antigravity, OpenCode (needs ≥ 2.0.18)</div></div>
- <div class="card k4"><div class="t">teamclaude :3456</div><div class="m">pools the Claude accounts, API key last · switches account at 98% · watchdog every minute · <code>claude</code> runs through it</div></div>
- <div class="card k2"><div class="t">agent-usage</div><div class="m">reads usage (teamclaude, Codex logs, agy) · hooks in Claude + Codex · writes all global rules</div></div>
- <div class="card k3"><div class="t">MCP gateway + plugins</div><div class="m">Serena · Context7 · grep for every provider · ponytail everywhere · superpowers off everywhere</div></div>
-</div>
-</section></div></div>
-</body></html>
+
+</body>
+</html>
