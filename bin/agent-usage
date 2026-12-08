@@ -227,8 +227,8 @@ def handoff_text(me, mine, nxt):
         "start with 'Check out branch <name> and read the project's rules first.', say whether away mode is "
         "on (if it is, the next agent keeps going without questions too), and name the commit "
         "range you made this session (first..last), which the next agent reviews before going on, and "
-        "carry the model history (one line per model so far: 'Model (app) - HH:MM - what it built'; add "
-        "your own line). If the "
+        "carry the model history (a table, one row per model so far: 'Model (app) | When | What it built'; add "
+        "your own row). If the "
         "project has a prompts folder (for example docs/prompts/), save it there.",
         "4. Commit all work (including notes and prompt) on your branch and push it (never to main). Follow the "
         "project's own rules (CLAUDE.md / AGENTS.md) for branches and commits.",
@@ -579,10 +579,10 @@ Keep every reply very concise and scannable (no walls of text or play-by-play na
 - **Heads-up (if anything):** anything needing attention — risks, skipped checks, away-mode choices or blockers — one short line each.
 Skip filler and long explanations unless the owner asks for detail.
 
-**Model history in the final message:** end it with every model that worked on the task, oldest
-first, one short line each: `Model (app) - HH:MM - what it built`, for example
-`Claude Opus 5.5 (Claude Code) - 21:40 - finished step 4, deep review, PR #193`. Take earlier
-lines from the continuation prompt and handover notes; the model is always named there.
+**Model history in the final message:** end it with a Markdown table of every model that worked
+on the task, oldest first, one short row each, columns `Model (app) | When | What it built`, for
+example `| Claude Opus 5.5 (Claude Code) | 12-07 21:40 | finished step 4, deep review, PR #193 |`.
+Take earlier rows from the continuation prompt and handover notes; the model is always named there.
 
 ## Token economy
 Cut tokens without hurting the work:
