@@ -9,7 +9,7 @@ the first new OCI provision remain manual. The live T3 service stayed running du
 OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hosting on, so DeepSeek works); Main-thread handoffs go to OpenCode free (`opencode/deepseek-v4.1-flash-free`) first, then OpenCode Go (`opencode-go/deepseek-v4.1-flash`) so Go keeps its allowance for subagents; OpenCode is used only for the cheap open models (owner, 2026-12-07). Global rules: low-effort work goes to the best-fitting cheap model among providers with usage left (per-task OpenCode Go picks, `docs/OPENCODE-GO.md`), parallel work always runs as subagents, and every setup change lands here. `check.sh`/`install.sh` close stdin for `plugin list` calls (`codex plugin list` hung without it).
 
 
-CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Not yet applied here.
+CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
 2026-12-08 (later): README rewritten for a public repo: feature table, 7 hand-made SVG diagrams in `docs/diagrams/` (designed by Gemini 4 Carbon, same palette as the map; replaced Mermaid) (architecture, rotation, handoff, both watchdogs, routing, VPS steps), collapsible VPS guide; setup map card retitled "Subagent watchdog" and re-rendered. Leak scan of files and history: no secrets; the only personal data is the commit author email in git history.
 
