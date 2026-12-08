@@ -580,8 +580,8 @@ rules (its AGENTS.md / CLAUDE.md win where they say more).
 ## Project files
 Before your first change in a project (a git repository), make sure it has these, or an
 equivalent under another name or folder: never make a second copy of one that exists. **Create
-every missing one** from what the repository shows, in this format (a good example is RailRiders);
-never invent facts, and ask the user only for what you cannot see.
+every missing one** from what the repository shows, in this format; never invent facts, and ask
+the user only for what you cannot see.
 - `CLAUDE.md`: the project's rules, the one source of rules: what it is; "Before any work" (which
   docs to read); "After work" (which docs to update); stack (don't swap without asking); commands;
   conventions; non-negotiable rules; working style. A good existing one is the tone and layout model.
@@ -618,7 +618,9 @@ only what they must decide, each question with your recommendation:
 3. Check whether an MCP server or plugin helps this exact project (Serena, Context7 and grep
    always; add another with `t3_mcp_server_update`, never by editing settings by hand).
 4. Write `docs/SPEC.md` and `CLAUDE.md` first, then milestones with their end checks in
-   `docs/PROGRESS.md`, using RailRiders' milestones as the model.
+   `docs/PROGRESS.md`: numbered sections (`### 1. <name>: [ ]`), each a checklist of concrete
+   deliverables ending in its tests, with the owner's decisions for it underneath
+   ("Decided (owner, YYYY-MM-DD): ...").
 5. For anything visible, get an HTML mockup approved before building it.
 Build one milestone per session on its own branch, with its tests, and a pull request the owner
 merges; never commit to `main` directly.

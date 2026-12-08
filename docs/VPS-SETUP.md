@@ -107,7 +107,7 @@ gh auth setup-git
 gh auth status
 ```
 
-Optional for projects such as RailRiders. Docker group membership grants root-equivalent access.
+Optional, for projects that use Docker. Docker group membership grants root-equivalent access.
 
 ```bash
 sudo install -m 0755 -d /etc/apt/keyrings
