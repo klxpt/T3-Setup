@@ -7,6 +7,7 @@
 - [ ] Verify on a freshly provisioned OCI host.
 
 ## Decisions
+- 2026-12-08 · OpenCode Go: takeovers Go first, free last; routes `docs`, `second-review` (on top of the cross-family review) and `build-simple` put Go first or in turns; built-in subagents must route; Go usage tracked as one shared allowance; the stronger Go models stay off since the allowance is shared (owner, 2026-12-08).
 - 2026-12-08 · Subagents are used by default for research, reviews, tests, mockups and separate build parts, and are spread by turns among the models that fit the task, not by the emptiest pool: the subscriptions' limits should be used (owner, 2026-12-08).
 
 - 2026-12-07 · Use T3’s generated service and a PATH drop-in. A generated launcher follows the installed T3 version.
@@ -17,6 +18,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-08 (Claude Opus 5.5; research DeepSeek V4.1 Flash on Go, verified by Opus; Go docs by DeepSeek V4.1 Flash): Go usage reader, Go-first takeovers, three new routes, routing rule for built-in subagents.
 - 2026-12-08 (Claude Opus 5.5): global rule: full test suites run in the project's CI, not on the VPS (owner, 2026-12-08); RailRiders CI move handed to its own thread.
 - 2026-12-08 (Claude Opus 5.5): agents yield CPU to live sites (`user.slice` CPUWeight=10: installer hint, check, VPS guide); owner still runs the sudo command.
 - 2026-12-08 (Claude Opus 5.5): README rewritten with Mermaid diagrams and the whole VPS guide in short; leak scan; map card "Subagent watchdog".

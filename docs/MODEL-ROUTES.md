@@ -18,6 +18,9 @@ source.
   in the same child thread (`t3_thread_configure` to the new model, then `t3_thread_send` with the
   brief and a self-contained summary of its progress), so its context and worktree carry over
   (limit: `--skip` its provider; other error: once more on the same model, then the next pick).
+- Built-in subagents route too (Claude's Explore and general-purpose `Agent`, Codex's own): when
+  the route names another provider, use `delegate_task` instead. OpenCode Go's models share one
+  allowance, and `agent-usage` tracks it as one, so a Go pick spends the same pool.
 
 ## Tasks
 
@@ -33,6 +36,9 @@ source.
 | research | DeepSeek V4.1 Flash | Gemini 4 Hydrogen · GPT-6 Luna low, then Haiku 5.5 | All have 1M context. Hydrogen is fast and multimodal; Luna is the cheapest OpenAI model |
 | visual | Gemini 4 Hydrogen · GPT-6.1 Terra | Sonnet 5.5 | Native multimodal. Terra is OpenAI's visual and computer-use model |
 | small | DeepSeek V4.1 Flash | Haiku 5.5 low · GPT-6 Luna low · Gemini 4 Hydrogen low | Cheapest. Haiku is weak at agentic work (Terminal-Bench 39 %), so it gets only small, precise tasks |
+| docs | DeepSeek V4.1 Flash (OpenCode Go) | Gemini 4 Hydrogen · GPT-6 Luna low, then Haiku 5.5 | Go has the most room; writing notes needs little reasoning |
+| second-review | DeepSeek V4.1 Flash | Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen | A cheap extra opinion from a fourth family, on top of the main review |
+| build-simple | DeepSeek V4.1 Flash · GPT-6.2 Sol medium · Gemini 4 Neon high | Sonnet 5.5 | Small, well-specified parts; turns spread them over Go, Codex and Antigravity |
 
 ## Limits, in short
 - **Claude Max / Pro:**

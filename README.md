@@ -26,7 +26,7 @@ a usage limit nears, and pick the best-fitting model for every helper.
 |---|---|---|
 | 🔄 | **Handoffs between providers** | Near a usage limit, the agent commits, pushes, writes a continuation prompt and switches **the same T3 thread** to the next free provider. |
 | 🏊 | **One pool of Claude accounts** | [teamclaude](https://github.com/KarpelesLab/teamclaude) puts every Claude Max/Pro account behind one local proxy and moves on at 98 %; the Anthropic API credit comes last. |
-| 🧭 | **Task routing** | `agent-usage --route <task>` picks the model for each helper (plan, build, debug, review, ui, spec, tests, research, visual, small) and takes turns so every subscription gets used. |
+| 🧭 | **Task routing** | `agent-usage --route <task>` picks the model for each helper (plan, build, build-simple, debug, review, second-review, ui, spec, tests, research, visual, small, docs) and takes turns so every subscription gets used. |
 | 🔍 | **Cross-family review** | Work is reviewed by a model from another family (Claude ↔ GPT ↔ Gemini), and every branch gets a deep review before its pull request. |
 | 🐕 | **Limit watchdog** | Every 2 min it finds threads that stopped on a usage limit nobody caught and moves them to the next free provider. |
 | 📜 | **One rulebook for every agent** | `agent-usage --install` writes the same global rules into each agent's rule file from one template. |
@@ -70,6 +70,9 @@ Antigravity the sibling pool (Gemini ↔ Claude) is tried first.
 | `research` | DeepSeek V4.1 Flash | Gemini 4 Hydrogen · GPT-6 Luna, then Haiku 5.5 |
 | `visual` | Gemini 4 Hydrogen · GPT-6.1 Terra | Sonnet 5.5 |
 | `small` | DeepSeek V4.1 Flash | Haiku 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
+| `docs` | DeepSeek V4.1 Flash | Gemini 4 Hydrogen · GPT-6 Luna, then Haiku 5.5 |
+| `second-review` | DeepSeek V4.1 Flash | Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
+| `build-simple` | DeepSeek V4.1 Flash · GPT-6.2 Sol · Gemini 4 Neon | Sonnet 5.5 |
 
 Why each model, plus limits and sources: [MODEL-ROUTES](docs/MODEL-ROUTES.md).
 
@@ -83,8 +86,8 @@ Written into every agent's rule file (`RULE` in `bin/agent-usage`):
 | New projects | Smallest stack, sketch first, SPEC and milestones, HTML mockup before UI, one milestone per branch and PR. |
 | Replies | Needs-you steps first, a tiny summary, heads-ups; a model-history table at the end. |
 | Token economy | No play-by-play, short output, narrow reads, warm prompt cache. |
-| Model tiers | Subagents by default, spread over Claude, Codex and Antigravity; cheap models for cheap work. |
-| Reviews | Ponytail review after every handoff; deep review before every PR; another family reviews. |
+| Model tiers | Subagents by default (built-in ones route too), spread over Claude, Codex, Antigravity and OpenCode Go; cheap models for cheap work. |
+| Reviews | Ponytail review after every handoff; deep review before every PR; another family reviews, plus a cheap second opinion. |
 | Away mode | Keep building without questions, log each choice; never delete, merge to main, deploy or spend. |
 | Handoff | `agent-usage --check` before each commit; switch the same thread when it says HANDOFF. |
 
@@ -237,7 +240,7 @@ answers and sees its MCPs. Logins, threads and pairing never leave the original 
 | Field | Meaning |
 |---|---|
 | position in the list | Its place in the rotation |
-| `usage.type` | `teamclaude`, `codex-log`, `agy` (+ `pool`) or `none` (unknown counts as free). New readers go in `USAGE_READERS`. |
+| `usage.type` | `teamclaude`, `codex-log`, `agy` (+ `pool`), `opencode-go` (+ `limits`: each model's monthly $) or `none` (unknown counts as free). New readers go in `USAGE_READERS`. |
 | `threshold` | Handoff point, default `0.95` |
 | `last_resort` | After the API credit; hands back as soon as anything is free |
 | `deep_review` | Whoever takes over deep-reviews its work (for weaker models) |
@@ -261,6 +264,7 @@ docs/                  spec, VPS guide, model routes, OpenCode Go research, hand
 
 - If teamclaude stops, every Claude session stops with it; its watchdog restarts it within a minute.
 - Codex usage comes from its last session log, so it can lag after a quiet spell.
+- OpenCode Go has one shared allowance for all its models; `agent-usage` adds it up from OpenCode's local token counts at list prices.
 - Antigravity has no hooks: it checks usage only before commits, as its rules say.
 - Credentials, accounts and sessions stay on each machine; nothing secret lives in this repo.
 

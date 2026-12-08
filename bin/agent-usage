@@ -176,12 +176,70 @@ def antigravity_usage(now, pool="Gemini"):
     return _used(pairs, now)
 
 
+OPENCODE_DB = os.path.expanduser("~/.local/share/opencode/opencode.db")
+OPENCODE_PRICES = os.path.expanduser("~/.cache/opencode/models.json")  # OpenCode's models.dev cache
+_GO_SPEND = None
+
+
+def go_spend(now, db=OPENCODE_DB, prices=OPENCODE_PRICES):
+    """{model: [$ last 5 h, $ since Monday 00:00 UTC, $ last 30 days]} of OpenCode Go, priced from the token
+    counts OpenCode records (it stores cost 0 for Go) at the list prices in its models cache."""
+    import sqlite3
+    price = json.load(open(prices))["opencode-go"]["models"]
+    week = now - (now - 4 * 86400) % (7 * 86400)  # 1970-01-05 was a Monday
+    out = {}
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=5)
+    try:
+        rows = con.execute("SELECT data, time_created FROM session_message WHERE type = 'assistant' "
+                           "AND time_created > ? AND data LIKE '%opencode-go%'", ((now - 30 * 86400) * 1000,))
+        for data, ms in rows:
+            try:
+                d = json.loads(data)
+                m, tk = d.get("model") or {}, d.get("tokens") or {}
+                if m.get("providerID") != "opencode-go":
+                    continue
+                c, cache = (price.get(m.get("id")) or {}).get("cost") or {}, tk.get("cache") or {}
+                usd = (tk.get("input", 0) * c.get("input", 0) + (tk.get("output", 0) + tk.get("reasoning", 0)) * c.get("output", 0)
+                       + cache.get("read", 0) * c.get("cache_read", 0)
+                       + cache.get("write", 0) * c.get("cache_write", c.get("input", 0))) / 1e6
+            except (ValueError, TypeError, AttributeError):
+                continue  # one malformed row must not hide the rest
+            s = out.setdefault(m.get("id"), [0.0, 0.0, 0.0])
+            for i, start in enumerate((now - 5 * 3600, week, now - 30 * 86400)):
+                s[i] += usd if ms / 1000 >= start else 0
+    finally:
+        con.close()
+    return out
+
+
+def opencode_go_usage(p, now):
+    """Used fraction of Go's one shared allowance: $X on a model with a $Y monthly limit (providers.json
+    `usage.limits`) uses X/Y of it; 5 h = 20 %, week = 50 %, month = 100 %. None when OpenCode's data is missing.
+    shortcut: the month is the last 30 days and the 5 h window rolls (Go starts both at first use), and
+    peak-hour prices are not counted; upgrade if agent-usage ever reads Go's own `opencode.allowance`."""
+    global _GO_SPEND
+    if _GO_SPEND is None:
+        try:
+            _GO_SPEND = go_spend(now)
+        except Exception:
+            _GO_SPEND = False  # no OpenCode data on this machine: unknown
+    if _GO_SPEND is False:
+        return None
+    limits = p["usage"].get("limits") or {}
+    if not limits:
+        return None
+    worst = min(limits.values())  # a model missing from `limits` counts at the smallest limit (conservative)
+    share = [sum(s[i] / (limits.get(m) or worst) for m, s in _GO_SPEND.items()) for i in range(3)]
+    return max(u / f for u, f in zip(share, (0.2, 0.5, 1.0)))
+
+
 # How each kind of provider reports its usage (a fraction 0..1, or None when unknown, which
 # counts as free). A new provider whose app shows usage some other way gets a function here.
 USAGE_READERS = {
     "teamclaude": lambda p, now: claude_usage(now)[0],
     "codex-log": lambda p, now: codex_usage(now),
     "agy": lambda p, now: antigravity_usage(now, p["usage"].get("pool", "Gemini")),
+    "opencode-go": opencode_go_usage,
     "none": lambda p, now: None,
 }
 
@@ -205,8 +263,10 @@ def next_provider(me, used, api):
             return name
     if api:
         return "claude-api"
-    if me in LAST:
-        return None
+    if me in LAST:  # back to an earlier last resort that is free again, else on to a later one once `me` is full
+        k = LAST.index(me)
+        back = next((n for n in LAST[:k] if free(n)), None)
+        return back or (None if free(me) else next((n for n in LAST[k + 1:] if free(n)), None))
     return next((n for n in LAST if free(n)), None)
 
 
@@ -216,7 +276,7 @@ def pct(u):
 
 def handoff_text(me, mine, nxt):
     head = (f"HANDOFF: {me} is only the last resort, and a better provider is free again."
-            if me in LAST else
+            if me in LAST and (nxt not in LAST or LAST.index(nxt) < LAST.index(me)) else
             f"HANDOFF: {me} is at {pct(mine)} of a usage limit (threshold {round(threshold_of(me) * 100)}%).")
     if me == claude_name() and nxt == "claude-api":
         return ("OK: every subscription is full, so Claude carries on with the Claude API credit "
@@ -364,9 +424,10 @@ FAILED_FULL_S = 3600          # a provider that just failed counts as full for a
 
 def provider_of(inst, model):
     """The providers.json name for a thread's T3 instance and model (claude_pro etc. count as claude)."""
-    for exact in (True, False):
+    ns = lambda m: (m or "").split("/")[0] if "/" in (m or "") else None  # opencode-go/... vs opencode/...
+    for match in (lambda m: m == model, lambda m: ns(m) == ns(model), lambda m: True):
         for n, (i, m, _) in T3.items():
-            if i == inst and (m == model or not exact):
+            if i == inst and match(m):
                 return n
     return claude_name() if (inst or "").startswith("claude") else None
 
@@ -421,6 +482,13 @@ ROUTES = {
                  [(C, "claude-sonnet-5-5", {"effort": "medium"})]],
     "small":    [[("opencode", None, {})], [(C, "claude-haiku-5-5", {"effort": "low"}), (X, "gpt-6-luna", {"reasoningEffort": "low"}),
                   (G, "gemini-4-hydrogen", {"thought_level": "low"})]],
+    # OpenCode Go has the most room (owner, 2026-12-08): notes and docs, a cheap extra review, simple build parts.
+    "docs":     [[("opencode", None, {})], [(G, "gemini-4-hydrogen", {"thought_level": "medium"}),
+                  (X, "gpt-6-luna", {"reasoningEffort": "low"})], [(C, "claude-haiku-5-5", {"effort": "medium"})]],
+    "second-review": [[("opencode", None, {})], [(C, "claude-sonnet-5-5", {"effort": "medium"}),
+                  (X, "gpt-6-luna", {"reasoningEffort": "medium"}), (G, "gemini-4-hydrogen", {"thought_level": "high"})]],
+    "build-simple": [[("opencode", None, {}), (X, "gpt-6.2-sol", {"reasoningEffort": "medium"}),
+                  (G, "gemini-4-neon", {"thought_level": "high"})], [(C, "claude-sonnet-5-5", {"effort": "medium"})]],
 }
 ROUTE_STATE = os.path.expanduser("~/.cache/agent-usage/routes.json")
 
@@ -698,7 +766,9 @@ Cut tokens without hurting the work:
   the model it prints (with `delegate_task` for another provider). It takes turns among the models
   that fit the task about equally well, so every subscription's limits get used rather than left
   unused; it skips only a provider near its limit, and gives your own app a turn only when no
-  other fitting one is free. Tasks and candidates (tiers separated by "/") (research 2026-12-08, T3-Setup `docs/MODEL-ROUTES.md`):
+  other fitting one is free. This includes your app's built-in subagents (Claude's Explore or
+  general-purpose `Agent`, Codex's own): route first, and when the route names another provider,
+  use `delegate_task` instead of the built-in one. Tasks and candidates (tiers separated by "/") (research 2026-12-08, T3-Setup `docs/MODEL-ROUTES.md`):
   | Task | Candidates, best fit first |
   |---|---|
   | `plan` (architecture, splitting work) | Opus 5.5 high · GPT-6.2 Astra medium / Gemini 4 Carbon high |
@@ -711,13 +781,17 @@ Cut tokens without hurting the work:
   | `research`, long logs and docs | DeepSeek V4.1 Flash / Gemini 4 Hydrogen · GPT-6 Luna low / Haiku 5.5 |
   | `visual` (screenshots, UI checks) | Gemini 4 Hydrogen · GPT-6.1 Terra / Sonnet 5.5 |
   | `small` (precise fixes, classification) | DeepSeek V4.1 Flash / Haiku 5.5 · GPT-6 Luna low · Gemini 4 Hydrogen low |
+  | `docs` (notes, READMEs, summaries, commit messages) | DeepSeek V4.1 Flash / Gemini 4 Hydrogen · GPT-6 Luna low / Haiku 5.5 |
+  | `second-review` (a cheap extra review) | DeepSeek V4.1 Flash / Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
+  | `build-simple` (small, well-specified parts) | DeepSeek V4.1 Flash · GPT-6.2 Sol medium · Gemini 4 Neon high / Sonnet 5.5 |
   Main threads keep the provider the owner started them on; use Claude Fable 5.2 (Claude Max
   only) when you are stuck or unsure, and GPT-6.2 Astra for the hardest cross-service work.
 - **Cross-model review:** every piece of work is reviewed by a subagent of a **different model
   family** than the one that wrote it (`agent-usage --route review --not claude|gpt|gemini`), at
   least as strong as the author, in a fresh context with the code, not your conclusions. Fix what
   it finds yourself, or hand it to the author model. Reviews by another family catch bugs a
-  model misses in its own family's code (research 2026-12-08).
+  model misses in its own family's code (research 2026-12-08). Then add a cheap second opinion
+  (`agent-usage --route second-review`, OpenCode Go first): on top of that review, never instead.
 - **Subagents are not watched by the limit watchdog** (it sees only main threads): the agent that
   started a subagent continues it. When one ends failed or stopped (`delegate_task` reports the
   status; a native subagent returns the error), never drop its part. **Continue the same subagent
@@ -740,7 +814,8 @@ Cut tokens without hurting the work:
   and OpenCode's free models last (daily caps, weaker privacy). In OpenCode use **only DeepSeek
   V4.1 Flash, then Qwen3.8 Flash**; never any other OpenCode model (GLM and MiMo write long
   answers and drain their smaller limits; GPT, Claude, Gemini, Grok, Kimi, Qwen Max and DeepSeek
-  V4 Pro drain the allowance; take GPT/Claude/Gemini from their own subscriptions). Every helper
+  V4 Pro use the one shared Go allowance many times faster; take GPT/Claude/Gemini from their own
+  subscriptions). Every helper
   task: `deepseek-v4.1-flash` first, `qwen3.8-flash` second; long tasks such as running and fixing
   tests: `deepseek-v4.1-flash`, then Gemini 4 Hydrogen, then Codex GPT-6 Luna, then `qwen3.8-flash`.
   When a task needs more than these, use Gemini 4 Hydrogen, Codex GPT-6 Luna or Claude Haiku 5.5
@@ -750,8 +825,8 @@ Cut tokens without hurting the work:
   5.5: small precise fixes, classification, concise writing; Claude Sonnet 5.5: small tasks
   too hard for the others (tests across files, careful reviews). OpenCode's free models (`opencode/<model>-free`,
   outside Go, daily cap) are the very last choice for subagents: only when OpenCode Go reports
-  its limit reached. For taking over a main thread it is the reverse: OpenCode free first, and
-  OpenCode Go only once the free daily cap is reached, so Go keeps its allowance for small tasks.
+  its limit reached. Main-thread takeovers also go to OpenCode Go first and OpenCode free last
+  (owner, 2026-12-08: Go has plenty of room; `agent-usage` tracks its shared allowance).
   Details: T3-Setup `docs/OPENCODE-GO.md`.
 - **Always** run work that can go in parallel as subagents or parallel agents, never one after
   another yourself: building independent parts, running and fixing tests, research, scraping,
@@ -762,8 +837,8 @@ Cut tokens without hurting the work:
   hand a helper secrets, and give overlapping files to one helper only.
 - Building with strong helpers: when a milestone has parts that can be built side by side (for
   example the API, a page and the worker job), the main agent hands each real coding part to a
-  **strong-model subagent** chosen with `agent-usage --route build` (or `ui` for pages), so the
-  parts land on different apps at once. Each gets a full brief (spec sections, mockups, files it
+  **strong-model subagent** chosen with `agent-usage --route build` (or `ui` for pages;
+  `build-simple` for small, well-specified parts), so the parts land on different apps at once. Each gets a full brief (spec sections, mockups, files it
   owns, tests to write, one command that checks its part) and its own worktree
   (`isolation: "worktree"`) or files no other helper touches. The main agent plans the split,
   merges one part at a time and runs the tests after each merge (renames across parts pass git
@@ -949,7 +1024,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model\n  family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode Go first and OpenCode free last" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model\n  family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
@@ -1009,6 +1084,46 @@ def self_test():
     assert {route("review", u, avoid="claude", turn=t)[2] for t in range(2)} == {"gpt-6.2-astra", "gemini-4-carbon"}
     assert route("ui", {**u, "claude": 0.95, "antigravity": 0.99})[2] == "gpt-6.2-astra"  # next tier when the first is full
     assert route("tests", u)[2] == "gemini-4-hydrogen"  # opencode is not in SAMPLE
+    assert route("build-simple", u, me="claude")[0] in ("codex", "antigravity") and route("docs", u)[2] == "gemini-4-hydrogen"
+    import sqlite3, tempfile  # OpenCode Go: one shared allowance, $X on a $Y-limit model uses X/Y of it
+    global _GO_SPEND
+    with tempfile.TemporaryDirectory() as tmp:
+        db, prices, now = f"{tmp}/oc.db", f"{tmp}/models.json", 1796700000.0
+        json.dump({"opencode-go": {"models": {"a": {"cost": {"input": 1, "output": 2, "cache_read": 0.1}},
+                                              "b": {"cost": {"input": 10, "output": 10}}}}}, open(prices, "w"))
+        con = sqlite3.connect(db)
+        con.execute("CREATE TABLE session_message (type TEXT, data TEXT, time_created INTEGER)")
+        msg = lambda m, t, prov="opencode-go", **tk: ("assistant", json.dumps({"model": {"id": m, "providerID": prov},
+                                                       "tokens": {"input": 0, "output": 0, "cache": {}, **tk}}), int(t * 1000))
+        con.executemany("INSERT INTO session_message VALUES (?, ?, ?)", [
+            msg("a", now - 60, input=1_000_000, output=500_000, reasoning=500_000),  # $1 + $2 = $3, inside 5 h
+            msg("b", now - 10 * 86400, input=100_000),                               # $1, 10 days ago
+            msg("a", now - 60, prov="opencode", input=10**9),                        # Zen, not Go: ignored
+            msg("a", now - 40 * 86400, input=10**9),                                 # older than a month: ignored
+            msg("a", 1796601600 + 3600, input=1_000_000),   # Monday 01:00 UTC: this week ($1), outside 5 h
+            msg("a", 1796601600 - 3600, input=1_000_000),   # Sunday 23:00 UTC: last week, this month ($1)
+            msg("a", now - 60, input=None), ("assistant", "not json", int(now * 1000))])  # bad rows: skipped
+        con.commit(); con.close()
+        spend = go_spend(now, db, prices)
+        assert spend["a"] == [3, 4, 5] and spend["b"][0] == 0 and spend["b"][2] == 1, spend  # now is Tuesday 03:20 UTC
+        _GO_SPEND = spend
+        p = {"usage": {"limits": {"a": 100, "b": 10}}}
+        assert abs(opencode_go_usage(p, now) - 3 / 100 / 0.2) < 1e-9  # 5 h: 3 % of the month = 15 % of the 5 h window
+        _GO_SPEND = {"a": [0, 0, 60.0], "b": [0, 0, 5.0]}
+        assert abs(opencode_go_usage(p, now) - 1.1) < 1e-9  # shared: 60 % of a + 50 % of b = 110 %, full
+        _GO_SPEND = {"a": [0, 0, 60.0], "new": [0, 0, 1.0]}
+        assert abs(opencode_go_usage(p, now) - 0.7) < 1e-9  # a model without a limit counts at the smallest ($10)
+        _GO_SPEND = False
+        assert opencode_go_usage(p, now) is None
+        _GO_SPEND = None
+    configure({**SAMPLE, "providers": SAMPLE["providers"] + [{"name": "ocf", "app": "OpenCode", "last_resort": True,
+               "usage": {"type": "none"}, "t3": {"instanceId": "opencode", "model": "opencode/x-free"}}]})
+    full = {n: 1.0 for n in ORDER}
+    assert "at 100%" in handoff_text("oc", 1.0, "ocf") and "free again" in handoff_text("ocf", None, "oc")
+    assert next_provider("oc", {**full, "oc": 1.0}, False) == "ocf" and next_provider("oc", {**full, "oc": 0.5}, False) is None
+    assert next_provider("ocf", {**full, "oc": 0.5}, False) == "oc" and next_provider("ocf", {**full, "oc": 0.99}, False) is None
+    assert provider_of("opencode", "opencode/qwen-free") == "ocf" and provider_of("opencode", "m") == "oc"
+    configure(SAMPLE)
     assert route("ui", {n: 1.0 for n in ORDER}) is None
     assert family("gpt-6.2-sol") == "gpt" and family("claude-haiku-5-5") == "claude" and family("x") == "other"
     print("self-test passed")
