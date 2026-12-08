@@ -227,7 +227,7 @@ def handoff_text(me, mine, nxt):
         "start with 'Check out branch <name> and read the project's rules first.', say whether away mode is "
         "on (if it is, the next agent keeps going without questions too), and name the commit "
         "range you made this session (first..last), which the next agent reviews before going on, and "
-        "carry the model history (a table, one row per model so far: 'Model (app) | When | What it built'; add "
+        "carry the model history (a table, one row per model so far: 'Model (app) | When (HH:MM - DD/MM) | What it built'; add "
         "your own row). If the "
         "project has a prompts folder (for example docs/prompts/), save it there.",
         "4. Commit all work (including notes and prompt) on your branch and push it (never to main). Follow the "
@@ -588,7 +588,9 @@ arriving, a restart): the owner rarely reads them.
 
 **Model history in the final message:** end it with a Markdown table of every model that worked
 on the task, oldest first, one short row each, columns `Model (app) | When | What it built`, for
-example `| Claude Opus 5.5 (Claude Code) | 12-07 21:40 | finished step 4, deep review, PR #193 |`.
+example `| Claude Opus 5.5 (Claude Code) | 21:40 - 07/12 | finished step 4, deep review, PR #193 |`.
+When is always an exact `HH:MM - DD/MM` in the owner's time zone (from the commit, the helper's
+result or `date`), never "night", "?" or a guess.
 Take earlier rows from the continuation prompt and handover notes; the model is always named there.
 
 ## Token economy
