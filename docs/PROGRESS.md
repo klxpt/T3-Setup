@@ -17,6 +17,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-08 (Claude Opus 5.5): global rule: full test suites run in the project's CI, not on the VPS (owner, 2026-12-08); RailRiders CI move handed to its own thread.
 - 2026-12-08 (Claude Opus 5.5): agents yield CPU to live sites (`user.slice` CPUWeight=10: installer hint, check, VPS guide); owner still runs the sudo command.
 - 2026-12-08 (Claude Opus 5.5): README rewritten with Mermaid diagrams and the whole VPS guide in short; leak scan; map card "Subagent watchdog".
 - 2026-12-08 (Claude Opus 5.5; research helpers Gemini 4 Hydrogen, GPT-6 Luna, Sonnet 5.5; map by Gemini 4 Carbon): `agent-usage --route` with turn-taking per task, cross-family review rule, research in `docs/MODEL-ROUTES.md`, full setup map.

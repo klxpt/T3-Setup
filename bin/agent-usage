@@ -672,6 +672,8 @@ Cut tokens without hurting the work:
   reply (one short line only if a step is long or needs a decision).
 - Keep output short: `grep`/`tail` long command output, run tests with a quiet reporter, show only
   the failures.
+- Spare the VPS CPU (it also hosts live sites): where a project has CI, its full test suites run
+  there before a pull request, not locally; while working, run only the tests for what you changed.
 - Read narrowly: search first (Serena/MCP symbol tools, grep), read only the ranges you need, and
   never re-read a file you just edited.
 - Hand work to helper agents and subagents freely whenever it gets done faster or better that
