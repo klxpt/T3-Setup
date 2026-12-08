@@ -49,6 +49,8 @@ The model IDs below come from the current Go catalog. “Monthly limit” is how
 
 ## Usage tracking
 
+Models by the limit (owner, 2026-12-08): from 50 % of the allowance GLM-5.3 and Qwen3.7 Plus give way to DeepSeek V4.1 Flash, from 75 % GLM-5.3 Flash and Qwen3.8 Flash too (`GO_SAVER` in agent-usage; routes, handoffs and the watchdog all apply it).
+
 `agent-usage` reads Go usage itself: token counts come from OpenCode's local database (`~/.local/share/opencode/opencode.db`), priced at the list prices in OpenCode's models cache (`~/.cache/opencode/models.json`), and summed as a share of the one shared allowance (the limits live in `providers.json` under `usage.limits`). It shows as the `opencode` row, and routes skip Go once it nears its threshold. Known gaps: the month is the last 30 days, the 5-hour window rolls, and peak-hour prices are not counted. On 2026-12-08 DeepSeek V4.1 Flash had used about $0.56 of its $100, under 1% of the allowance, so Go was barely used.
 
 ## Capacity check (2026-12-08)

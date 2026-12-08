@@ -264,7 +264,7 @@ docs/                  spec, VPS guide, model routes, OpenCode Go research, hand
 
 - If teamclaude stops, every Claude session stops with it; its watchdog restarts it within a minute.
 - Codex usage comes from its last session log, so it can lag after a quiet spell.
-- OpenCode Go has one shared allowance for all its models; `agent-usage` adds it up from OpenCode's local token counts at list prices. Allowed Go models: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, Qwen3.8 Flash, each on what it does best.
+- OpenCode Go has one shared allowance for all its models; `agent-usage` adds it up from OpenCode's local token counts at list prices. Allowed Go models: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, Qwen3.8 Flash, each on what it does best. As the allowance fills, the costlier ones give way to DeepSeek V4.1 Flash by themselves (from 50 % and 75 %).
 - Antigravity has no hooks: it checks usage only before commits, as its rules say.
 - Credentials, accounts and sessions stay on each machine; nothing secret lives in this repo.
 

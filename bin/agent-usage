@@ -304,6 +304,7 @@ def handoff_text(me, mine, nxt):
                           "limit resets (run `agent-usage`). Then stop."])
     target = claude_name() if nxt == "claude-api" else nxt
     inst, model, opts = T3[target]
+    model = go_model(model, usage(target, time.time()) if model in GO_SAVER else None)
     note = " (its subscriptions are full, so it will run on the Claude API credit: the last resort)" if nxt == "claude-api" else ""
     intro = (
         f"You are running {model} in {APPS[target]}. For usage-limit checks you are {target}: run "
@@ -469,6 +470,16 @@ C, X, G, O = "claude", "codex", "antigravity", "opencode"
 # OpenCode Go models the owner allows (2026-12-08), each on the work it does best (docs/MODEL-ROUTES.md); all share Go's one allowance.
 DS, GLM, GLMF, HY4, QWEN, QWF = (f"opencode-go/{m}" for m in ("deepseek-v4.1-flash", "glm-5.3", "glm-5.3-flash", "hy4-flash",
                                                        "qwen3.7-plus", "qwen3.8-flash"))
+# Go usage at which a costlier Go model gives way to DeepSeek V4.1 Flash, the best work per allowance (owner,
+# 2026-12-08: use the models by the limit). DeepSeek and Hy4 Flash are the cheapest and never step aside.
+GO_SAVER = {GLM: 0.5, QWEN: 0.5, GLMF: 0.75, QWF: 0.75}
+
+
+def go_model(model, used):
+    """The model to run now: the planned one, or DeepSeek V4.1 Flash once Go's shared allowance is filling up."""
+    return DS if (used or 0) >= GO_SAVER.get(model, 2) else model
+
+
 ROUTES = {
     "plan":     [[(C, "claude-opus-5-5", {"effort": "high"}), (X, "gpt-6.2-astra", {"reasoningEffort": "medium"})],
                  [(G, "gemini-4-carbon", {"thought_level": "high"})]],
@@ -510,7 +521,7 @@ def route(task, used, me=None, avoid=None, turn=0):
     tier with a free candidate, the `turn`-th one (round robin), the caller's own provider only as a last pick."""
     for tier in ROUTES[task]:
         # a route's model needs the provider's own plan: no opencode-go/... picks on a free-only OpenCode
-        free = [(n, T3[n][0], m or T3[n][1], o) for n, m, o in tier
+        free = [(n, T3[n][0], go_model(m or T3[n][1], used.get(n)), o) for n, m, o in tier
                 if n in PROV and (not m or ns(m) == ns(T3[n][1])) and (used.get(n) is None or used[n] < threshold_of(n)) and family(m or T3[n][1]) != avoid]
         others = [c for c in free if c[0] != me] or free
         if others:
@@ -558,6 +569,7 @@ def retry_step(tries, now, known):
 
 def switch_message(tid, me, nxt, reason, limit=True):
     inst, model, opts = T3[nxt]
+    model = go_model(model, usage(nxt, time.time()) if model in GO_SAVER else None)
     sel = {"instanceId": inst, "model": model, **({"options": opts} if opts else {})}
     intro = (f"You are running {model} in {APPS[nxt]}. For usage-limit checks you are {nxt}: run "
              f"`agent-usage --check {nxt}`.")
@@ -830,7 +842,9 @@ Cut tokens without hurting the work:
   DeepSeek V4.1 Flash for tests, small fixes, bug-finding and research; Qwen3.7 Plus for research
   in long documents; Qwen3.8 Flash for classification and structured extraction (with DeepSeek on
   small tasks); Hy4 Flash for docs and notes; GLM-5.3 for simple build parts and long main
-  sessions; GLM-5.3 Flash for extra reviews. Never any other Go model (they all share one
+  sessions; GLM-5.3 Flash for extra reviews. As Go's shared allowance fills, `agent-usage` swaps the
+  costlier ones for DeepSeek V4.1 Flash by itself (GLM-5.3 and Qwen3.7 Plus from 50 %, GLM-5.3 Flash
+  and Qwen3.8 Flash from 75 %), so always run the model the route or handoff prints. Never any other Go model (they all share one
   allowance, and GPT, Claude, Gemini, Grok, Kimi and the Max/Pro models use it many times faster;
   take GPT/Claude/Gemini from their own subscriptions).
   When a task needs more than these, use Gemini 4 Hydrogen, Codex GPT-6 Luna or Claude Haiku 5.5
@@ -1142,6 +1156,12 @@ def self_test():
     configure({**SAMPLE, "providers": SAMPLE["providers"] + [{"name": "opencode", "app": "OpenCode", "last_resort": True,
                "usage": {"type": "none"}, "t3": {"instanceId": "opencode", "model": "opencode-go/glm-5.3"}}]})
     assert {route("small", {}, turn=t)[2] for t in range(2)} == {DS, QWF}
+    assert route("build-simple", {"opencode": 0.3})[2] == GLM and route("build-simple", {"opencode": 0.5})[2] == DS
+    assert route("second-review", {"opencode": 0.6}, turn=1)[2] == GLMF and route("second-review", {"opencode": 0.8}, turn=1)[2] == DS
+    assert route("docs", {"opencode": 0.9})[2] == HY4 and route("docs", {"opencode": 0.95})[2] == "gemini-4-hydrogen"
+    USAGE_READERS["fixed"], PROV["opencode"]["usage"] = (lambda p, now: 0.6), {"type": "fixed"}  # Go at 60 %
+    assert DS in handoff_text("claude", 0.99, "opencode") and DS in switch_message("T", "claude", "opencode", "q")
+    del USAGE_READERS["fixed"]
     assert route("docs", {})[2] == HY4 and {route("research", {}, turn=t)[2] for t in range(2)} == {DS, QWEN}
     full = {**{n: 1.0 for n in ORDER}, "opencode": 0.1}
     assert pick_helper("opencode-free", full) == ("opencode", "opencode-go/deepseek-v4.1-flash", [])  # free used up: Go helps

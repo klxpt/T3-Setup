@@ -42,6 +42,8 @@ source.
 
 ## OpenCode Go models
 
+By the limit (2026-12-08): `agent-usage` swaps the costlier Go models for DeepSeek V4.1 Flash as Go's shared allowance fills: GLM-5.3 and Qwen3.7 Plus from 50 %, GLM-5.3 Flash and Qwen3.8 Flash from 75 % (`GO_SAVER`). DeepSeek V4.1 Flash and Hy4 Flash never step aside; at the 95 % threshold Go is skipped.
+
 Only these six Go models are on (owner, 2026-12-08), each for the work it does best; every other Go model stays off.
 
 | Model | Use |
