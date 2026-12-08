@@ -7,6 +7,10 @@
   agent-usage --self-test      checks the rotation rules
   agent-usage --install        (re)writes every agent's global rule file from RULE below
   agent-usage --model <self>   the model this agent runs on, where its app records it
+  agent-usage --route <task> [--me <self>] [--not <family>]
+                               the model for a helper or reviewer: takes turns among the models that fit
+                               the task, skipping full providers (tasks: ROUTES below; --not
+                               claude|gpt|gemini for a review by another family)
   agent-usage --watchdog [--dry-run]
                                finds T3 Code threads that stopped on a usage limit nobody caught
                                and switches them to the next free provider (systemd timer)
@@ -390,6 +394,70 @@ HELPERS = [("claude", "claude-haiku-5-5", []), ("antigravity", "gemini-4-hydroge
            ("codex", "gpt-6-luna", ["reasoningEffort=low"]), ("opencode-free", None, [])]
 
 
+# Who does what (research 2026-12-08, T3-Setup docs/MODEL-ROUTES.md). Each task has tiers of models that fit
+# it about equally well, best tier first. route() takes turns inside the first tier that has a free
+# provider, so every subscription's limits get used instead of one app doing everything; a provider at its
+# threshold is skipped, and the caller's own provider only gets a turn when nothing else in the tier is free.
+C, X, G = "claude", "codex", "antigravity"
+ROUTES = {
+    "plan":     [[(C, "claude-opus-5-5", {"effort": "high"}), (X, "gpt-6.2-astra", {"reasoningEffort": "medium"})],
+                 [(G, "gemini-4-carbon", {"thought_level": "high"})]],
+    "build":    [[(C, "claude-opus-5-5", {"effort": "medium"}), (X, "gpt-6.2-sol", {"reasoningEffort": "medium"}),
+                  (G, "gemini-4-neon", {"thought_level": "high"})]],
+    "debug":    [[(X, "gpt-6.2-astra", {"reasoningEffort": "high"}), (C, "claude-opus-5-5", {"effort": "high"}),
+                  (G, "gemini-4-carbon", {"thought_level": "high"})]],
+    "review":   [[(X, "gpt-6.2-astra", {"reasoningEffort": "medium"}), (C, "claude-opus-5-5", {"effort": "high"}),
+                  (G, "gemini-4-carbon", {"thought_level": "high"})]],
+    "ui":       [[(C, "claude-opus-5-5", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"})],
+                 [(X, "gpt-6.2-astra", {"reasoningEffort": "medium"})]],
+    "spec":     [[(C, "claude-fable-5-2", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"}),
+                  (X, "gpt-6.2-astra", {"reasoningEffort": "high"})], [(C, "claude-opus-5-5", {"effort": "high"})]],
+    "tests":    [[("opencode", None, {})], [(G, "gemini-4-hydrogen", {"thought_level": "medium"}),
+                  (C, "claude-sonnet-5-5", {"effort": "medium"}), (X, "gpt-6.2-sol", {"reasoningEffort": "low"})]],
+    "research": [[("opencode", None, {})], [(G, "gemini-4-hydrogen", {"thought_level": "medium"}),
+                  (X, "gpt-6-luna", {"reasoningEffort": "low"})], [(C, "claude-haiku-5-5", {"effort": "medium"})]],
+    "visual":   [[(G, "gemini-4-hydrogen", {"thought_level": "medium"}), (X, "gpt-6.1-terra", {"reasoningEffort": "medium"})],
+                 [(C, "claude-sonnet-5-5", {"effort": "medium"})]],
+    "small":    [[("opencode", None, {})], [(C, "claude-haiku-5-5", {"effort": "low"}), (X, "gpt-6-luna", {"reasoningEffort": "low"}),
+                  (G, "gemini-4-hydrogen", {"thought_level": "low"})]],
+}
+ROUTE_STATE = os.path.expanduser("~/.cache/agent-usage/routes.json")
+
+
+def family(model):
+    return next((f for f in ("claude", "gpt", "gemini") if (model or "").startswith(f)), "other")
+
+
+def route(task, used, me=None, avoid=None, turn=0):
+    """(provider, instanceId, model, options) for `task`, or None when every candidate is full. In the first
+    tier with a free candidate, the `turn`-th one (round robin), the caller's own provider only as a last pick."""
+    for tier in ROUTES[task]:
+        free = [(n, T3[n][0], m or T3[n][1], o) for n, m, o in tier
+                if n in PROV and (used.get(n) is None or used[n] < threshold_of(n)) and family(m or T3[n][1]) != avoid]
+        others = [c for c in free if c[0] != me] or free
+        if others:
+            return others[turn % len(others)]
+    return None
+
+
+def next_turn(task):
+    """A counter per task kept across calls, so turns rotate between helpers started one after another."""
+    os.makedirs(os.path.dirname(ROUTE_STATE), exist_ok=True)
+    with open(ROUTE_STATE, "a+") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        fh.seek(0)
+        try:
+            state = json.loads(fh.read() or "{}")
+        except ValueError:
+            state = {}
+        n = state.get(task, 0)
+        state[task] = n + 1
+        fh.seek(0)
+        fh.truncate()
+        fh.write(json.dumps(state))
+    return n
+
+
 def pick_helper(me, used):
     """The first cheap helper whose provider still has usage left; never the provider that just stopped."""
     for name, model, opts in HELPERS:
@@ -613,12 +681,38 @@ Cut tokens without hurting the work:
   commands, folder layouts and reference detail into `docs/` and link to them.
 
 ## Model tiers
-- High-effort coding, debugging, review and design: the strongest model available, in this order:
-  Claude Opus 5.5, Gemini 4 Neon (Antigravity), GPT-6.2 Sol (Codex). Use GPT-6.2 Astra only for the hardest cross-service work, and
-  Claude Fable 5.2 (Claude Max only) when you are stuck or unsure.
+- **Use subagents a lot, by default:** every piece of research, every review, every test run and
+  fix, every mockup and every build part that can stand alone goes to a subagent; the main thread
+  plans, briefs, checks the results and merges. Many small, well-briefed subagents make the work
+  faster and better than one thread doing everything, and they use all three subscriptions.
+- **Spread the subagents over Claude, Codex and Antigravity** (the owner pays for all three, and
+  their limits should be used): before starting any helper, subagent or reviewer, run `agent-usage --route <task> --me <you>` and use
+  the model it prints (with `delegate_task` for another provider). It takes turns among the models
+  that fit the task about equally well, so every subscription's limits get used rather than left
+  unused; it skips only a provider near its limit, and gives your own app a turn only when no
+  other fitting one is free. Tasks and candidates (tiers separated by "/") (research 2026-12-08, T3-Setup `docs/MODEL-ROUTES.md`):
+  | Task | Candidates, best fit first |
+  |---|---|
+  | `plan` (architecture, splitting work) | Opus 5.5 high · GPT-6.2 Astra medium / Gemini 4 Carbon high |
+  | `build` (a feature part) | Opus 5.5 · GPT-6.2 Sol medium · Gemini 4 Neon high |
+  | `debug` (hard, multi-file) | GPT-6.2 Astra high · Opus 5.5 high · Gemini 4 Carbon high |
+  | `review` | GPT-6.2 Astra · Opus 5.5 high · Gemini 4 Carbon high (always `--not <author's family>`) |
+  | `ui` (pages, HTML mockups) | Opus 5.5 high · Gemini 4 Carbon high / GPT-6.2 Astra |
+  | `spec` | Fable 5.2 · Gemini 4 Carbon (Antigravity) · GPT-6.2 Astra high / Opus 5.5 |
+  | `tests` (run and fix) | DeepSeek V4.1 Flash / Gemini 4 Hydrogen · Sonnet 5.5 · GPT-6.2 Sol low |
+  | `research`, long logs and docs | DeepSeek V4.1 Flash / Gemini 4 Hydrogen · GPT-6 Luna low / Haiku 5.5 |
+  | `visual` (screenshots, UI checks) | Gemini 4 Hydrogen · GPT-6.1 Terra / Sonnet 5.5 |
+  | `small` (precise fixes, classification) | DeepSeek V4.1 Flash / Haiku 5.5 · GPT-6 Luna low · Gemini 4 Hydrogen low |
+  Main threads keep the provider the owner started them on; use Claude Fable 5.2 (Claude Max
+  only) when you are stuck or unsure, and GPT-6.2 Astra for the hardest cross-service work.
+- **Cross-model review:** every piece of work is reviewed by a subagent of a **different model
+  family** than the one that wrote it (`agent-usage --route review --not claude|gpt|gemini`), at
+  least as strong as the author, in a fresh context with the code, not your conclusions. Fix what
+  it finds yourself, or hand it to the author model. Reviews by another family catch bugs a
+  model misses in its own family's code (research 2026-12-08).
 - Low-effort work (research, data gathering, scraping, GitHub and web lookups, summarising,
   classification, log triage, simple tests and small fixes): a cheap model as a subagent, in
-  parallel where useful. Pick the one that fits the task best **among the providers that still
+  parallel where useful (`--route research|tests|small|visual`). By hand: the one that fits the task best **among the providers that still
   have usage** (`agent-usage` shows it; skip any at or near its threshold), cheapest first:
   OpenCode Go (`opencode-go/<model>`; the most headroom), then
   Antigravity Gemini 4 Hydrogen, Codex GPT-6 Luna (`low`), Claude Haiku 5.5 or Sonnet 5.5,
@@ -647,11 +741,12 @@ Cut tokens without hurting the work:
   hand a helper secrets, and give overlapping files to one helper only.
 - Building with strong helpers: when a milestone has parts that can be built side by side (for
   example the API, a page and the worker job), the main agent hands each real coding part to a
-  **strong-model subagent**, the first with usage left among Claude Opus 5.5, Gemini 4 Neon and
-  GPT-6.2 Sol (not the main agent's own pool when it is near its threshold). Each gets a full brief
-  (spec sections, mockups, files it owns, tests to write) and its own worktree
+  **strong-model subagent** chosen with `agent-usage --route build` (or `ui` for pages), so the
+  parts land on different apps at once. Each gets a full brief (spec sections, mockups, files it
+  owns, tests to write, one command that checks its part) and its own worktree
   (`isolation: "worktree"`) or files no other helper touches. The main agent plans the split,
-  merges the parts, reviews every one like another agent's work and runs the tests.
+  merges one part at a time and runs the tests after each merge (renames across parts pass git
+  silently), and has every part reviewed by another family.
 
 ## T3 Code setup
 The T3-Setup repository (`~/Projects/T3-Setup`, `github.com/klxpt/T3-Setup`) rebuilds the
@@ -673,12 +768,12 @@ reasoning effort to **high** for that task rather than grinding at a lower level
 The project's spec and its approved mockups are the source of truth: build what they say, and
 check your pages against the mockups. If the spec, a mockup and the code disagree, or the spec is
 silent, ask the owner (with a recommendation); never guess product behaviour.
-Specs and mockups are written only on a high-end model, the first one with usage left, in this
-order: Claude Fable 5.2 (Claude Max), Claude Opus 5.5 (Claude Pro when Max is at its limit),
-Gemini 4 Carbon (Antigravity), GPT-6.2 Sol (Codex). Every mockup is made by **its own subagent
+Specs and mockups are written only on a high-end model: specs on the one `agent-usage --route
+spec` prints, mockups on `--route ui` (Claude Fable 5.2 or Opus 5.5, Gemini 4 Carbon, GPT-6.2
+Astra, in turns). Every mockup is made by **its own subagent
 that does only that mockup**: its brief names the spec sections, the project's existing mockups
 to match (layout, design tokens, components) and the file to write, and it returns only the path.
-Only if none of those four has usage left: DeepSeek V4.1 Flash (OpenCode Go), told to follow the
+Only if none of those has usage left: DeepSeek V4.1 Flash (OpenCode Go), told to follow the
 existing mockups and the spec exactly. A DeepSeek mockup is then reviewed by another subagent
 (Qwen3.8 Flash on OpenCode Go is fine) against the spec and the other mockups, and the main coding
 agent checks it again itself as soon as it can, before the owner sees it.
@@ -833,7 +928,7 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "only DeepSeek\n  V4.1 Flash, then Qwen3.8 Flash" in RULE and "OpenCode free first" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents a lot" in RULE and "different model\n  family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
@@ -885,6 +980,16 @@ def self_test():
     assert retry_step([1, 100], 200, True) == ("switch", [2, 100]) and retry_step([1, 100], 200, False)[0] == "stop"
     assert retry_step([2, 100], 200, True)[0] == "stop" and retry_step([2, 100], 100 + 2 * WATCH_MAX_AGE_S, True)[0] == "retry"
     assert "deep review" in switch_message("T", "oc", "claude", "q") and "deep review" not in switch_message("T", "claude", "oc", "q")
+    u = {"claude": 0.12, "codex": 0.33, "antigravity": 0.68, "antigravity-claude": 1.0}
+    picks = [route("build", u, turn=t)[0] for t in range(3)]
+    assert picks == ["claude", "codex", "antigravity"]  # turns, not the emptiest pool: every subscription gets used
+    assert {route("build", u, me="claude", turn=t)[0] for t in range(4)} == {"codex", "antigravity"}  # helpers leave the caller's pool
+    assert route("build", {**u, "codex": 0.99, "antigravity": 0.99}, me="claude")[0] == "claude"  # only its own left
+    assert {route("review", u, avoid="claude", turn=t)[2] for t in range(2)} == {"gpt-6.2-astra", "gemini-4-carbon"}
+    assert route("ui", {**u, "claude": 0.95, "antigravity": 0.99})[2] == "gpt-6.2-astra"  # next tier when the first is full
+    assert route("tests", u)[2] == "gemini-4-hydrogen"  # opencode is not in SAMPLE
+    assert route("ui", {n: 1.0 for n in ORDER}) is None
+    assert family("gpt-6.2-sol") == "gpt" and family("claude-haiku-5-5") == "claude" and family("x") == "other"
     print("self-test passed")
 
 
@@ -899,6 +1004,13 @@ if __name__ == "__main__":
         sys.exit(f"agent-usage: can't read {CONFIG}: {e}")
     if a[:1] == ["--model"] and len(a) == 2 and a[1] in PROV:
         print(model_of(a[1]))
+    elif a[:1] == ["--route"] and len(a) >= 2 and a[1] in ROUTES:
+        opt = dict(zip(a[2::2], a[3::2]))
+        now = time.time()
+        r = route(a[1], {n: usage(n, now) for n in ORDER + LAST}, opt.get("--me"), opt.get("--not"), next_turn(a[1]))
+        if not r:
+            sys.exit("agent-usage: every provider for this task is full")
+        print(json.dumps({"provider": r[0], "providerInstanceId": r[1], "model": r[2], "options": r[3]}))
     elif a[:1] == ["--install"]:
         install()
     elif a[:1] in (["--check"], ["--hook"]) and len(a) == 2 and a[1] in PROV:

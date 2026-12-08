@@ -7,6 +7,7 @@
 - [ ] Verify on a freshly provisioned OCI host.
 
 ## Decisions
+- 2026-12-08 · Subagents are used by default for research, reviews, tests, mockups and separate build parts, and are spread by turns among the models that fit the task, not by the emptiest pool: the subscriptions' limits should be used (owner, 2026-12-08).
 
 - 2026-12-07 · Use T3’s generated service and a PATH drop-in. A generated launcher follows the installed T3 version.
 - 2026-12-07 · Follow the A1 limits displayed for the new tenancy. Oracle’s current Always Free page lists 2 OCPUs and 12 GB.
@@ -16,6 +17,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-08 (Claude Opus 5.5; research helpers Gemini 4 Hydrogen, GPT-6 Luna, Sonnet 5.5; map by Gemini 4 Carbon): `agent-usage --route` with turn-taking per task, cross-family review rule, research in `docs/MODEL-ROUTES.md`, full setup map.
 - 2026-12-07 (Claude Opus 5.5, with Codex Sol/Luna helpers): OpenCode 2 + Go connected, OpenCode Go per-task model picks, always-subagents rule, T3 Code setup rule, full setup capture + `docs/VPS-SETUP.md`, plugin-list stdin hang fixed.
 
 - 2026-12-07 · Added templates for Ubuntu/T3 systemd setup, Claude profiles, TeamClaude,

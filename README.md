@@ -69,6 +69,9 @@ when those integrations are in use.
 - `agent-usage`: every provider's usage and the handoff order.
 - `teamclaude status`: the Claude accounts, their limits and login dates.
 - `agent-usage --check <name>` (a provider's `name`): what agents run before each commit.
+- `agent-usage --route <task> [--me <name>] [--not claude|gpt|gemini]`: the model for a helper or
+  reviewer (plan, build, debug, review, ui, spec, tests, research, visual, small). Takes turns among
+  the models that fit, so every subscription gets used; skips full providers ([routes](docs/MODEL-ROUTES.md)).
 - Change a rule: edit `RULE` in `bin/agent-usage`, copy it to `~/.local/bin/`, run
   `agent-usage --install`, then commit it here.
 - Test a handoff without a real limit: `AGENT_USAGE_FORCE=codex agent-usage --check codex` (in a
