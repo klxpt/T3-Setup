@@ -143,6 +143,7 @@ sudo adduser dev && sudo usermod -aG sudo dev
 sudo install -d -m 700 -o dev -g dev /home/dev/.ssh
 sudo install -m 600 -o dev -g dev ~/.ssh/authorized_keys /home/dev/.ssh/authorized_keys
 sudo loginctl enable-linger dev   # services keep running after logout
+sudo systemctl set-property user.slice CPUWeight=10   # live sites beat agent builds for CPU
 ```
 
 Keep OCI's iptables rules; don't add UFW on top. No public app port is needed.

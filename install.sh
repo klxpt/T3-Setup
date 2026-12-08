@@ -183,6 +183,10 @@ if selected t3code || selected teamclaude; then
   if [ "$(loginctl show-user "$(id -un)" -p Linger --value)" != yes ]; then
     echo "For services to start at boot, run sudo loginctl enable-linger $(id -un)."
   fi
+  # Agents and their builds run in user.slice; a low weight keeps live sites (system.slice) responsive.
+  if [ "$(systemctl show user.slice -p CPUWeight --value)" != 10 ]; then
+    echo "To give live sites CPU priority over agents, run sudo systemctl set-property user.slice CPUWeight=10."
+  fi
 fi
 
 if [ "$LOGIN" = 1 ]; then

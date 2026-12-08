@@ -12,7 +12,8 @@ and per-provider authentication.
   companions together wires up their integrations. Grok Build is opt-in and disabled in
   the T3 settings template.
 - On Linux, T3 Code owns its runtime and user service. TeamClaude runs as a user service
-  with a watchdog. Services can start before login when linger is enabled. T3 Connect
+  with a watchdog. Services can start before login when linger is enabled.
+  `user.slice` runs at CPUWeight=10, so system services and Docker sites win CPU over agents. T3 Connect
   provides remote access without a public application listener.
 - The installer adds templates and missing settings. Existing configuration and
   credentials belong to the development account. Reauthenticate on a fresh machine.

@@ -176,6 +176,7 @@ print(sum(a["status"] == "active" for a in json.load(sys.stdin)["accounts"]))
 fi
 if installed t3code t3 || installed teamclaude; then
   check "linger on (services start before login)" test "$(loginctl show-user "$(id -un)" -p Linger --value)" = yes
+  check "agents yield CPU to live sites (user.slice CPUWeight=10)" test "$(systemctl show user.slice -p CPUWeight --value)" = 10
 fi
 
 if have git; then check "Git identity set" git config --global user.email; else skip "Git"; fi
