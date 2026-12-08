@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 176" width="880" height="176">
+  <title>VPS setup in 7 steps — Oracle Cloud Ubuntu rebuild stepper</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1.5 1.5 L 6.5 4 L 1.5 6.5" fill="none" stroke="#6e7891" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-ok" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1.5 1.5 L 6.5 4 L 1.5 6.5" fill="none" stroke="#6ee7b7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Outer dark card -->
+  <rect x="0.5" y="0.5" width="879" height="175" rx="16" fill="#0d1017" stroke="#2a3040" stroke-width="1"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+    <!-- Diagram title -->
+    <text x="24" y="29" fill="#e8eaf0" font-size="15.5" font-weight="600">VPS setup in 7 steps</text>
+
+    <!-- Stepper rail arrows between circles at y=55 (centers: 74, 196, 318, 440, 562, 684, 806) -->
+    <line x1="88" y1="55" x2="181" y2="55" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="210" y1="55" x2="303" y2="55" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="332" y1="55" x2="425" y2="55" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="454" y1="55" x2="547" y2="55" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="576" y1="55" x2="669" y2="55" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="698" y1="55" x2="791" y2="55" stroke="#6ee7b7" stroke-width="1.5" marker-end="url(#arr-ok)"/>
+
+    <!-- Step 1: OCI VM -->
+    <circle cx="74" cy="55" r="11" fill="#222838" stroke="#5b8def" stroke-width="1.25"/>
+    <text x="74" y="59" fill="#e8eaf0" font-size="12" font-weight="600" text-anchor="middle">1</text>
+    <rect x="17" y="74" width="114" height="84" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <text x="74" y="98" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">OCI VM</text>
+    <text x="74" y="120" fill="#9aa3b5" font-size="12" text-anchor="middle">A1 Flex</text>
+    <text x="74" y="137" fill="#9aa3b5" font-size="12" text-anchor="middle">Ubuntu 24.04</text>
+
+    <!-- Step 2: dev account -->
+    <circle cx="196" cy="55" r="11" fill="#222838" stroke="#5b8def" stroke-width="1.25"/>
+    <text x="196" y="59" fill="#e8eaf0" font-size="12" font-weight="600" text-anchor="middle">2</text>
+    <rect x="139" y="74" width="114" height="84" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <text x="196" y="98" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">dev account</text>
+    <text x="196" y="126" fill="#9aa3b5" font-size="12" text-anchor="middle">sudo + linger</text>
+
+    <!-- Step 3: Ubuntu prep -->
+    <circle cx="318" cy="55" r="11" fill="#222838" stroke="#5b8def" stroke-width="1.25"/>
+    <text x="318" y="59" fill="#e8eaf0" font-size="12" font-weight="600" text-anchor="middle">3</text>
+    <rect x="261" y="74" width="114" height="84" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <text x="318" y="98" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">Ubuntu prep</text>
+    <text x="318" y="120" fill="#9aa3b5" font-size="12" text-anchor="middle">swap ·</text>
+    <text x="318" y="137" fill="#9aa3b5" font-size="12" text-anchor="middle">Node · gh</text>
+
+    <!-- Step 4: install.sh -->
+    <circle cx="440" cy="55" r="11" fill="#222838" stroke="#e0b341" stroke-width="1.25"/>
+    <text x="440" y="59" fill="#e8eaf0" font-size="12" font-weight="600" text-anchor="middle">4</text>
+    <rect x="383" y="74" width="114" height="84" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <text x="440" y="98" fill="#e8eaf0" font-size="13" font-weight="600" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">install.sh</text>
+    <text x="440" y="120" fill="#9aa3b5" font-size="12" text-anchor="middle">pick</text>
+    <text x="440" y="137" fill="#9aa3b5" font-size="12" text-anchor="middle">components</text>
+
+    <!-- Step 5: sign-ins -->
+    <circle cx="562" cy="55" r="11" fill="#222838" stroke="#d97757" stroke-width="1.25"/>
+    <text x="562" y="59" fill="#e8eaf0" font-size="12" font-weight="600" text-anchor="middle">5</text>
+    <rect x="505" y="74" width="114" height="84" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <text x="562" y="98" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">sign-ins</text>
+    <text x="562" y="120" fill="#9aa3b5" font-size="12" text-anchor="middle">Claude · Codex</text>
+    <text x="562" y="137" fill="#9aa3b5" font-size="12" text-anchor="middle">agy · OpenCode</text>
+
+    <!-- Step 6: T3 Connect -->
+    <circle cx="684" cy="55" r="11" fill="#222838" stroke="#3fb68b" stroke-width="1.25"/>
+    <text x="684" y="59" fill="#e8eaf0" font-size="12" font-weight="600" text-anchor="middle">6</text>
+    <rect x="627" y="74" width="114" height="84" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <text x="684" y="98" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">T3 Connect</text>
+    <text x="684" y="120" fill="#9aa3b5" font-size="12" text-anchor="middle">tunnel,</text>
+    <text x="684" y="137" fill="#9aa3b5" font-size="12" text-anchor="middle">no open port</text>
+
+    <!-- Step 7: check.sh -->
+    <circle cx="806" cy="55" r="11" fill="#14332a" stroke="#6ee7b7" stroke-width="1.25"/>
+    <text x="806" y="59" fill="#6ee7b7" font-size="12" font-weight="600" text-anchor="middle">7</text>
+    <rect x="749" y="74" width="114" height="84" rx="10" fill="#171b24" stroke="#2a4a3e" stroke-width="1"/>
+    <text x="806" y="98" fill="#6ee7b7" font-size="13" font-weight="600" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">check.sh</text>
+    <text x="806" y="126" fill="#9aa3b5" font-size="12" text-anchor="middle">all checks pass</text>
+  </g>
+</svg>

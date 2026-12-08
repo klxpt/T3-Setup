@@ -36,95 +36,28 @@ a usage limit nears, and pick the best-fitting model for every helper.
 
 ## 🧠 How it works
 
-```mermaid
-flowchart LR
-    you(["📱 You<br/>desktop · web · phone"]) -->|"T3 Connect tunnel"| t3
-    subgraph vps["🖥️ Linux VPS · dev account"]
-        t3["T3 Code<br/>user service"] --> cc["Claude Code"]
-        t3 --> cx["Codex"]
-        t3 --> ag["Antigravity"]
-        t3 --> oc["OpenCode"]
-        cc --> tc["teamclaude proxy"] --> acc[("Claude Max · Pro<br/>API credit")]
-        mcp["MCP: Serena · Context7 · grep"] --- t3
-        au{{"agent-usage<br/>rules · hooks · routing · watchdog"}}
-    end
-    au -.-> cc
-    au -.-> cx
-    au -.-> ag
-    au -.-> oc
-```
+<img src="docs/diagrams/architecture.svg" alt="How T3-Setup fits together" width="100%">
 
 ### 🔄 The handoff rotation
 
 Each provider hands off at its threshold. The rotation follows `config/providers.json`; inside
 Antigravity the sibling pool (Gemini ↔ Claude) is tried first.
 
-```mermaid
-flowchart LR
-    A["Claude Code<br/>Opus 5.5 · 90 %"] --> B["Antigravity<br/>Gemini 4 Neon · 95 %"]
-    B --> C["Antigravity<br/>Claude pool · 95 %"]
-    C --> D["Codex<br/>GPT-6.2 Sol · 85 %"]
-    D --> A
-    D -. "all full" .-> E["Claude API credit"]
-    E -.-> F["OpenCode free"]
-    F -.-> G["OpenCode Go"]
-    G -. "hands back once<br/>anything is free" .-> A
-```
+<img src="docs/diagrams/rotation.svg" alt="Handoff rotation between providers" width="100%">
 
 ### 🤝 One handoff, step by step
 
-```mermaid
-sequenceDiagram
-    participant A as Agent near its limit
-    participant U as agent-usage
-    participant H as Helper on next provider
-    participant T as Same T3 thread
-    A->>U: --check (before each commit, or hook warning)
-    U-->>A: HANDOFF + who is next
-    A->>A: commit · push · continuation prompt
-    A->>H: async delegate_task
-    A-->>T: ends its turn
-    H->>T: t3_thread_wait, then t3_thread_configure (new model)
-    H->>T: t3_thread_send (fresh context, the prompt)
-    Note over T: next agent continues the work
-```
+<img src="docs/diagrams/handoff.svg" alt="One handoff, step by step" width="100%">
 
 ### 🐕 The watchdogs
 
-**Main threads:** a systemd timer.
+<img src="docs/diagrams/watchdog-main.svg" alt="Main-thread limit watchdog" width="100%">
 
-```mermaid
-flowchart LR
-    T["⏱️ systemd timer<br/>every 2 min"] --> S{"main thread<br/>stopped?"}
-    S -->|"usage limit"| N["switch the same thread<br/>to the next free provider"]
-    S -->|"other error"| R["retry once, same provider"] --> R2["then once on the next"] --> O["leave it for the owner"]
-```
-
-A cheap helper (Haiku → Gemini Hydrogen → GPT Luna → OpenCode free, never the stopped provider)
-does the switch.
-
-**Subagents:** T3 doesn't list them to the timer, so the parent agent is their watchdog.
-
-```mermaid
-flowchart LR
-    P["parent agent"] --> S{"subagent<br/>stopped?"}
-    S -->|"usage limit"| L["agent-usage --route task<br/>--skip its provider"]
-    S -->|"other error"| E["same model once,<br/>then the next pick"]
-    L --> C["t3_thread_configure<br/>the same child thread"]
-    E --> C
-    C --> M["t3_thread_send: brief + summary<br/>of progress + continue"]
-    M -.->|"context and worktree<br/>carry over"| D(["subagent continues"])
-```
-
-After two failed continuations the owner is told.
+<img src="docs/diagrams/watchdog-subagents.svg" alt="Subagent watchdog: the parent continues them" width="100%">
 
 ### 🧭 Task routing
 
-```mermaid
-flowchart LR
-    Q["agent-usage --route review --not claude"] --> T1{"first tier with<br/>a free provider"}
-    T1 --> RR["take turns inside it<br/>(own app last)"] --> M["provider · model · effort"]
-```
+<img src="docs/diagrams/routing.svg" alt="Task routing" width="100%">
 
 | Task | First pick (in turns) | Then |
 |---|---|---|
@@ -188,10 +121,7 @@ Install only what you want: `bash install.sh --no-login t3code codex serena pony
 
 ## ☁️ VPS setup in 7 steps
 
-```mermaid
-flowchart LR
-    s1["1 · OCI VM"] --> s2["2 · dev account"] --> s3["3 · Ubuntu prep"] --> s4["4 · install.sh"] --> s5["5 · sign-ins"] --> s6["6 · T3 Connect"] --> s7["7 · check.sh"]
-```
+<img src="docs/diagrams/vps-steps.svg" alt="VPS setup in 7 steps" width="100%">
 
 Full walkthrough with every command: [VPS-SETUP](docs/VPS-SETUP.md).
 

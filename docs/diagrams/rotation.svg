@@ -1,0 +1,90 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 364" width="880" height="364">
+  <title>Handoff rotation — primary cycle and fallback lane</title>
+  <defs>
+    <marker id="arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.5 L 6.5 4 L 1.5 6.5" fill="none" stroke="#6e7891" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-dash" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.5 L 6.5 4 L 1.5 6.5" fill="none" stroke="#8b93a6" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+    <marker id="arr-ok" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1.5 1.5 L 6.5 4 L 1.5 6.5" fill="none" stroke="#6ee7b7" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <!-- Outer dark card -->
+  <rect x="0.5" y="0.5" width="879" height="363" rx="16" fill="#0d1017" stroke="#2a3040" stroke-width="1"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+    <!-- Diagram title -->
+    <text x="24" y="31" fill="#e8eaf0" font-size="15.5" font-weight="600">Handoff rotation</text>
+
+    <!-- Primary 2x2 clockwise cycle -->
+    <!-- 1: Claude Code (top-left) -->
+    <rect x="56" y="86" width="304" height="58" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <rect x="56" y="96" width="3" height="38" rx="1.5" fill="#d97757"/>
+    <circle cx="76" cy="107" r="3.5" fill="#d97757"/>
+    <text x="88" y="112" fill="#e8eaf0" font-size="14" font-weight="600">Claude Code</text>
+    <text x="88" y="131" fill="#9aa3b5" font-size="12.5">Opus 5.5 · hands off at 90%</text>
+
+    <!-- 2: Antigravity Gemini (top-right) -->
+    <rect x="460" y="86" width="304" height="58" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <rect x="460" y="96" width="3" height="38" rx="1.5" fill="#5b8def"/>
+    <circle cx="480" cy="107" r="3.5" fill="#5b8def"/>
+    <text x="492" y="112" fill="#e8eaf0" font-size="14" font-weight="600">Antigravity</text>
+    <text x="492" y="131" fill="#9aa3b5" font-size="12.5">Gemini 4 Neon · 95%</text>
+
+    <!-- 3: Antigravity Claude pool (mid-right) -->
+    <rect x="460" y="176" width="304" height="58" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <rect x="460" y="186" width="3" height="38" rx="1.5" fill="#5b8def"/>
+    <circle cx="480" cy="197" r="3.5" fill="#d97757"/>
+    <text x="492" y="202" fill="#e8eaf0" font-size="14" font-weight="600">Antigravity Claude pool</text>
+    <text x="492" y="221" fill="#9aa3b5" font-size="12.5">Opus 5.5 · 95%</text>
+
+    <!-- 4: Codex (mid-left) -->
+    <rect x="56" y="176" width="304" height="58" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
+    <rect x="56" y="186" width="3" height="38" rx="1.5" fill="#3fb68b"/>
+    <circle cx="76" cy="197" r="3.5" fill="#3fb68b"/>
+    <text x="88" y="202" fill="#e8eaf0" font-size="14" font-weight="600">Codex</text>
+    <text x="88" y="221" fill="#9aa3b5" font-size="12.5">GPT-6.2 Sol · 85%</text>
+
+    <!-- Cycle arrows (clockwise) -->
+    <line x1="360" y1="115" x2="459" y2="115" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="612" y1="144" x2="612" y2="175" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="460" y1="205" x2="361" y2="205" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
+    <line x1="208" y1="176" x2="208" y2="145" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
+
+    <!-- Subtle center badge inside the 2x2 cycle -->
+    <rect x="372" y="149" width="76" height="22" rx="11" fill="#131722" stroke="#252c3d" stroke-width="1"/>
+    <text x="410" y="164" fill="#9aa3b5" font-size="12" text-anchor="middle">rotation</text>
+
+    <!-- Fallback lane drop from Codex -->
+    <line x1="158" y1="234" x2="158" y2="293" stroke="#8b93a6" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-dash)"/>
+    <rect x="122" y="250" width="72" height="21" rx="10.5" fill="#1e2433" stroke="#2f374a" stroke-width="1"/>
+    <text x="158" y="264" fill="#e0b341" font-size="12" font-weight="600" text-anchor="middle">all full</text>
+
+    <!-- Fallback 1: Claude API credit -->
+    <rect x="56" y="294" width="204" height="46" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1" stroke-dasharray="4 3"/>
+    <rect x="56" y="304" width="3" height="26" rx="1.5" fill="#d97757"/>
+    <text x="158" y="322" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">Claude API credit</text>
+
+    <line x1="260" y1="317" x2="307" y2="317" stroke="#8b93a6" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-dash)"/>
+
+    <!-- Fallback 2: OpenCode free -->
+    <rect x="308" y="294" width="204" height="46" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1" stroke-dasharray="4 3"/>
+    <rect x="308" y="304" width="3" height="26" rx="1.5" fill="#8b93a6"/>
+    <text x="410" y="322" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">OpenCode free</text>
+
+    <line x1="512" y1="317" x2="559" y2="317" stroke="#8b93a6" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-dash)"/>
+
+    <!-- Fallback 3: OpenCode Go -->
+    <rect x="560" y="294" width="204" height="46" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1" stroke-dasharray="4 3"/>
+    <rect x="560" y="304" width="3" height="26" rx="1.5" fill="#a879e6"/>
+    <text x="662" y="322" fill="#e8eaf0" font-size="13.5" font-weight="600" text-anchor="middle">OpenCode Go</text>
+
+    <!-- Dashed return from OpenCode Go back to Claude Code -->
+    <path d="M 764 317 L 820 317 Q 832 317 832 305 L 832 68 Q 832 56 820 56 L 220 56 Q 208 56 208 68 L 208 85" fill="none" stroke="#6ee7b7" stroke-opacity="0.8" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-ok)"/>
+    <rect x="396" y="45" width="248" height="22" rx="11" fill="#14332a" stroke="#235747" stroke-width="1"/>
+    <text x="520" y="60" fill="#6ee7b7" font-size="12" font-weight="500" text-anchor="middle">hands back once anything is free</text>
+  </g>
+</svg>
