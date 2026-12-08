@@ -800,6 +800,11 @@ Cut tokens without hurting the work:
   it finds yourself, or hand it to the author model. Reviews by another family catch bugs a
   model misses in its own family's code (research 2026-12-08). Then add a cheap second opinion
   (`agent-usage --route second-review`, OpenCode Go first): on top of that review, never instead.
+  **A cheap model's review is never the last one** (owner, 2026-12-08): after any review by
+  DeepSeek, GLM, Qwen or another OpenCode model (as the second opinion, or because the stronger
+  providers were full), one more review follows by a stronger model on a stronger provider
+  (`agent-usage --route review`: Claude, Codex or Antigravity, high effort, fresh context; the
+  author's own family only when no other has usage).
 - **Subagents are not watched by the limit watchdog** (it sees only main threads): the agent that
   started a subagent continues it. When one ends failed or stopped (`delegate_task` reports the
   status; a native subagent returns the error), never drop its part. **Continue the same subagent

@@ -87,7 +87,7 @@ Written into every agent's rule file (`RULE` in `bin/agent-usage`):
 | Replies | Needs-you steps first, a tiny summary, heads-ups; a model-history table at the end. |
 | Token economy | No play-by-play, short output, narrow reads, warm prompt cache. |
 | Model tiers | Subagents by default (built-in ones route too), spread over Claude, Codex, Antigravity and OpenCode Go; cheap models for cheap work. |
-| Reviews | Ponytail review after every handoff; deep review before every PR; another family reviews, plus a cheap second opinion. |
+| Reviews | Ponytail review after every handoff; deep review before every PR; another family reviews, plus a cheap second opinion; a cheap review is always followed by a stronger one. |
 | Away mode | Keep building without questions, log each choice; never delete, merge to main, deploy or spend. |
 | Handoff | `agent-usage --check` before each commit; switch the same thread when it says HANDOFF. |
 
