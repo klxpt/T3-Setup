@@ -471,7 +471,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         </div>
       </div>
       <div class="card k4" style="margin-top:10px">
-        <div class="t">Subagents: the parent continues them</div>
+        <div class="t">Subagent watchdog: the parent continues them</div>
         <div class="m">The watchdog sees <b>main threads only</b> (T3 does not list delegated subagents). The agent that started a subagent continues it <b>in the same child thread</b>, so its <b>context and worktree carry over</b>: pick the model (<b>usage limit</b>: <code>agent-usage --route &lt;task&gt; --skip &lt;its provider&gt;</code>; <b>other error</b>: same model once, then next pick) → <code>t3_thread_configure</code> the child → <code>t3_thread_send</code> the brief + a self-contained summary of what it found and changed (<code>t3_thread_read</code>, <code>git status</code>) + "continue". Native Claude subagents: <code>SendMessage</code>, or a new delegate with brief + partial result. Owner told after 2 failed continuations.</div>
       </div>
     </section>

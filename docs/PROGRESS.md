@@ -17,6 +17,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-08 (Claude Opus 5.5): README rewritten with Mermaid diagrams and the whole VPS guide in short; leak scan; map card "Subagent watchdog".
 - 2026-12-08 (Claude Opus 5.5; research helpers Gemini 4 Hydrogen, GPT-6 Luna, Sonnet 5.5; map by Gemini 4 Carbon): `agent-usage --route` with turn-taking per task, cross-family review rule, research in `docs/MODEL-ROUTES.md`, full setup map.
 - 2026-12-07 (Claude Opus 5.5, with Codex Sol/Luna helpers): OpenCode 2 + Go connected, OpenCode Go per-task model picks, always-subagents rule, T3 Code setup rule, full setup capture + `docs/VPS-SETUP.md`, plugin-list stdin hang fixed.
 
