@@ -624,6 +624,9 @@ def switch_message(tid, me, nxt, reason, limit=True):
     why = "on its usage limit" if limit else f"with an error twice ({reason[:200]!r})"
     body = (f" The previous agent ({me}) stopped mid-turn {why}. Read the last unfinished user request "
             "and any relevant handover notes. Read more of this thread only if needed. "
+            "When the owner says continue, keep executing the requested work. Do not stop at a plan, "
+            "setup step, copied mockup, or request for approval when the owner has already directed you to proceed. "
+            "If a required decision remains, complete independent work and ask only for that decision. "
             "Review what the previous agent changed since its last commit "
             "(git status, git diff, recent commits) as your rules say for taking over, then continue the task "
             "where it stopped.")
