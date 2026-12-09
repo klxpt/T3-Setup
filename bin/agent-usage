@@ -875,6 +875,10 @@ Cut tokens without hurting the work:
 - "Continue" resumes execution. Finish authorized work and verify the outcome before replying.
   If a real blocker needs the owner, complete independent work and name the exact blocker.
   Honor explicit pauses and approval boundaries.
+- Serve the practical purpose of a reasonable request, not its literal form. Infer that purpose
+  from context, take the shortest complete in-scope path, and provide the concrete result,
+  evidence or deliverable the owner needs to act or understand. This applies to every task and
+  answer, and never loosens verification, authorization or project guidance.
 - Give each helper a bounded deliverable and an acceptance check. Verify its output against the
   original brief. A progress-only or off-scope reply leaves the assignment open. Bring it back
   to the brief once, then route the missing work to a suitable replacement (non-coding work you
