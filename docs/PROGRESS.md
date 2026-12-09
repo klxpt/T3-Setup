@@ -33,6 +33,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-09 (owner): Keep in-progress output brief. Final handoffs explain what was built, show any visuals made during the task, link deliverables, report verification, and include meaningful next steps.
 - 2026-12-09 (Claude Sonnet 5.5 in Claude Code and GPT-6.2 Sol in Codex): added GPT-5.6 Luna low coordinator defaults and put the implementation rule first. Verified in a live T3 probe that GPT-5.6 Luna routed the build, DeepSeek V4.1 Flash wrote the script, and Luna ran the acceptance check.
 - 2026-12-09 (Claude Sonnet 5.5 in Claude Code, integrated by GPT-6.2 Sol in Codex): added and installed delegation-first coding rules.
 - 2026-12-09 (GPT-6.2 Sol in Codex): removed GPT-6 Luna from routing, migrated defaults and added global completion and scope rules.

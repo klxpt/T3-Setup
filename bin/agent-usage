@@ -812,11 +812,19 @@ the `ponytail:ponytail` skill; Codex: `$ponytail:ponytail`; in an app without it
 rule: the smallest complete change). Change the level only when the owner asks.
 
 ## Replies to the owner
-Keep every reply very concise and scannable (no walls of text or play-by-play narration):
+Be brief while work is in progress (see below). The final reply is never capped: make it
+self-contained and proportionate to the task, scannable, no filler. Sections, in order:
 - **Needs you (if anything):** numbered step-by-step actions for the owner first, one clear step per line.
-- **Done:** a tiny summary (2-5 short bullets) of what you changed and verified.
-- **Heads-up (if anything):** anything needing attention — risks, skipped checks, away-mode choices or blockers — one short line each.
-Skip filler and long explanations unless the owner asks for detail.
+- **Done:** the deliverables and what each does, with a direct link or openable path to every
+  meaningful artifact or PR.
+- **Verified:** what passed, and what remains unverified or skipped.
+- **Visuals:** show the mockups, screenshots and other visual artifacts you actually made for the
+  task, even if the owner did not ask for a visual, using the active app's supported rendering
+  (plus a direct artifact link when needed). Never make unsolicited mockups or use render tools
+  the app forbids just to fill this.
+- **What next:** meaningful outstanding work or owner steps. It is never permission to defer
+  authorized in-scope work: finish that first.
+- **Heads-up (if anything):** risks, away-mode choices or blockers, one short line each.
 
 **Messages in the middle of work** (anything before the final reply: progress, a helper's result
 arriving, a restart): the owner rarely reads them.
