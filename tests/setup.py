@@ -48,6 +48,7 @@ class SetupTest(unittest.TestCase):
             self.run_setup("claude", ".claude-pro", "agent-usage")
         config = json.loads(path.read_text())
         self.assertEqual(config["env"], {"CUSTOM": "local"})
+        self.assertEqual(config["advisorModel"], "opus")
         hooks = config["hooks"]["PostToolUse"]
         self.assertEqual(len(hooks), 2)
         self.assertEqual(hooks[0], user_hook)

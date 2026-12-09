@@ -7,6 +7,7 @@
 - [ ] Verify on a freshly provisioned OCI host.
 
 ## Decisions
+- 2026-12-09 · Claude main threads run Sonnet 5.5 with an Opus 5.5 advisor; Opus itself only on the plan, debug, review, ui and spec-fallback routes; Explore on Haiku; no `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (it would override route picks). Subscriptions: keep Claude Max 5x + Pro, ChatGPT Plus, Google AI lowest tier and OpenCode Go; ChatGPT Pro $100 only if Codex hits its weekly cap most weeks (owner, 2026-12-09).
 - 2026-12-08 · Go models by the limit: costlier Go models give way to DeepSeek V4.1 Flash at 50 % (GLM-5.3, Qwen3.7 Plus) and 75 % (GLM-5.3 Flash, Qwen3.8 Flash) of the shared allowance (owner, 2026-12-08).
 - 2026-12-08 · Go models allowed: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, Qwen3.8 Flash (small: classification, extraction), each on the tasks it fits; takeovers free first, then Go on GLM-5.3 (owner, 2026-12-08; replaces Go-first takeovers from earlier the same day).
 - 2026-12-08 · OpenCode Go: takeovers Go first, free last; routes `docs`, `second-review` (on top of the cross-family review) and `build-simple` put Go first or in turns; built-in subagents must route; Go usage tracked as one shared allowance; the stronger Go models stay off since the allowance is shared (owner, 2026-12-08).
@@ -20,6 +21,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-09 (Claude Opus 5.5; research DeepSeek V4.1 Flash, checked by Opus): reels on `/advisor` transcribed and checked against Anthropic docs; Sonnet + Opus advisor, Haiku Explore, subscription review.
 - 2026-12-08 evening (Claude Opus 5.5; research DeepSeek V4.1 Flash; docs Hy4 Flash): five allowed Go models on per-task routes, free-first takeovers, capacity check.
 - 2026-12-08 (Claude Opus 5.5; research DeepSeek V4.1 Flash on Go, verified by Opus; Go docs by DeepSeek V4.1 Flash): Go usage reader, Go-first takeovers, three new routes, routing rule for built-in subagents.
 - 2026-12-08 (Claude Opus 5.5): global rule: full test suites run in the project's CI, not on the VPS (owner, 2026-12-08); RailRiders CI move handed to its own thread.

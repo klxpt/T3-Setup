@@ -483,7 +483,7 @@ def go_model(model, used):
 ROUTES = {
     "plan":     [[(C, "claude-opus-5-5", {"effort": "high"}), (X, "gpt-6.2-astra", {"reasoningEffort": "medium"})],
                  [(G, "gemini-4-carbon", {"thought_level": "high"})]],
-    "build":    [[(C, "claude-opus-5-5", {"effort": "medium"}), (X, "gpt-6.2-sol", {"reasoningEffort": "medium"}),
+    "build":    [[(C, "claude-sonnet-5-5", {"effort": "medium"}), (X, "gpt-6.2-sol", {"reasoningEffort": "medium"}),
                   (G, "gemini-4-neon", {"thought_level": "high"})]],
     "debug":    [[(X, "gpt-6.2-astra", {"reasoningEffort": "high"}), (C, "claude-opus-5-5", {"effort": "high"}),
                   (G, "gemini-4-carbon", {"thought_level": "high"})]],
@@ -720,7 +720,7 @@ running on and the app running you, so the history shows who wrote what. Your ap
 **{app}** (even inside T3 Code). Your model is the one the owner's or continuation prompt names; if
 none does, run `agent-usage --model {me}` to look it up; never guess:
 `Co-Authored-By: <model> (<provider>) <noreply address>`, for example
-- `Co-Authored-By: Claude Opus 5.5 (Claude Code) <noreply@anthropic.com>`
+- `Co-Authored-By: Claude Sonnet 5.5 (Claude Code) <noreply@anthropic.com>`
 - `Co-Authored-By: GPT-6.2 Astra (Codex) <noreply@openai.com>`
 - `Co-Authored-By: Gemini 4 Neon (Antigravity) <noreply@google.com>`
 - `Co-Authored-By: Claude Opus 5.5 (Antigravity) <noreply@anthropic.com>`
@@ -793,7 +793,7 @@ Cut tokens without hurting the work:
   | Task | Candidates, best fit first |
   |---|---|
   | `plan` (architecture, splitting work) | Opus 5.5 high · GPT-6.2 Astra medium / Gemini 4 Carbon high |
-  | `build` (a feature part) | Opus 5.5 · GPT-6.2 Sol medium · Gemini 4 Neon high |
+  | `build` (a feature part) | Sonnet 5.5 (Opus advisor) · GPT-6.2 Sol medium · Gemini 4 Neon high |
   | `debug` (hard, multi-file) | GPT-6.2 Astra high · Opus 5.5 high · Gemini 4 Carbon high |
   | `review` | GPT-6.2 Astra · Opus 5.5 high · Gemini 4 Carbon high (always `--not <author's family>`) |
   | `ui` (pages, HTML mockups) | Opus 5.5 high · Gemini 4 Carbon high / GPT-6.2 Astra |
@@ -962,7 +962,10 @@ Trust nothing that was written or claimed, by you or anyone else:
 Open the pull request only after the deep review and its fixes are committed.
 
 ## Claude models
-Claude work runs on Claude Opus 5.5. Use Claude Fable 5.2 (Claude Max only) when you are stuck,
+Claude work runs on Claude Sonnet 5.5 with Claude Opus 5.5 as its advisor (`advisorModel: opus`,
+set by T3-Setup): Sonnet does the work and consults Opus before committing to an approach, on an
+error that keeps coming back and before calling a task done. Run Opus 5.5 itself only where a
+route names it (plan, debug, review, ui, spec fallback). Use Claude Fable 5.2 (Claude Max only) when you are stuck,
 when you are not sure how to proceed, or on the hardest part of a problem; note that choice in the
 project's PROGRESS and HANDOVER notes, so later sessions and handoffs keep it.
 
@@ -1014,7 +1017,7 @@ def install():
 
 SAMPLE = {"threshold": 0.95, "providers": [
     {"name": "claude", "app": "Claude Code", "threshold": 0.9, "usage": {"type": "teamclaude"}, "owner_choice_model": "claude-fable-5-2",
-     "t3": {"instanceId": "claudeAgent", "model": "claude-opus-5-5", "options": {"effort": "high"}}},
+     "t3": {"instanceId": "claudeAgent", "model": "claude-sonnet-5-5", "options": {"effort": "high"}}},
     {"name": "codex", "app": "Codex", "usage": {"type": "codex-log"}, "t3": {"instanceId": "codex", "model": "gpt-6.2-astra"}},
     {"name": "antigravity", "app": "Antigravity", "usage": {"type": "agy"}, "t3": {"instanceId": "antigravity", "model": "gemini-4-neon"}},
     {"name": "antigravity-claude", "app": "Antigravity", "usage": {"type": "agy", "pool": "Claude"},
@@ -1052,7 +1055,7 @@ def self_test():
     assert _used([(0.99, 100), (0.5, None)], now=200) == 0.5  # a reset window counts 0
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
-    assert '"claude-opus-5-5"' in t and FABLE in t and "commit range" in t
+    assert '"claude-sonnet-5-5"' in t and FABLE in t and "commit range" in t
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "Hy4 Flash for docs" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model\n  family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t

@@ -87,6 +87,10 @@ for dir in .claude .claude-max .claude-pro; do
   check "~/$dir Claude CLI" have claude
   settings="$HOME/$dir/settings.json"
   check "~/$dir settings" python3 -I -m json.tool "$settings"
+  if integration "explore-$dir"; then
+    check "~/$dir Opus advisor" grep -q '"advisorModel": "opus"' "$settings"
+    check "~/$dir Explore on Haiku" grep -q '^model: haiku' "$HOME/$dir/agents/Explore.md"
+  fi
   if [ "$part" != claude-default ]; then
     if [ "$usage" = 1 ] && integration "hook-$dir"; then
       check "~/$dir handoff hook" grep -q 'agent-usage --hook claude' "$settings"

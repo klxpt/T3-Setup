@@ -62,7 +62,7 @@ Antigravity the sibling pool (Gemini ↔ Claude) is tried first.
 | Task | First pick (in turns) | Then |
 |---|---|---|
 | `plan` | Opus 5.5 high · GPT-6.2 Astra | Gemini 4 Carbon |
-| `build` | Opus 5.5 · GPT-6.2 Sol · Gemini 4 Neon | |
+| `build` | Sonnet 5.5 (Opus advisor) · GPT-6.2 Sol · Gemini 4 Neon | |
 | `debug` · `review` | GPT-6.2 Astra · Opus 5.5 high · Gemini 4 Carbon | |
 | `ui` | Opus 5.5 high · Gemini 4 Carbon | GPT-6.2 Astra |
 | `spec` | Fable 5.2 · Gemini 4 Carbon · GPT-6.2 Astra | Opus 5.5 |
@@ -113,7 +113,7 @@ Install only what you want: `bash install.sh --no-login t3code codex serena pony
 |---|---|
 | `t3code` | T3 Code, its systemd user service and the provider PATH drop-in |
 | `teamclaude` | Claude account pool proxy, service and watchdog, `claude` alias |
-| `claude-default` · `claude-max` · `claude-pro` | The three Claude Code folders (`~/.claude*`) |
+| `claude-default` · `claude-max` · `claude-pro` | The three Claude Code folders (`~/.claude*`): Opus 5.5 advisor (`advisorModel`), `Explore` subagent on Haiku |
 | `codex` | Codex with the handoff hook |
 | `antigravity` | Antigravity (`agy`) and its plugin settings |
 | `opencode` | OpenCode 2.x (`--opencode-go` seeds the Go handoff model) |

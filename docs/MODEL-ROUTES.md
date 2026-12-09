@@ -27,7 +27,7 @@ source.
 | Task | Tier 1 (in turns) | Then | Why |
 |---|---|---|---|
 | plan | Opus 5.5 high · GPT-6.2 Astra medium | Gemini 4 Carbon high | The planner decides the result: orchestrator + executor beat the executor alone, 69.7 vs 58.4 on Terminal-Bench 2.0 (Blackbox) |
-| build | Opus 5.5 medium · GPT-6.2 Sol medium · Gemini 4 Neon high | - | Comparable everyday coding: Opus SWE-Bench Pro 89.9 % (unconfirmed); Sol is OpenAI's Codex default, within 0.5 points of Astra on FrontierCode 2.0 at one fifth of the cost; Neon is Gemini's agentic all-rounder (Terminal-Bench 4.1 65.2 %) |
+| build | Sonnet 5.5 medium (Opus 5.5 advisor) · GPT-6.2 Sol medium · Gemini 4 Neon high | - | Comparable everyday coding: Sonnet 5.5 does the work at half Opus's token price and consults Opus 5.5 at decision points (advisor, 2026-12-09); Sol is OpenAI's Codex default, within 0.5 points of Astra on FrontierCode 2.0 at one fifth of the cost; Neon is Gemini's agentic all-rounder (Terminal-Bench 4.1 65.2 %) |
 | debug | GPT-6.2 Astra high · Opus 5.5 high · Gemini 4 Carbon high | - | The deepest reasoner of each family |
 | review | GPT-6.2 Astra · Opus 5.5 high · Gemini 4 Carbon high | - | A reviewer at least as strong as the author, from another family. Greptile: Opus 4.7 found 53.7 % of bugs in its own family's code vs 60.0 % in another's; GPT 5.5 went from 50.5 % to 62.0 % |
 | ui | Opus 5.5 high · Gemini 4 Carbon high | GPT-6.2 Astra | WebDev Arena: Claude leads (Fable 1838, Opus tops design-to-site), Carbon 1768, Astra-class 1764 |

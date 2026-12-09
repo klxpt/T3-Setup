@@ -10,7 +10,7 @@
       },
       "t3": {
         "instanceId": "claudeAgent",
-        "model": "claude-opus-5-5",
+        "model": "claude-sonnet-5-5",
         "options": {
           "effort": "medium"
         }

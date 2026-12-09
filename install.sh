@@ -134,6 +134,9 @@ fi
 integrations=()
 for dir in "${claude_dirs[@]}"; do
   settings claude "$dir" "${parts[@]}"
+  mkdir -p "$HOME/$dir/agents"
+  copy_missing "$HERE/config/claude-explore.md" "$HOME/$dir/agents/Explore.md"
+  integrations+=("explore-$dir")
   if selected ponytail && [ "$dir" = .claude-max ]; then
     copy_missing "$HERE/config/ponytail-statusline.sh" "$HOME/$dir/ponytail-statusline.sh"
   fi
