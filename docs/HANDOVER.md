@@ -11,6 +11,8 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
+2026-12-09 (night): open task handed to Codex (usage saving for Codex, like the Claude advisor): `docs/prompts/2026-12-09-codex-usage-saving.md`.
+
 2026-12-09 (evening): **Codex on Pro $100** (owner): verified with one tiny `codex exec`; nothing in the setup changed. Revisit the Codex default model after a week (BACKLOG).
 
 2026-12-09 (later): **Reviews only when they pay** (owner): rule text in `bin/agent-usage` (Cross-model review, building helpers, Taking over, handoff prompt), README, map and MODEL-ROUTES updated; see PROGRESS decision for the undo.
