@@ -11,6 +11,8 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
+2026-12-09 (20:07, Claude Sonnet 5.5 and GPT-6.2 Astra): corrected the coordinator's instruction to route before reading the plan. It now scopes workers from the checkout and specification and dispatches corrected work after a scope correction. Resumed the original RailRiders Part 4 thread with its live-operation approvals intact.
+
 2026-12-09 (19:54, Claude Sonnet 5.5 in Claude Code and GPT-6.2 Sol in Codex): added shared guidance for responding to the purpose of a request, using the shortest complete path and supplying the result the owner needs.
 
 2026-12-09 (19:50, Claude Sonnet 5.5 in Claude Code and GPT-6.2 Sol in Codex): limited brevity to progress updates. Final handoffs explain and link deliverables, show the visuals created during the task, report verification, and state what comes next. GPT-5.6 Luna delegated the matched partial-install trial to Sonnet and verified the result. The trial patch remains in its worktree.

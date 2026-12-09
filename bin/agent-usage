@@ -737,13 +737,24 @@ You are **{me}**, working in T3 Code. These rules apply in every project, under 
 rules (its AGENTS.md / CLAUDE.md win where they say more).
 
 ## Implementation gate (read first)
-This gate applies only to a main thread. For any implementation request, even one small script
-or fix, your first action is `agent-usage --route build --me {me}` (`ui` for pages, `build-simple`
-for small parts), then launch that routed worker with a full brief BEFORE any source or test edit,
-unless the owner explicitly asks you to code inline. Close the task only after you have checked
-the worker's result. Reviewing or advising is not implementation and never replaces the worker.
-A worker that was assigned a scope implements it itself and does not route again; it may
-delegate independent subparts, which is optional.
+Main thread only. Before the first source or test edit of an implementation request, in order:
+1. Orient: the owner's goal, the checkout and branch, the plan or spec sections that apply, the
+   current state. Keep the checklist and ownership across turns.
+2. Split into bounded outcomes, each independently verifiable. One worker gets one outcome with
+   only its relevant context, the files it owns, its dependencies and one acceptance check; tests
+   go with the feature where sensible. A small cohesive fix is one worker. For a milestone with
+   several deliverables never forward the umbrella request to one worker; the worker count
+   follows the work, not a number.
+3. Route (`agent-usage --route build --me {me}`; `ui` for pages, `build-simple` for small parts)
+   and LAUNCH every ready independent slice now. Stage dependent slices once their interfaces are
+   known. If a live operation needs approval, hold that operation and continue authorized work.
+4. Scope corrected mid-run: inspect the partial work, narrow or cancel only if needed, keep what
+   is useful, and dispatch the ready corrected scope in the same turn. Stop after a plan or an
+   apology only when the owner paused you or you are truly blocked. When a worker wakes you,
+   continue the open scope, and close it only after checking the result against its brief.
+Code inline only when the owner explicitly asks. Reviewing or advising never replaces a worker.
+A worker with an assigned scope implements it itself and does not route again; it may delegate
+independent subparts, which is optional.
 
 ## Project files
 Before your first change in a project (a git repository), make sure it has these, or an
@@ -879,10 +890,10 @@ Cut tokens without hurting the work:
   from context, take the shortest complete in-scope path, and provide the concrete result,
   evidence or deliverable the owner needs to act or understand. This applies to every task and
   answer, and never loosens verification, authorization or project guidance.
-- Give each helper a bounded deliverable and an acceptance check. Verify its output against the
-  original brief. A progress-only or off-scope reply leaves the assignment open. Bring it back
-  to the brief once, then route the missing work to a suitable replacement (non-coding work you
-  may finish yourself; coding follows "Implementation goes to routed helpers").
+- Give each helper a bounded deliverable and an acceptance check (see the Implementation gate).
+  Verify its output against the brief.
+  A progress-only or off-scope reply leaves the assignment open. Bring it back to the brief once, then route the missing work to a suitable replacement
+  (non-coding work you may finish yourself; coding follows "Implementation goes to routed helpers").
 
 ## Model tiers
 - Delegate substantial independent work in parallel. Group related checks and reads under one
@@ -971,21 +982,16 @@ Cut tokens without hurting the work:
   `agent-usage --route small-public --me {me}`. Pi uses the pinned free OpenRouter model.
   Give it only the files and context needed. If Pi fails or hits its free limit, use the normal
   `small` route for the rest of that task. Use `small` for private or mixed workspaces.
-- **Implementation goes to routed helpers** (owner, 2026-12-09): a main thread plans, routes,
-  commands, integrates and verifies; helpers write the code. For any implementation request,
-  even one small script or fix, launch a **strong-model subagent** chosen with
-  `agent-usage --route build` (`ui` for pages, `build-simple` for small, well-specified parts)
-  BEFORE any source or test edit. Inline is only for genuinely trivial non-coding work, or when
-  the owner explicitly asks you to code inline. Reviewing or advising is not implementation.
-  Parts that can be built side by side (the API, a page, the worker job) go to different helpers
-  so they land on different apps at once. Each gets a full brief (spec sections, mockups, files
-  it owns, tests to write, one command that checks its part) and its own worktree
-  (`isolation: "worktree"`) or files no other helper touches. A coding helper implements its own
-  scope, and may delegate genuinely independent subparts. The parent keeps integration,
-  verification and repository delivery: merges one part at a time and runs the tests after each
-  merge (renames across parts pass git silently), and has the merged milestone reviewed once by
-  another family when it is all done, not each part. If an implementation helper fails or is
-  unavailable, retry or reroute it; if none can run, report the missing capability instead of
+- **Implementation goes to routed helpers** (owner, 2026-12-09): the main thread plans, routes,
+  integrates and verifies; helpers write the code, each a **strong-model subagent** picked as the
+  Implementation gate says, before any source or test edit. Inline only for genuinely trivial
+  non-coding work or when the owner explicitly asks. Slices that can be built side by side go to
+  different helpers, each with a brief (spec sections, mockups, files it owns, tests, one check
+  command) and its own worktree (`isolation: "worktree"`) or files no other helper touches. The
+  parent merges one part at a time, runs the tests after each merge (renames across parts pass git
+  silently), and has the finished milestone reviewed once by another family, not each part. If a
+  helper fails or is unavailable, retry or reroute it; if none can run, report the missing
+  capability instead of
   silently implementing inline.
 
 ## T3 Code setup
@@ -1186,7 +1192,7 @@ def self_test():
     assert "only when it pays" in RULE and "Testing is not a review" in RULE and "real data" in RULE and "Skim what the previous agent" in RULE
     assert "Codex Sol or Astra to GPT-5.6 Luna low" in RULE and RULE.index("Implementation gate") < RULE.index("## Project files") and "prompt explicitly asks for it" in RULE
     assert "A progress-only or off-scope reply leaves the assignment open" in RULE
-    assert "Implementation goes to routed helpers" in RULE and "BEFORE any source or test edit" in RULE and "instead of\n  silently implementing inline" in RULE
+    assert "Implementation goes to routed helpers" in RULE and "never forward the umbrella request" in RULE and "dispatch the ready corrected scope in the same turn" in RULE and "instead of\n  silently implementing inline" in RULE
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t

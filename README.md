@@ -84,8 +84,9 @@ and check delegated work against its brief before calling it done. [Advisor work
 | `build-simple` | GLM-5.3 · GPT-6.2 Sol · Gemini 4 Neon | Sonnet 5.5 |
 
 Why each model, plus limits and sources: [MODEL-ROUTES](docs/MODEL-ROUTES.md).
-The main thread assigns implementation before source or test edits, then integrates and
-verifies what the helpers produce. A small script still gets an implementation helper.
+The coordinator reads the relevant plan, keeps the milestone checklist, and assigns one
+verifiable outcome per worker. It launches independent work together and integrates each
+result before starting work that depends on it. A small script can use one worker.
 Use `agent-usage --route small-public` for small tasks whose inputs and workspace can be shared.
 Pi must be ready in T3. Private work uses the normal `small` route.
 

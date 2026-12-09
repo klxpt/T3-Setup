@@ -51,9 +51,8 @@ rate limit, reroute the remaining small task without Pi (`--route small` or `--s
 
 ## Implementation ownership
 
-- The main thread picks `build`, `build-simple`, or `ui` and launches the implementation
-  helper before source or test edits. Give the helper an owned file scope and an acceptance
-  check. One small script can go to one helper. A review or advisor call does not count.
+- Before routing, the main thread checks the plan and checkout, then identifies outcomes and dependencies. Route each ready outcome through `build`, `build-simple` or `ui`. A worker gets the relevant paths, the files it owns, and a check for its deliverable. A small cohesive fix can use one worker.
+- After a scope correction, inspect partial changes, preserve useful work, and dispatch the corrected assignments in the same turn. Keep approvals attached to the operations that require them.
 - Helpers implement their assigned work and can delegate independent pieces. The main thread
   integrates the result and runs the final checks. If a helper fails, retry or reroute.
   Inline coding requires an explicit request from the owner.

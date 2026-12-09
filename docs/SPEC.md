@@ -28,6 +28,6 @@ and per-provider authentication.
   request a different main-thread model. Automatic main and helper routes exclude GPT-6 Luna.
 - An available Pi instance can handle public or synthetic small helper tasks on a pinned
   free OpenRouter model. This route falls back to the standard small-task route.
-- Main threads plan, assign, integrate, and verify implementation. They launch a routed helper
-  before source or test edits, including for a single small fix. The owner can request inline
+- Main threads plan, assign, integrate, and verify implementation. They inspect the plan and current checkout before routing. Each worker owns
+  one verifiable outcome. Launch independent outcomes together and sequence dependent work. The owner can request inline
   coding explicitly.
