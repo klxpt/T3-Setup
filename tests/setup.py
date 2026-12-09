@@ -63,6 +63,33 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(claude["t3"]["instanceId"], "claude_pro")
         self.assertEqual(claude["usage"], {"type": "none"})
 
+    def test_providers_migrate_managed_neon_medium_and_keep_custom_routes(self):
+        path = self.home / ".config/agent-usage/providers.json"
+        path.parent.mkdir(parents=True)
+        sibling = {"name": "antigravity-claude", "t3": {
+            "instanceId": "antigravity", "model": "claude-opus-5-5", "options": {"thought_level": "high"}}}
+
+        def migrate(t3):
+            path.write_text(json.dumps({"providers": [{"name": "antigravity", "t3": t3}, sibling]}))
+            for _ in range(2):  # install.sh runs setup twice; the migration must stay idempotent
+                self.run_setup("providers", str(self.home / "rules.json"), "antigravity")
+            return json.loads(path.read_text())["providers"]
+
+        managed = migrate({"instanceId": "antigravity", "model": "gemini-4-neon",
+                           "options": {"thought_level": "medium"}})
+        self.assertEqual(managed[0]["t3"], {"instanceId": "antigravity", "model": "gemini-4-hydrogen",
+                                            "options": {"thought_level": "medium"}})
+        self.assertEqual(managed[1]["t3"], sibling["t3"])  # an ordinary sibling is left alone
+        for custom in ({"instanceId": "antigravity", "model": "gemini-4-neon", "options": {"thought_level": "high"}},
+                       {"instanceId": "antigravity", "model": "gemini-4-carbon"}):
+            with self.subTest(model=custom["model"], options=custom.get("options")):
+                kept = migrate(custom)
+                self.assertEqual(kept[0]["t3"], custom)  # only the previous managed default migrates
+                self.assertEqual(kept[1]["t3"], sibling["t3"])
+        path.unlink()
+        self.run_setup("providers", str(self.home / "rules.json"), "antigravity")
+        self.assertEqual(json.loads(path.read_text())["providers"][0]["t3"], managed[0]["t3"])
+
     def test_codex_defaults_on_clean_home(self):
         self.run_setup("codex-defaults", "write")
         path = self.home / ".codex/config.toml"

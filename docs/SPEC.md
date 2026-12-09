@@ -1,6 +1,6 @@
 # T3-Setup specification
 
-Version 6 · 2026-12-09
+Version 7 · 2026-12-09
 
 T3-Setup rebuilds the owner’s T3 Code environment on a Linux development account.
 [README](../README.md) defines the tooling and quota handoff behavior. The [VPS
@@ -26,6 +26,12 @@ and per-provider authentication.
 - Prefer Claude Code Sonnet 5.5 medium with its built-in Opus advisor for new main threads.
   The first eligible fallback is Codex GPT-5.6 Luna at low effort and Standard speed. Route scoped work and advice to suitable worker models. The prompt can
   request a different main-thread model. Automatic main and helper routes exclude GPT-6 Luna.
+- Ordinary workers use the routine build tiers. Reserve Neon for hard builds or advice, Sol for
+  advice and specialist work, and Astra for explicitly exceptional builds. Regular Gemini
+  handoffs use Hydrogen medium.
+- Review each integrated implementation with a different provider and model family from
+  every author. Record the reviewed revision so the PR can reuse it. If the independent
+  route is empty, the review remains pending.
 - An available Pi instance can handle public or synthetic small helper tasks on a pinned
   free OpenRouter model. This route falls back to the standard small-task route.
 - Main threads plan, assign, integrate, and verify implementation. They inspect the plan and current checkout before routing. Each worker owns

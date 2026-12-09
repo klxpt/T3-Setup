@@ -146,6 +146,12 @@ def providers(rules_path, parts):
             target = existing[name]["t3"]
             target["model"] = provider["t3"]["model"]
             target["options"] = {**(target.get("options") or {}), **provider["t3"]["options"]}
+        elif name == "antigravity" and (existing[name]["t3"].get("model"),
+                                        existing[name]["t3"].get("options")) == (
+                "gemini-4-neon", {"thought_level": "medium"}):
+            # Migrate the previous managed Gemini route; custom models and efforts stay.
+            existing[name]["t3"]["model"] = provider["t3"]["model"]
+            existing[name]["t3"]["options"] = provider["t3"]["options"]
         elif name == "claude":
             rules = existing[name].setdefault("rules", [])
             rules.extend(rule for rule in provider["rules"] if rule not in rules)

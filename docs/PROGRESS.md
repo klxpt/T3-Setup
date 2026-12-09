@@ -8,6 +8,7 @@
 - [x] Add an opt-in scratch cleanup pilot and verify it against temporary task fixtures.
 
 ## Decisions
+- 2026-12-09 · Prefer routine build models, explicitly escalate hard work (including Astra), reserve Neon for hard builds and advice, and require an independent final review of integrated code. Supersedes earlier build and review defaults (owner, 2026-12-09).
 - 2026-12-09 · Prefer Sonnet 5.5 with the native Opus advisor for main threads and GPT-5.6 Luna low as first fallback (owner, 2026-12-09).
 - 2026-12-09 · Assign all coding to implementation helpers before edits. The main thread briefs, integrates and verifies, including for small scripts. A review alone cannot satisfy delegation. Inline coding requires an explicit owner request (owner, 2026-12-09).
 - 2026-12-09 · Retire GPT-6 Luna from automatic main and helper routes after early stops and scope drift. Use Sol medium by default and leave GPT-5.6 Luna available for manual trials. Require every agent to finish the requested deliverable on the intended branch and verify helper results (owner, 2026-12-09).
@@ -34,6 +35,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-09 · Split routine, hard and exceptional build routes, moved normal Gemini handoffs to Hydrogen, and required author-provider and family exclusions for review. See [workflow findings](WORKFLOW-REVIEW.md).
 - 2026-12-09 · Added an on-demand delegation report and aggregate JSON export using existing T3 history. The workflow adds no per-turn instrumentation.
 - 2026-12-09 · Put nested delegation permission in eligible worker briefs and clarified the build-simple route. Verified a Sonnet-to-DeepSeek delegation end to end.
 - 2026-12-09 · Moved permission inheritance into the rules for all delegated work. Verified that the replacement RailRiders verdict worker inherited full-access and completed shell commands after the original auto-mode worker was interrupted.

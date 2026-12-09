@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>How the T3 Code setup works · 2026-12-08</title>
+<title>How the T3 Code setup works · 2026-12-09</title>
 <style>
 :root {
   --font-sans: 'DejaVu Sans', sans-serif;
@@ -371,7 +371,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 <div class="top">
   <div class="top-left">
     <h1>How the T3 Code setup works</h1>
-    <span class="meta">rebuilt from github.com/klxpt/T3-Setup · one rule template, multi-provider rotation &amp; cross-family review · 2026-12-08</span>
+    <span class="meta">rebuilt from github.com/klxpt/T3-Setup · one rule template, multi-provider rotation &amp; cross-family review · 2026-12-09</span>
   </div>
   <div class="legend">
     <span class="lg"><span class="dot" style="background:var(--chart-1)"></span>Claude</span>
@@ -420,8 +420,8 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         <div class="step">
           <div class="num">3</div>
           <div class="card k3">
-            <div class="t">Antigravity · Gemini 4 Neon ⇄ Claude Opus 5.5</div>
-            <div class="m">Two billing pools in one app (<code>antigravity</code> &amp; <code>antigravity-claude</code>).</div>
+            <div class="t">Antigravity · Gemini 4 Hydrogen ⇄ Claude Opus 5.5</div>
+            <div class="m">Two billing pools in one app (<code>antigravity</code> &amp; <code>antigravity-claude</code>); Hydrogen is the default Gemini main model.</div>
             <div class="pills"><span class="pill">thought medium → high</span><span class="pill w">hands off at 95%</span><span class="pill">pre-commit --check (no hooks)</span></div>
           </div>
         </div>
@@ -467,7 +467,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         <div class="card k4">
           <div class="t">Safety net: 2-minute limit watchdog</div>
           <div class="m">
-            <code>agent-usage-watchdog.timer</code> checks <code>~/Projects/*/</code> every 2 min for failed top-level threads (&lt;24h, unsettled). <b>Uncaught quota/429:</b> marks provider full 1h; spawns a cheap helper on another free app (<code>Haiku 5.5</code> → <code>Hydrogen</code> → <code>Sol low</code> → <code>OpenCode free</code>) to reconfigure &amp; resume <b>the same thread</b> and settle itself. <b>Other error:</b> 1st try retries same provider; 2nd switches to next free provider; 3rd leaves it for the owner (2 tries/day).
+            <code>agent-usage-watchdog.timer</code> checks <code>~/Projects/*/</code> every 2 min for failed top-level threads (&lt;24h, unsettled). <b>Uncaught quota/429:</b> marks provider full 1h; spawns a cheap helper on another free app (<code>Haiku 5.5</code> → <code>Hydrogen</code> → <code>Luna low</code> → <code>OpenCode free</code>) to reconfigure &amp; resume <b>the same thread</b> and settle itself. <b>Other error:</b> 1st try retries same provider; 2nd switches to next free provider; 3rd leaves it for the owner (2 tries/day).
           </div>
         </div>
       </div>
@@ -550,7 +550,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
     <section>
       <h2>4 · Task routing table &amp; turn-taking (<code>agent-usage --route</code>)</h2>
-      <p class="sub">New 2026-12-08: spreads helpers, builders and reviewers across all 3 paid subscriptions instead of draining one.</p>
+      <p class="sub">Updated 2026-12-09: routine work uses Sonnet / Luna 5.6 / Hydrogen; stronger tiers are explicit, and reviewers are excluded by author provider and family.</p>
 
       <div class="card k1" style="margin-bottom:10px">
         <div class="t">Routed workers own implementation</div>
@@ -558,10 +558,11 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
       </div>
 
       <div class="card k2">
-        <div class="t">How <code>agent-usage --route &lt;task&gt; --me &lt;you&gt; [--not &lt;family&gt;]</code> picks a model</div>
+        <div class="t">How <code>agent-usage --route &lt;task&gt; --me &lt;you&gt; [--skip &lt;provider&gt;] [--not &lt;family&gt;]</code> picks a model</div>
         <div class="m">
           • <b>Equal-fit tiers + round-robin turns:</b> inside the first tier with a free provider, calls <b>take turns</b> (counter per task in <code>~/.cache/agent-usage/routes.json</code>) so Claude, Codex &amp; Antigravity quotas all get used.<br>
-          • <b>Threshold &amp; caller rule:</b> skips providers ≥ threshold; your own app (<code>--me</code>) gets a turn <b>only when nothing else in that tier is free</b>. Main threads stay put (use <b>Fable 5.2</b> when stuck, <b>Astra</b> for hardest cross-service work).
+          • <b>Threshold &amp; caller rule:</b> skips providers ≥ threshold; your own app (<code>--me</code>) gets a turn <b>only when nothing else in that tier is free</b>. <code>--skip</code> also excludes a provider a subagent just stopped on. Main threads stay put: <b>Fable 5.2</b> when stuck, <b>Astra</b> only on explicit <code>build-hardest</code> (cross-service or high-risk work).<br>
+          • <b>Reviews:</b> <code>--route review --skip &lt;author providers&gt; --not &lt;author families&gt;</code> requires both lists (families: <code>claude|gpt|gemini|other</code>); sibling pools on the same driver are excluded too. No eligible reviewer → review stays pending.
         </div>
       </div>
 
@@ -574,15 +575,27 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         </tr>
         <tr>
           <td><code>plan</code></td>
-          <td><span class="tag-c">Opus 5.5</span> high · <span class="tag-x">GPT-6.2 Astra</span> med</td>
-          <td><span class="tag-g">Gemini 4 Carbon</span> high</td>
-          <td>Architecture &amp; work split (planner+exec: 69.7 vs 58.4 TB2)</td>
+          <td><span class="tag-x">GPT-6.2 Sol</span> high</td>
+          <td><span class="tag-c">Opus 5.5</span> high · <span class="tag-g">Gemini 4 Carbon</span> high</td>
+          <td>Routine plan &amp; work split (planner+exec: 69.7 vs 58.4 TB2)</td>
         </tr>
         <tr>
           <td><code>build</code></td>
-          <td><span class="tag-c">Sonnet 5.5</span> med (Opus advisor) · <span class="tag-x">GPT-6.2 Sol</span> med · <span class="tag-g">Gemini 4 Neon</span> high</td>
+          <td><span class="tag-c">Sonnet 5.5</span> med (Opus advisor) · <span class="tag-x">GPT-5.6 Luna</span> med · <span class="tag-g">Gemini 4 Hydrogen</span> med</td>
           <td>—</td>
-          <td>Feature parts across 3 apps (Sol ≈ Astra at 1/5 cost)</td>
+          <td>Ordinary implementation: a testable outcome, routine tier</td>
+        </tr>
+        <tr>
+          <td><code>build-hard</code></td>
+          <td><span class="tag-c">Opus 5.5</span> high · <span class="tag-x">GPT-6.2 Sol</span> high · <span class="tag-g">Gemini 4 Neon</span> high</td>
+          <td>—</td>
+          <td>Escalate on evidence: tricky multi-file logic, security/money/data, failed routine attempt</td>
+        </tr>
+        <tr>
+          <td><code>build-hardest</code></td>
+          <td><span class="tag-x">GPT-6.2 Astra</span> high</td>
+          <td>—</td>
+          <td>Explicit only: cross-service or high-risk work, blocker <code>build-hard</code> could not clear</td>
         </tr>
         <tr>
           <td><code>debug</code></td>
@@ -592,9 +605,21 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         </tr>
         <tr>
           <td><code>review</code></td>
-          <td><span class="tag-x">GPT-6.2 Astra</span> med · <span class="tag-c">Opus 5.5</span> high · <span class="tag-g">Gemini 4 Carbon</span> high</td>
-          <td>—</td>
-          <td>Always <code>--not &lt;author family&gt;</code> (+6–12% bugs caught)</td>
+          <td><span class="tag-x">GPT-6.2 Sol</span> high</td>
+          <td><span class="tag-c">Opus 5.5</span> high · <span class="tag-g">Gemini 4 Carbon</span> high</td>
+          <td>One independent review per integrated revision: <code>--skip</code> author providers + <code>--not</code> author families (+6–12% bugs caught)</td>
+        </tr>
+        <tr>
+          <td><code>advisor</code></td>
+          <td><span class="tag-x">GPT-6.2 Sol</span> med</td>
+          <td><span class="tag-c">Opus 5.5</span> med</td>
+          <td>One bounded decision; on Claude use its native Opus advisor once</td>
+        </tr>
+        <tr>
+          <td><code>advisor-hard</code></td>
+          <td><span class="tag-g">Gemini 4 Neon</span> high · <span class="tag-x">GPT-6.2 Sol</span> high</td>
+          <td><span class="tag-c">Opus 5.5</span> high</td>
+          <td>One hard decision that merits stronger reasoning</td>
         </tr>
         <tr>
           <td><code>ui</code></td>
@@ -611,13 +636,13 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         <tr>
           <td><code>tests</code></td>
           <td><span class="tag-o">DeepSeek V4.1 Flash</span> (Go)</td>
-          <td><span class="tag-g">Hydrogen</span> med · <span class="tag-c">Sonnet 5.5</span> · <span class="tag-x">Sol</span> low</td>
+          <td><span class="tag-g">Hydrogen</span> med · <span class="tag-c">Sonnet 5.5</span> · <span class="tag-x">Luna</span> low</td>
           <td>Run &amp; fix tests: cheap/fast 1st; Sonnet 70.6% TB4</td>
         </tr>
         <tr>
           <td><code>research</code></td>
           <td><span class="tag-o">DeepSeek V4.1 Flash</span> · <span class="tag-o">Qwen3.7 Plus</span> (Go)</td>
-          <td><span class="tag-g">Hydrogen</span> med · <span class="tag-x">GPT-6.2 Sol</span> low → <span class="tag-c">Haiku 5.5</span></td>
+          <td><span class="tag-g">Hydrogen</span> med · <span class="tag-x">Luna</span> low → <span class="tag-c">Haiku 5.5</span></td>
           <td>Long logs, docs &amp; lookups (1M context models first)</td>
         </tr>
         <tr>
@@ -629,24 +654,24 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         <tr>
           <td><code>small</code></td>
           <td><span class="tag-o">DeepSeek V4.1 Flash</span> · <span class="tag-o">Qwen3.8 Flash</span> (Go)</td>
-          <td><span class="tag-c">Haiku 5.5</span> low · <span class="tag-x">Sol</span> low · <span class="tag-g">Hydrogen</span> low</td>
+          <td><span class="tag-c">Haiku 5.5</span> low · <span class="tag-x">Luna</span> low · <span class="tag-g">Hydrogen</span> low</td>
           <td>Small precise fixes, classification &amp; log triage</td>
         </tr>
         <tr>
           <td><code>docs</code></td>
           <td><span class="tag-o">Hy4 Flash</span> (Go)</td>
-          <td><span class="tag-g">Hydrogen</span> · <span class="tag-x">Sol</span> low → <span class="tag-c">Haiku 5.5</span></td>
+          <td><span class="tag-g">Hydrogen</span> · <span class="tag-x">Luna</span> low → <span class="tag-c">Haiku 5.5</span></td>
           <td>Notes, READMEs, summaries, commit messages</td>
         </tr>
         <tr>
           <td><code>second-review</code></td>
           <td><span class="tag-o">DeepSeek V4.1 Flash</span> · <span class="tag-o">GLM-5.3 Flash</span> (Go)</td>
-          <td><span class="tag-c">Sonnet 5.5</span> · <span class="tag-x">Sol</span> low · <span class="tag-g">Hydrogen</span></td>
+          <td><span class="tag-c">Sonnet 5.5</span> · <span class="tag-x">Luna</span> low · <span class="tag-g">Hydrogen</span></td>
           <td>Cheap extra opinion on top of the main review</td>
         </tr>
         <tr>
           <td><code>build-simple</code></td>
-          <td><span class="tag-o">GLM-5.3</span> · <span class="tag-x">GPT-6.2 Sol</span> · <span class="tag-g">Gemini 4 Neon</span></td>
+          <td><span class="tag-o">GLM-5.3</span> · <span class="tag-x">GPT-5.6 Luna</span> med · <span class="tag-g">Gemini 4 Hydrogen</span> med</td>
           <td><span class="tag-c">Sonnet 5.5</span> med</td>
           <td>Small, well-specified build parts</td>
         </tr>
@@ -659,7 +684,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         </div>
         <div class="card k2">
           <div class="t">Codex windows</div>
-          <div class="m">Weekly allowance on this Pro $100 account. The default coordinator uses Standard speed and low effort.</div>
+          <div class="m">Weekly allowance on this Pro $100 account. Luna low runs the coordinator at Standard speed and is the quota fallback / switch helper.</div>
         </div>
         <div class="card k3">
           <div class="t">Antigravity pools</div>
@@ -674,15 +699,15 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
       <div class="grid2">
         <div class="card k1">
           <div class="t">1. Split &amp; route across apps</div>
-          <div class="m">The main agent plans, routes, integrates and verifies. Launch implementation workers via <code>--route build</code>, <code>build-simple</code> or <code>ui</code>. Give each file one owner and omit secrets from briefs.</div>
+          <div class="m">The main agent plans, routes, integrates and verifies. Launch implementation workers via <code>--route build</code>, <code>build-simple</code> or <code>ui</code>; escalate to <code>build-hard</code> / <code>build-hardest</code> only on evidence. Give each file one owner and omit secrets from briefs.</div>
         </div>
         <div class="card k3">
           <div class="t">2. Own worktree &amp; 1 check cmd</div>
           <div class="m">Each builder runs in <code>isolation: "worktree"</code> (own branch) with a full brief: spec sections, mockups, owned files, tests &amp; <b>1 check command</b>. Early check: <code>git merge-tree</code>.</div>
         </div>
         <div class="card k5">
-          <div class="t">3. Cross-family review</div>
-          <div class="m"><b>Only when it pays</b> (after a big implementation, before a PR, security/money/data code, when stuck): one review by a <b>different model family</b> (<code>--route review --not claude|gpt|gemini</code>) ≥ author's strength, in a fresh context with the code (not your conclusions). Tests with real data always run at the end. Cheap <code>second-review</code> on Go only at the first two; a <b>cheap model's review is never the last</b>: a stronger one (Claude, Codex or Antigravity, high effort) always follows.</div>
+          <div class="t">3. One final review per integrated revision</div>
+          <div class="m"><b>Every finished implementation, including a small fix</b>, gets one independent review of the completed code before its PR: record the reviewed commit SHA and <b>reuse that same SHA at PR time</b>; only changes added after it need another look. Exclude every author provider with <code>--skip</code> and every author family with <code>--not</code> (<code>claude|gpt|gemini|other</code>), so no <code>--me</code>; reviewer is a different family, ≥ author's strength, fresh context with the code (not your conclusions). Run real-data tests. An optional cheap <code>second-review</code> on Go is extra input only — it does <b>not</b> trigger a second strong review of the same revision.</div>
         </div>
         <div class="card k2">
           <div class="t">4. Merge one part at a time</div>
@@ -704,8 +729,8 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
           <div class="m">1M context: long files, docs/logs, web search, screenshots.</div>
         </div>
         <div class="card k2">
-          <div class="t">③ Codex GPT-6.2 Sol</div>
-          <div class="m"><code>low</code> effort: research synthesis, review, light coding w/ tools.</div>
+          <div class="t">③ Codex GPT-5.6 Luna</div>
+          <div class="m"><code>low</code> effort: research synthesis, switch helper, light coding w/ tools; Sol high only for plan/review and hard tiers.</div>
         </div>
         <div class="card k1">
           <div class="t">④ Claude Haiku 5.5</div>
@@ -764,7 +789,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
           <div class="card k2"><div class="t">Routine</div><div class="m">Quick questions, small fixes</div><div class="pills"><span class="pill">effort low / medium</span></div></div>
           <div class="card k4"><div class="t">Harder</div><div class="m">Build, multi-file bugs, security, review</div><div class="pills"><span class="pill w">raise effort to high</span></div></div>
           <div class="card k1"><div class="t">Stuck / unsure</div><div class="m">Hardest problem parts (log in notes)</div><div class="pills"><span class="pill">Claude Fable 5.2 (Max)</span></div></div>
-          <div class="card k3"><div class="t">Cross-service</div><div class="m">Hardest multi-service work</div><div class="pills"><span class="pill">GPT-6.2 Astra</span></div></div>
+          <div class="card k3"><div class="t">Cross-service</div><div class="m">Explicit hardest work: <code>build-hardest</code></div><div class="pills"><span class="pill">GPT-6.2 Astra high</span></div></div>
         </div>
       </div>
 

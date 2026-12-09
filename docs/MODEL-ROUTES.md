@@ -14,8 +14,7 @@ source.
   nothing else in the tier is free, because its main thread already uses that pool.
 - A provider with a recent watchdog-recorded hard limit is skipped until the cooldown expires,
   even if its usage meter reports room.
-- `--not claude|gpt|gemini` keeps a review away from the author's model family; `--skip <provider>`
-  counts a provider as full (a subagent just stopped there on a usage limit).
+- Reviews require both author lists, e.g. `--route review --skip claude,codex --not claude,gpt`. Use `other` for model families outside Claude, GPT and Gemini. The router excludes sibling billing pools on the same driver. An empty eligible set leaves review pending. On a worker retry `--skip` can exclude the provider that just failed.
 - The limit watchdog sees only main threads: the parent agent continues a subagent that stopped
   in the same child thread to keep its worktree. Reuse context for a same-model retry. For a model
   change, configure the child, then send a fresh-context continuation with the remaining task,
@@ -29,21 +28,24 @@ source.
 
 | Task | Tier 1 (in turns) | Then | Why |
 |---|---|---|---|
-| plan | Opus 5.5 high · GPT-6.2 Astra medium | Gemini 4 Carbon high | The planner decides the result: orchestrator + executor beat the executor alone, 69.7 vs 58.4 on Terminal-Bench 2.0 (Blackbox) |
-| build | Sonnet 5.5 medium (Opus 5.5 advisor) · GPT-6.2 Sol medium · Gemini 4 Neon high | - | Comparable everyday coding: Sonnet 5.5 does the work at half Opus's token price and consults Opus 5.5 at decision points (advisor, 2026-12-09); Sol is OpenAI's Codex default, within 0.5 points of Astra on FrontierCode 2.0 at one fifth of the cost; Neon is Gemini's agentic all-rounder (Terminal-Bench 4.1 65.2 %) |
-| advisor | GPT-6.2 Sol medium · Gemini 4 Neon high | - | A scoped, read-only recommendation when a wrong decision would cause rework |
+| plan | GPT-6.2 Sol high | Opus 5.5 high · Gemini 4 Carbon high | Use for a separate, consequential planning decision |
+| build | Sonnet 5.5 medium · GPT-5.6 Luna medium · Gemini 4 Hydrogen medium | — | Normal implementation with a testable outcome |
+| build-hard | Opus 5.5 high · GPT-6.2 Sol high · Gemini 4 Neon high | — | Difficult multi-file logic, consequential failure modes or a demonstrated blocker |
+| build-hardest | GPT-6.2 Astra high | — | Explicit choice for exceptional cross-service risk or a hard blocker |
+| advisor | GPT-6.2 Sol medium | Opus 5.5 medium | One bounded decision. On Claude use native Opus once |
+| advisor-hard | Gemini 4 Neon high · GPT-6.2 Sol high | Opus 5.5 high | One difficult decision that merits stronger reasoning |
 | debug | GPT-6.2 Astra high · Opus 5.5 high · Gemini 4 Carbon high | - | The deepest reasoner of each family |
-| review | GPT-6.2 Astra · Opus 5.5 high · Gemini 4 Carbon high | - | A reviewer at least as strong as the author, from another family. Greptile: Opus 4.7 found 53.7 % of bugs in its own family's code vs 60.0 % in another's; GPT 5.5 went from 50.5 % to 62.0 % |
+| review | GPT-6.2 Sol high | Opus 5.5 high · Gemini 4 Carbon high | Exclude every author provider and model family |
 | ui | Opus 5.5 high · Gemini 4 Carbon high | GPT-6.2 Astra | WebDev Arena: Claude leads (Fable 1838, Opus tops design-to-site), Carbon 1768, Astra-class 1764 |
 | spec | Fable 5.2 high · Gemini 4 Carbon high · GPT-6.2 Astra high | Opus 5.5 | The strongest reasoner of each family; no direct spec benchmark found |
-| tests | DeepSeek V4.1 Flash (OpenCode Go) | Gemini 4 Hydrogen · Sonnet 5.5 · GPT-6.2 Sol low | Cheap and fast: Bug Hunt 42.7 fixes (GLM-5.3 19.0), AA long-context 82.7-84.0 %, 206 tok/s, but very verbose. Sonnet: Terminal-Bench 4.0 70.6 %; Hydrogen: 57 % with a low quota cost |
-| research | DeepSeek V4.1 Flash · Qwen3.7 Plus (OpenCode Go) | Gemini 4 Hydrogen · GPT-6.2 Sol low, then Haiku 5.5 | DeepSeek is strong on long context (AA 82.7-84.0 %); Qwen3.7 Plus leads MRCR-v2 91.7 % and AA-LCR 73.0 %, but is weak at terminal work (Terminal-Bench 4.1 1.0 %). Hydrogen is fast and multimodal; Luna is the cheapest OpenAI model |
+| tests | DeepSeek V4.1 Flash (OpenCode Go) | Gemini 4 Hydrogen · Sonnet 5.5 · GPT-5.6 Luna low | Cheap and fast: Bug Hunt 42.7 fixes (GLM-5.3 19.0), AA long-context 82.7-84.0 %, 206 tok/s, but very verbose. Sonnet: Terminal-Bench 4.0 70.6 %; Hydrogen: 57 % with a low quota cost |
+| research | DeepSeek V4.1 Flash · Qwen3.7 Plus (OpenCode Go) | Gemini 4 Hydrogen · GPT-5.6 Luna low, then Haiku 5.5 | DeepSeek is strong on long context (AA 82.7-84.0 %); Qwen3.7 Plus leads MRCR-v2 91.7 % and AA-LCR 73.0 %, but is weak at terminal work (Terminal-Bench 4.1 1.0 %). Hydrogen is fast and multimodal; Luna is the cheapest OpenAI model |
 | visual | Gemini 4 Hydrogen · GPT-6.1 Terra | Sonnet 5.5 | Native multimodal. Terra is OpenAI's visual and computer-use model |
-| small | DeepSeek V4.1 Flash · Qwen3.8 Flash (OpenCode Go, in turns) | Haiku 5.5 low · GPT-6.2 Sol low · Gemini 4 Hydrogen low | Cheap and fast (206 tok/s), though very verbose, so it gets small, precise fixes; Haiku is weak at agentic work (Terminal-Bench 39 %) |
+| small | DeepSeek V4.1 Flash · Qwen3.8 Flash (OpenCode Go, in turns) | Haiku 5.5 low · GPT-5.6 Luna low · Gemini 4 Hydrogen low | Cheap and fast (206 tok/s), though very verbose, so it gets small, precise fixes; Haiku is weak at agentic work (Terminal-Bench 39 %) |
 | small-public | Pi · OpenRouter Muse Ember 1.1 free, low thinking | Normal `small` route | Low-cost helper for public or synthetic inputs in a shareable workspace |
-| docs | Hy4 Flash (OpenCode Go) | Gemini 4 Hydrogen · GPT-6.2 Sol low, then Haiku 5.5 | Concise (73.9M tokens on AA's run) and cheapest ($0.056/task), but weak at terminal work (Terminal-Bench 4.1 11.8 %) and low AA non-hallucination rate (7.6 %), so the main agent checks its docs |
-| second-review | DeepSeek V4.1 Flash · GLM-5.3 Flash (OpenCode Go, in turns) | Sonnet 5.5 · GPT-6.2 Sol low · Gemini 4 Hydrogen | Cheap extra opinions: DeepSeek finds many bugs (Bug Hunt 42.7 fixes); GLM-5.3 Flash is good all-round (SWE-bench 92.0 %, Vals) but slow to first token (64.8 s). A fourth-family opinion on top of the main review |
-| build-simple | GLM-5.3 (OpenCode Go) · GPT-6.2 Sol medium · Gemini 4 Neon high | Sonnet 5.5 | Small, well-specified parts; GLM-5.3 suits long sessions (SWE-bench Verified 95.4 %, Vals; Terminal-Bench 4.1 41.2 %). Turns spread them over Go, Codex and Antigravity |
+| docs | Hy4 Flash (OpenCode Go) | Gemini 4 Hydrogen · GPT-5.6 Luna low, then Haiku 5.5 | Concise (73.9M tokens on AA's run) and cheapest ($0.056/task), but weak at terminal work (Terminal-Bench 4.1 11.8 %) and low AA non-hallucination rate (7.6 %), so the main agent checks its docs |
+| second-review | DeepSeek V4.1 Flash · GLM-5.3 Flash (OpenCode Go, in turns) | Sonnet 5.5 · GPT-5.6 Luna low · Gemini 4 Hydrogen | Cheap extra opinions: DeepSeek finds many bugs (Bug Hunt 42.7 fixes); GLM-5.3 Flash is good all-round (SWE-bench 92.0 %, Vals) but slow to first token (64.8 s). A fourth-family opinion on top of the main review |
+| build-simple | GLM-5.3 (OpenCode Go) · GPT-5.6 Luna medium · Gemini 4 Hydrogen medium | Sonnet 5.5 medium | Bounded changes with a known interface and check |
 
 The `small-public` route checks Pi's T3 readiness, authentication and free model listing.
 Pi is a helper only. The router has no free-quota meter for OpenRouter. On a Pi error or
@@ -64,8 +66,8 @@ rate limit, reroute the remaining small task without Pi (`--route small` or `--s
 The preferred main thread is Claude Code Sonnet 5.5 medium with its built-in Opus advisor.
 Codex GPT-5.6 Luna low is the first fallback. A native consultation covers that decision.
 
-- Use GPT-5.6 Luna low at Standard speed to coordinate Codex main threads. Automatic routes exclude GPT-6 Luna. Use the small, research and tests routes for narrow tasks across providers. The build route can assign GPT-6.2 Sol medium when a helper needs to implement and verify a substantial part. A prompt can explicitly keep Sol or Astra in charge.
-- The worker closest to a decision can ask an advisor directly, including from a delegated thread if its runtime permits. Use `agent-usage --route advisor --me <provider>`. The route allows Sol and Neon only. A worker already consulting Claude's own advisor counts that consultation for the same decision. Formal reviews still follow the project's review rules.
+- Use GPT-5.6 Luna low at Standard speed to coordinate Codex main threads. Automatic routes exclude GPT-6 Luna. Use the small, research and tests routes for narrow tasks across providers. Ordinary Codex builds use Luna medium. Sol high and Astra high require the harder build routes. A prompt can explicitly keep Sol or Astra in charge.
+- The worker closest to a decision can ask an advisor directly, including from a delegated thread if its runtime permits. Use `agent-usage --route advisor --me <provider>`. Sol medium is first choice and Opus medium is its fallback. For hard decisions, use `advisor-hard`. A worker already consulting Claude's own advisor counts that consultation for the same decision. Formal reviews still follow the project's review rules.
 - Use a fresh brief (`delegate_task` with only the task text). Include one decision, the viable options, the smallest useful evidence, and file references at the relevant commit or worktree. Give each deliverable one owner. A helper can read an essential excerpt on demand, then return a recommendation, reason, and confirming check or missing evidence in a few bullets. Shared instructions and the helper's own reads still consume context.
 - Allow one advice call per decision across the thread tree, with no delegation by the advisor. If the route is unavailable, the child cannot delegate, or the evidence is insufficient, send the blocker to the parent for a decision. The worker applies the decision and verifies it against the acceptance check. These brief, call and response limits are agent instructions. Codex's native V1 depth setting does not cap V2 or T3 delegation. [Codex configuration source](https://github.com/openai/codex/blob/main/codex-rs/config/src/config_toml.rs)
 - Group work that shares evidence. Skip a model switch or separate agent for a trivial one-turn task. For substantive work, each cost-driven switch gets one attempt and one short continuation. Quota handoffs also start fresh; a watchdog continuation fetches the last unfinished request and the relevant handover notes, then reads older messages only when needed.
@@ -101,13 +103,13 @@ Capacity check (2026-12-08, from OpenCode's own token counts): all OpenCode traf
   - Carbon uses it fastest. Claude models in Antigravity have their own pool.
 
 ## When reviews run (owner, 2026-12-09)
-Reviews use the same limits as building, so they run only after a big implementation, as the deep review before a pull request, on security/money/data code, or when stuck; the cheap second opinion only on the first two. Every handoff gets a skim (diff + tests) instead of a full review. Tests with real data always run once at the end.
+Each finished implementation, including a small fix, gets one independent review of its integrated revision. Give the reviewer the code, acceptance criteria and relevant tests. Record the reviewed commit. When a PR adds changes after that commit, review the added changes. Run real-data tests where available. A cheap additional opinion is optional and a strong review must cover the release revision.
 
 ## Parallel building
 - One worktree and branch per part, with no shared files and one command that checks the part.
 - Merge one part at a time and run the tests after each merge: renames across parts pass git
   silently. Check early with `git merge-tree`.
-- Every part is reviewed by a model from another family.
+- The final reviewer checks the combined result, including the interfaces between parts.
 
 ## Sources
 - Anthropic Fable page: https://www.anthropic.com/claude/fable

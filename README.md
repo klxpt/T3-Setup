@@ -27,7 +27,7 @@ a usage limit nears, and pick the best-fitting model for every helper.
 | 🔄 | **Handoffs between providers** | Near a usage limit, the agent commits, pushes, writes a continuation prompt and switches **the same T3 thread** to the next free provider. |
 | 🏊 | **One pool of Claude accounts** | [teamclaude](https://github.com/KarpelesLab/teamclaude) puts every Claude Max/Pro account behind one local proxy and moves on at 98 %; the Anthropic API credit comes last. |
 | 🧭 | **Task routing** | `agent-usage --route <task>` picks a fitting helper and takes turns across subscriptions. The `small-public` route can use free Pi/OpenRouter. |
-| 🔍 | **Cross-family review** | A model from another family (Claude ↔ GPT ↔ Gemini) reviews only when it pays: after a big implementation, before a pull request (deep review), on security/money/data code or when stuck, not after every part. Tests with real data always run at the end. |
+| 🔍 | **Independent code review** | A reviewer from a different provider and model family checks the integrated implementation. A PR can reuse a review of its exact revision. |
 | 🐕 | **Limit watchdog** | Every 2 min it finds threads that stopped on a usage limit nobody caught and moves them to the next free provider. |
 | 📜 | **One rulebook for every agent** | `agent-usage --install` writes the same global rules into each agent's rule file from one template. |
 | 🪶 | **Ponytail everywhere** | Every agent writes the smallest complete change, at level *full*. |
@@ -68,23 +68,19 @@ and check delegated work against its brief before calling it done. [Advisor work
 
 <img src="docs/diagrams/routing.svg" alt="Task routing" width="100%">
 
-| Task | First pick (in turns) | Then |
+| Work | Route | Eligible first-tier workers |
 |---|---|---|
-| `plan` | Opus 5.5 high · GPT-6.2 Astra | Gemini 4 Carbon |
-| `build` | Sonnet 5.5 (Opus advisor) · GPT-6.2 Sol · Gemini 4 Neon | |
-| `debug` · `review` | GPT-6.2 Astra · Opus 5.5 high · Gemini 4 Carbon | |
-| `ui` | Opus 5.5 high · Gemini 4 Carbon | GPT-6.2 Astra |
-| `spec` | Fable 5.2 · Gemini 4 Carbon · GPT-6.2 Astra | Opus 5.5 |
-| `tests` | DeepSeek V4.1 Flash | Gemini 4 Hydrogen · Sonnet 5.5 · GPT-6.2 Sol |
-| `research` | DeepSeek V4.1 Flash · Qwen3.7 Plus | Gemini 4 Hydrogen · GPT-6.2 Sol low, then Haiku 5.5 |
-| `visual` | Gemini 4 Hydrogen · GPT-6.1 Terra | Sonnet 5.5 |
-| `small` | DeepSeek V4.1 Flash · Qwen3.8 Flash | Haiku 5.5 · GPT-6.2 Sol low · Gemini 4 Hydrogen |
-| `small-public` | Pi · OpenRouter Muse Ember 1.1 free | Normal `small` route |
-| `docs` | Hy4 Flash | Gemini 4 Hydrogen · GPT-6.2 Sol low, then Haiku 5.5 |
-| `second-review` | DeepSeek V4.1 Flash · GLM-5.3 Flash | Sonnet 5.5 · GPT-6.2 Sol low · Gemini 4 Hydrogen |
-| `build-simple` | GLM-5.3 · GPT-6.2 Sol · Gemini 4 Neon | Sonnet 5.5 |
+| Small, well-specified code change | `build-simple` | OpenCode Go, GPT-5.6 Luna, Gemini 4 Hydrogen |
+| Ordinary feature | `build` | Sonnet 5.5, GPT-5.6 Luna, Gemini 4 Hydrogen at medium effort |
+| Hard implementation | `build-hard` | Opus 5.5, GPT-6.2 Sol, Gemini 4 Neon at high effort |
+| Exceptional cross-service risk or unresolved hard blocker | `build-hardest` | GPT-6.2 Astra high, explicitly selected |
+| One consequential decision | `advisor` | Sol medium, then Opus medium. Claude uses its native Opus advisor. |
+| Hard decision requiring a consult | `advisor-hard` | Neon or Sol high, then Opus high |
 
-Why each model, plus limits and sources: [MODEL-ROUTES](docs/MODEL-ROUTES.md).
+Choose a build tier from the work and its acceptance check. A full routine pool is a reason to wait or pick another eligible routine worker. For a change authored on Codex, run `agent-usage --route review --skip codex --not gpt`. For multiple authors, pass both comma-separated lists. If every independent reviewer is unavailable, the review stays open.
+
+See the [complete route table](docs/MODEL-ROUTES.md#tasks) and the [workflow review and remaining issues](docs/WORKFLOW-REVIEW.md).
+
 The coordinator reads the relevant plan, keeps the milestone checklist, and assigns one
 verifiable outcome per worker. It launches independent work together and integrates each
 result before starting work that depends on it. A small script can use one worker.
@@ -103,7 +99,7 @@ Written into every agent's rule file (`RULE` in `bin/agent-usage`):
 | Replies | Needs-you steps first, a tiny summary, heads-ups; a model-history table at the end. |
 | Token economy | No play-by-play, short output, narrow reads, warm prompt cache. |
 | Model tiers | Subagents by default (built-in ones route too), spread over Claude, Codex, Antigravity and OpenCode Go; cheap models for cheap work. |
-| Reviews | A skim (diff + tests) on every handoff; one review after a big implementation and a deep review before every PR, by another family, plus a cheap second opinion only there; a cheap review is always followed by a stronger one. |
+| Reviews | Skim the diff and run checks at handoff. Review the integrated code once per revision across providers and families. Record the SHA so the PR can reuse the result. |
 | Away mode | Keep building without questions, log each choice; never delete, merge to main, deploy or spend. |
 | Handoff | `agent-usage --check` before each commit; switch the same thread when it says HANDOFF. |
 
@@ -226,7 +222,8 @@ answers and sees its MCPs. Logins, threads and pairing never leave the original 
 |---|---|
 | `agent-usage` | Every provider's usage and who takes over |
 | `agent-usage --check <name>` | `OK`, or `HANDOFF` with the steps (agents run it before commits) |
-| `agent-usage --route <task> [--me <name>] [--not <family>] [--skip <provider>]` | The model for a helper or reviewer |
+| `agent-usage --route <task> [--me <provider>]` | Select a worker for a bounded task. |
+| `agent-usage --route review --skip <author-providers> --not <author-families>` | Select an independent reviewer. Both comma-separated lists are required for either review route. |
 | `agent-usage --watchdog [--dry-run]` | Rescue threads stopped on a usage limit (runs on a timer) |
 | `agent-usage --install` | Rewrite every agent's global rules from `RULE` |
 | `agent-usage --self-test` | Check the rotation and routing rules |

@@ -1,5 +1,7 @@
 # Backlog
 
+- 2026-12-09 · Verify rescue delivery, narrow quota detection, bound hook overhead and report missing lineage. The [workflow review](WORKFLOW-REVIEW.md#findings-still-open) records affected paths and acceptance cases.
+
 - 2026-12-09 · After a week on Codex Pro $100: compare weekly usage on a similar mix of
   GPT-5.6 Luna coordination with routed implementation. Count advisor consults, handoffs, failed checks and rework. Also compare the Claude limit
   warnings against the advisor change (see the advisor item below). From the Pro upgrade.

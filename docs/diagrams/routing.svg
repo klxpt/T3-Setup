@@ -19,8 +19,9 @@
     <!-- Stage 1: CLI invocation -->
     <rect x="16" y="68" width="178" height="84" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
     <rect x="16" y="78" width="3" height="64" rx="1.5" fill="#e0b341"/>
-    <text x="106" y="104" fill="#e8eaf0" font-size="12.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">agent-usage --route</text>
-    <text x="106" y="125" fill="#d6dbe6" font-size="12.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">review --not claude</text>
+    <text x="106" y="101" fill="#e8eaf0" font-size="12.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">agent-usage --route</text>
+    <text x="106" y="123" fill="#d6dbe6" font-size="11.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">review --skip &lt;providers&gt;</text>
+    <text x="106" y="143" fill="#d6dbe6" font-size="11.5" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">--not &lt;families&gt;</text>
 
     <line x1="194" y1="110" x2="213" y2="110" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
 
@@ -56,6 +57,10 @@
     <!-- Stage 4: output -->
     <rect x="652" y="68" width="212" height="84" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
     <rect x="652" y="78" width="3" height="64" rx="1.5" fill="#6ee7b7"/>
-    <text x="759" y="115" fill="#e8eaf0" font-size="13" font-weight="600" text-anchor="middle">provider · model · effort</text>
+    <text x="759" y="111" fill="#e8eaf0" font-size="13" font-weight="600" text-anchor="middle">provider · model · effort</text>
+    <text x="759" y="132" fill="#9aa3b5" font-size="11" text-anchor="middle">no author provider or family</text>
+
+    <!-- Review policy: both author lists required, one aggregated review per revision -->
+    <text x="440" y="172" fill="#9aa3b5" font-size="11.5" text-anchor="middle">review: --skip author providers + --not author families · one aggregated review per integrated revision</text>
   </g>
 </svg>

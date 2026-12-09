@@ -188,7 +188,7 @@ codex login status
 codex
 ```
 
-**Antigravity.** Sign in with Google using the browser flow shown by the CLI.
+**Antigravity.** Sign in with Google using the browser flow shown by the CLI. The managed Gemini handoff uses Hydrogen at medium effort. Rerunning the agent-usage and Antigravity setup upgrades the old Neon/medium entry. An explicit custom model or effort is preserved.
 
 ```bash
 cd "$HOME"

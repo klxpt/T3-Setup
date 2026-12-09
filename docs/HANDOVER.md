@@ -1,6 +1,11 @@
 # Handover
 
-Last updated: 2026-12-09 · Branch: codex-remove-gpt6-luna · Migrations: none
+Last updated: 2026-12-09 · Branch: codex-remove-gpt6-luna · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
+
+Routine builds now use Luna 5.6, Hydrogen or Sonnet, with Go eligible for small changes.
+The [workflow review](WORKFLOW-REVIEW.md) covers escalation, independent reviews and the
+remaining recovery and measurement issues. Reinstalling the Antigravity component migrates
+the previous managed Neon/medium handoff to Hydrogen/medium.
 
 The T3 setup can be rebuilt with optional components and the [VPS guide](VPS-SETUP.md).
 T3 Connect with LAN disabled matches the live access method. Fresh account sign-ins and

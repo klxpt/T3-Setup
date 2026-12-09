@@ -18,6 +18,7 @@
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
     <!-- Diagram title -->
     <text x="24" y="31" fill="#e8eaf0" font-size="15.5" font-weight="600">Handoff rotation</text>
+    <text x="24" y="52" fill="#9aa3b5" font-size="11.5">main: Sonnet → Luna low → Hydrogen · switch helper: Luna low</text>
 
     <!-- Primary 2x2 clockwise cycle -->
     <!-- 1: Claude Code (top-left) -->
@@ -39,7 +40,7 @@
     <rect x="460" y="186" width="3" height="38" rx="1.5" fill="#5b8def"/>
     <circle cx="480" cy="197" r="3.5" fill="#5b8def"/>
     <text x="492" y="202" fill="#e8eaf0" font-size="14" font-weight="600">Antigravity</text>
-    <text x="492" y="221" fill="#9aa3b5" font-size="12.5">Gemini 4 Neon · 95%</text>
+    <text x="492" y="221" fill="#9aa3b5" font-size="12.5">Gemini 4 Hydrogen · 95%</text>
 
     <!-- 4: Antigravity Claude pool (mid-left) -->
     <rect x="56" y="176" width="304" height="58" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
@@ -62,6 +63,7 @@
     <line x1="158" y1="234" x2="158" y2="293" stroke="#8b93a6" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-dash)"/>
     <rect x="122" y="250" width="72" height="21" rx="10.5" fill="#1e2433" stroke="#2f374a" stroke-width="1"/>
     <text x="158" y="264" fill="#e0b341" font-size="12" font-weight="600" text-anchor="middle">all full</text>
+    <text x="206" y="265" fill="#9aa3b5" font-size="11.5">switch helper: Luna low</text>
 
     <!-- Fallback 1: Claude API credit -->
     <rect x="56" y="294" width="204" height="46" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1" stroke-dasharray="4 3"/>
