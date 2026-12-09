@@ -747,7 +747,9 @@ Main thread only. Before the first source or test edit of an implementation requ
    follows the work, not a number.
 3. Route (`agent-usage --route build --me {me}`; `ui` for pages, `build-simple` for small parts)
    and LAUNCH every ready independent slice now. Stage dependent slices once their interfaces are
-   known. If a live operation needs approval, hold that operation and continue authorized work.
+   known; launch `delegate_task` without `runtimeMode` unless the owner asks for supervised work
+   or a project rule needs a narrower mode, so the child inherits the parent's permissions. If a
+   live operation needs approval, hold that operation and continue authorized work.
 4. Scope corrected mid-run: inspect the partial work, narrow or cancel only if needed, keep what
    is useful, and dispatch the ready corrected scope in the same turn. Stop after a plan or an
    apology only when the owner paused you or you are truly blocked. When a worker wakes you,
@@ -1192,6 +1194,7 @@ def self_test():
     assert "only when it pays" in RULE and "Testing is not a review" in RULE and "real data" in RULE and "Skim what the previous agent" in RULE
     assert "Codex Sol or Astra to GPT-5.6 Luna low" in RULE and RULE.index("Implementation gate") < RULE.index("## Project files") and "prompt explicitly asks for it" in RULE
     assert "A progress-only or off-scope reply leaves the assignment open" in RULE
+    assert "launch `delegate_task` without `runtimeMode`" in RULE and "inherits the parent's permissions" in RULE
     assert "Implementation goes to routed helpers" in RULE and "never forward the umbrella request" in RULE and "dispatch the ready corrected scope in the same turn" in RULE and "instead of\n  silently implementing inline" in RULE
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
