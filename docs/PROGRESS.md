@@ -33,6 +33,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-09 · Added an on-demand delegation report and aggregate JSON export using existing T3 history. The workflow adds no per-turn instrumentation.
 - 2026-12-09 · Put nested delegation permission in eligible worker briefs and clarified the build-simple route. Verified a Sonnet-to-DeepSeek delegation end to end.
 - 2026-12-09 · Moved permission inheritance into the rules for all delegated work. Verified that the replacement RailRiders verdict worker inherited full-access and completed shell commands after the original auto-mode worker was interrupted.
 - 2026-12-09 · Made delegation a recurring coordinator decision across dispatch, resume and worker completion, with scoped nested helpers where worthwhile.

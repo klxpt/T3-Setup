@@ -11,6 +11,8 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
+2026-12-09: `agent-workflow-stats` reads local T3 history on demand. Save a dated JSON report when comparing delegation habits across workflow changes.
+
 2026-12-09 (20:30): worker briefs now explicitly authorize cheap helpers for separable work. Confirmed a Sonnet worker routed and launched an OpenCode DeepSeek helper for an independent read-only check.
 
 2026-12-09 (20:15): Moved permission inheritance into the rules for all delegated work. Verified that the replacement RailRiders verdict worker inherited full-access and completed shell commands after the original auto-mode worker was interrupted.

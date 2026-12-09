@@ -31,3 +31,5 @@ and per-provider authentication.
 - Main threads plan, assign, integrate, and verify implementation. They inspect the plan and current checkout before routing. Each worker owns
   one verifiable outcome. Launch independent outcomes together and sequence dependent work. The owner can request inline
   coding explicitly.
+- Report delegation frequency and observed outcomes on demand from existing T3 metadata. The
+  report supports local aggregate snapshots and adds no work to agent turns.

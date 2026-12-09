@@ -229,8 +229,26 @@ answers and sees its MCPs. Logins, threads and pairing never leave the original 
 | `agent-usage --watchdog [--dry-run]` | Rescue threads stopped on a usage limit (runs on a timer) |
 | `agent-usage --install` | Rewrite every agent's global rules from `RULE` |
 | `agent-usage --self-test` | Check the rotation and routing rules |
+| `agent-workflow-stats` | Read T3's local history on demand and show how often main threads and workers delegated |
 | `teamclaude status` | Claude accounts, their limits and login dates |
 | `AGENT_USAGE_FORCE=codex agent-usage --check codex` | Test a handoff without a real limit (comma list; `api` = credit used up) |
+
+### Measuring delegation
+
+Run `agent-workflow-stats` whenever you want a report. T3 already records thread relationships.
+The command reads that history locally. It adds no agent instructions, turn hooks or background jobs.
+To keep a baseline, redirect `agent-workflow-stats --json` to a dated file outside the repository.
+The snapshot contains aggregate counts and measurements and can be compared with a later report.
+For example, `agent-workflow-stats --since 2026-12-01 --until 2026-12-08` selects main
+threads created December 1–7 UTC and includes their descendants observed up to the report time.
+An older thread that resumed this week stays in its original cohort.
+
+Read each rate with its denominator. One main thread can launch several children, and one child
+can launch several grandchildren. When evaluating a workflow change, compare similar work and
+check completion and elapsed time alongside delegation frequency. A higher spawn rate on its
+own doesn't tell you whether the work was faster or used fewer tokens. Check token coverage
+before comparing counts. A worker marked complete may still have needed corrections during integration.
+
 
 ## Opt-in task scratch pilot
 

@@ -233,3 +233,7 @@ agent-usage  # If installed
 ```
 
 A missing optional component is skipped. Open a T3 thread using each chosen provider and confirm it can answer and see the expected MCPs. If your installation uses different instance or model IDs, inspect `orchestrator_capabilities` in T3 and edit the affected `t3` entries in `~/.config/agent-usage/providers.json`. Account credentials, usage history, threads, project state and device pairing are local to the original host.
+
+The `agent-usage` component also installs `agent-workflow-stats`. Run it on the machine
+whose T3 history you want to measure. See [Measuring delegation](../README.md#measuring-delegation)
+for local snapshots.

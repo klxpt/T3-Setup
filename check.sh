@@ -51,6 +51,7 @@ if installed agent-usage; then
   CONF="${AGENT_USAGE_CONFIG:-$HOME/.config/agent-usage/providers.json}"
   echo "agent-usage"
   check "self-test" agent-usage --self-test
+  check "workflow stats installed" agent-workflow-stats --help
   if rules=$(python3 -I - "$CONF" <<'PY'
 import json, os, sys
 for p in json.load(open(sys.argv[1]))["providers"]:

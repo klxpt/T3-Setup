@@ -1,0 +1,271 @@
+#!/usr/bin/env python3
+"""Delegation stats for T3 observed subagents (read-only; no prompts, results or secrets are read).
+
+Source: T3 statev2.sqlite projections, opened mode=ro:
+  orchestration_v2_projection_subagents (spawn events), _threads (lineage, createdAt), _provider_turns (token usage).
+
+Definitions
+  root              thread that is not a subagent child (no parent, or a standalone fork); cohort = roots with
+                    created_at in [--since, --until) (UTC; default: all). Descendants count whatever their own time.
+  direct child      distinct child_thread_id recorded under a root; grandchild: under a direct child. Every link must
+                    exist in threads, match lineage.parentThreadId (subagent) and be acyclic, else "unresolved".
+  projection record one subagent row. Several rows for a child show repeated records/assignments only, not retries.
+  outcome           status of a child's latest record; terminal = completed|failed|interrupted|cancelled.
+  duration          completed_at - started_at of that record, terminal only; median, p90 nearest rank.
+  tokens            summed over provider turns of direct children with usageStatus 'complete' (coverage shown).
+JSON: schema_version (int), observed_at (UTC read time), window, then the report sections.
+"""
+import argparse, json, math, os, sqlite3, statistics, sys
+from collections import Counter, defaultdict
+from datetime import datetime, timezone
+from pathlib import Path
+
+DB = Path(os.environ.get("T3CODE_HOME") or Path.home() / ".t3") / "userdata/statev2.sqlite"
+SCHEMA_VERSION = 1
+TERMINAL = {"completed", "failed", "interrupted", "cancelled"}
+NEED = {
+    "orchestration_v2_projection_subagents": {"thread_id", "child_thread_id", "origin", "status", "started_at", "completed_at", "updated_at"},
+    "orchestration_v2_projection_threads": {"thread_id", "created_at", "payload_json"},
+    "orchestration_v2_projection_provider_turns": {"thread_id", "payload_json"},
+}
+
+
+class Fault(Exception):
+    pass
+
+
+def utc(s):
+    try:
+        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        raise Fault(f"bad date {s!r}: use YYYY-MM-DD or YYYY-MM-DDTHH:MM[:SS] (UTC)")
+    d = d.replace(tzinfo=timezone.utc) if d.tzinfo is None else d.astimezone(timezone.utc)
+    return d.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def ts(s):
+    try:
+        return datetime.fromisoformat(s.replace("Z", "+00:00")).timestamp()
+    except (ValueError, AttributeError):
+        return None
+
+
+def pct(n, d):
+    return round(100 * n / d, 1) if d else None
+
+
+def ratio(n, d):
+    return {"n": n, "of": d, "pct": pct(n, d)}
+
+
+def p90(v):  # nearest rank
+    v = sorted(v)
+    return round(v[math.ceil(0.9 * len(v)) - 1], 1) if v else None
+
+
+def med(v):
+    return round(statistics.median(v), 1) if v else None
+
+
+def connect(path):
+    p = Path(path).resolve()
+    if not p.is_file():
+        raise Fault(f"T3 database not found: {path}")
+    try:
+        c = sqlite3.connect(p.as_uri() + "?mode=ro", uri=True, timeout=5, isolation_level=None)
+        c.execute("PRAGMA query_only=1")
+        c.execute("BEGIN")  # one read snapshot for every query
+        for t, cols in NEED.items():
+            have = {r[1] for r in c.execute(f'PRAGMA table_info("{t}")')}
+            if not have:
+                raise Fault(f"table {t} missing: T3 schema changed or wrong database")
+            if cols - have:
+                raise Fault(f"table {t} lacks columns {sorted(cols - have)}: T3 schema changed")
+        return c
+    except sqlite3.Error as e:
+        raise Fault(f"cannot read {path}: {e}")
+
+
+def compute(c, since, until):
+    threads = {}  # id -> (created_at, lineage parent if a subagent else None, deleted)
+    for tid, cr, par, rel, dele in c.execute(
+        "select thread_id, created_at, json_extract(payload_json,'$.lineage.parentThreadId'),"
+        " json_extract(payload_json,'$.lineage.relationshipToParent'), json_extract(payload_json,'$.deletedAt')"
+        " from orchestration_v2_projection_threads"
+    ):
+        # a thread is a child only as a subagent; roots and standalone forks start their own lineage
+        threads[tid] = (cr, par if rel == "subagent" and par else None, dele is not None)
+    records = defaultdict(list)  # child -> projection records
+    parent = {}
+    anomalies = Counter()
+    for r in c.execute(
+        "select thread_id, child_thread_id, origin, status, started_at, completed_at, updated_at"
+        " from orchestration_v2_projection_subagents order by updated_at, subagent_id"
+    ):
+        if not r[1]:
+            anomalies["record_without_child_thread"] += 1
+            continue
+        if parent.setdefault(r[1], r[0]) != r[0]:
+            anomalies["child_with_multiple_parents(first kept)"] += 1
+        records[r[1]].append(r)
+
+    def chain(ch):  # (root, depth) when every link is present and consistent, else None
+        seen, cur, depth = set(), ch, 0
+        while True:
+            p = parent.get(cur)
+            if cur in seen or p is None or cur not in threads or threads[cur][1] != p or p not in threads:
+                return None
+            seen.add(cur)
+            depth += 1
+            if threads[p][1] is None:
+                return p, depth
+            cur = p
+
+    in_window = lambda cr: (since is None or cr >= since) and (until is None or cr < until)
+    roots = {t for t, v in threads.items() if v[1] is None and in_window(v[0])}
+    d1, d2, deeper, unresolved = set(), set(), set(), set()
+    for ch in records:
+        res = chain(ch)
+        if res is None:
+            unresolved.add(ch)
+        elif res[0] in roots:
+            (d1 if res[1] == 1 else d2 if res[1] == 2 else deeper).add(ch)
+    cohort_children = d1 | d2 | deeper
+
+    latest = {ch: records[ch][-1] for ch in d1}  # latest record per child
+    outcome = Counter(latest[ch][3] for ch in d1)
+    terminal = sum(n for s, n in outcome.items() if s in TERMINAL)
+    dur, bad_dur = [], 0
+    for ch in d1:
+        _, _, _, st, a, b, _ = latest[ch]
+        if st in TERMINAL:
+            x, y = ts(a), ts(b)
+            if x is None or y is None or y < x:
+                bad_dur += 1
+            else:
+                dur.append(y - x)
+    n_records = sum(len(records[ch]) for ch in cohort_children)
+    multi = sum(1 for ch in d1 if len(records[ch]) > 1)
+
+    tok = {"input": 0, "output": 0, "cached_input": 0, "reasoning": 0}
+    turns_all = turns_ok = 0
+    per_child = defaultdict(lambda: [0, 0])
+    j = lambda k: f"json_extract(payload_json,'$.turnTokenUsage.{k}')"
+    for tid, st, i, o, ca, re in c.execute(
+        f"select thread_id, {j('usageStatus')}, {j('inputTokens')}, {j('outputTokens')}, {j('cachedInputTokens')},"
+        f" {j('reasoningTokens')} from orchestration_v2_projection_provider_turns"
+    ):
+        if tid not in d1:
+            continue
+        turns_all += 1
+        per_child[tid][0] += 1
+        if st == "complete":
+            turns_ok += 1
+            per_child[tid][1] += 1
+            for k, v in zip(tok, (i, o, ca, re)):
+                tok[k] += v or 0
+    full_cov = sum(1 for a, b in per_child.values() if a == b)
+
+    spawn_roots = {parent[ch] for ch in d1}  # roots with a valid observed direct child
+    gp_parents = {parent[ch] for ch in d2}  # direct children with a valid observed grandchild
+    origins = Counter(latest[ch][2] for ch in d1)
+    return {
+        "roots": {
+            "total": len(roots),
+            "deleted": sum(threads[r][2] for r in roots),
+            "with_direct_children": ratio(len(spawn_roots), len(roots)),
+            "without_direct_children": len(roots) - len(spawn_roots),
+        },
+        "direct_children": {
+            "distinct": len(d1),
+            "per_root_with_children_mean": round(len(d1) / len(spawn_roots), 2) if spawn_roots else None,
+            "with_grandchildren": ratio(len(gp_parents), len(d1)),
+            "by_origin": dict(origins),
+            "outcome_latest_record": dict(outcome),
+            "completed_of_terminal": ratio(outcome["completed"], terminal),
+            "non_terminal": len(d1) - terminal,
+            "with_repeated_records": ratio(multi, len(d1)),
+        },
+        "grandchildren": {"distinct": len(d2), "deeper_than_grandchild": len(deeper)},
+        "projection_records": {
+            "total": n_records,
+            "distinct_children": len(cohort_children),
+            "repeated": n_records - len(cohort_children),
+            "repeated_pct": pct(n_records - len(cohort_children), n_records),
+            "note": "repeated records show repeated assignments/records for a child thread, not proven retries or rework",
+        },
+        "duration_seconds_direct_children": {
+            "n": len(dur), "median": med(dur), "p90": p90(dur), "skipped_bad_timestamps": bad_dur,
+        },
+        "tokens_direct_children_complete_turns_only": {
+            **tok,
+            "turns_complete": ratio(turns_ok, turns_all),
+            "children_fully_covered": ratio(full_cov, len(d1)),
+            "children_without_turns": len(d1) - len(per_child),
+            "note": "T3 reports usageStatus partial/unavailable for some turns; those are excluded, not estimated",
+        },
+        "unresolved_children": len(unresolved),
+        "anomalies": dict(anomalies),
+    }
+
+
+def render(rep):
+    w, r, d, s = rep["window"], rep["roots"], rep["direct_children"], rep["projection_records"]
+    f = lambda x: "n/a" if x["pct"] is None else f"{x['n']}/{x['of']} = {x['pct']}%"
+    tk, du = rep["tokens_direct_children_complete_turns_only"], rep["duration_seconds_direct_children"]
+    def show(value, suffix=""):
+        return "n/a" if value is None else f"{value}{suffix}"
+    L = [
+        f"T3 delegation stats  (cohort: roots created {w['since'] or 'beginning'} .. {w['until'] or 'end'} UTC; observed {rep['observed_at']})",
+        f"roots: {r['total']} ({r['deleted']} deleted)",
+        f"  roots with direct children : {f(r['with_direct_children'])}   (without: {r['without_direct_children']})",
+        f"direct children (distinct threads)   : {d['distinct']}  (mean {show(d['per_root_with_children_mean'])} per root with children; origin {d['by_origin']})",
+        f"  direct children with grandchildren: {f(d['with_grandchildren'])}",
+        f"  grandchildren: {rep['grandchildren']['distinct']}  deeper: {rep['grandchildren']['deeper_than_grandchild']}",
+        f"projection records: {s['total']} for {s['distinct_children']} children -> {s['repeated']} repeated ({show(s['repeated_pct'], '%')}); direct children with repeated records: {f(d['with_repeated_records'])}",
+        f"outcome of direct children (latest record): {d['outcome_latest_record']}",
+        f"  completed of terminal: {f(d['completed_of_terminal'])}; non-terminal: {d['non_terminal']}",
+        f"duration s (direct, terminal): n={du['n']} median={show(du['median'])} p90={show(du['p90'])} (bad timestamps skipped {du['skipped_bad_timestamps']})",
+        f"tokens (complete turns only): in={tk['input']} out={tk['output']} cached={tk['cached_input']} reasoning={tk['reasoning']}",
+        f"  turn coverage {f(tk['turns_complete'])}; children fully covered {f(tk['children_fully_covered'])}; without turns {tk['children_without_turns']}",
+        f"unresolved children: {rep['unresolved_children']}  anomalies: {rep['anomalies'] or 'none'}",
+    ]
+    return "\n".join(L)
+
+
+def run(path, since=None, until=None):
+    if since and until and since >= until:
+        raise Fault("--since must be before --until")
+    c = connect(path)
+    try:
+        rep = compute(c, since, until)
+    except sqlite3.Error as e:
+        raise Fault(f"query failed on {path}: {e}")
+    finally:
+        c.close()
+    return {
+        "schema_version": SCHEMA_VERSION,
+        "observed_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "window": {"since": since, "until": until},
+        **rep,
+    }
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--db", default=str(DB))
+    p.add_argument("--since", help="UTC date/time, inclusive, applied to root created_at")
+    p.add_argument("--until", help="UTC date/time, exclusive")
+    p.add_argument("--json", action="store_true")
+    a = p.parse_args(argv)
+    try:
+        rep = run(a.db, utc(a.since) if a.since else None, utc(a.until) if a.until else None)
+    except Fault as e:
+        print(f"agent-workflow-stats: {e}", file=sys.stderr)
+        return 2
+    print(json.dumps(rep, indent=2, sort_keys=True) if a.json else render(rep))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

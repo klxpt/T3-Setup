@@ -103,6 +103,7 @@ if selected agent-usage; then
   say "Configure agent-usage"
   install -m 755 "$HERE/bin/agent-usage" "$BIN/agent-usage"
   "$BIN/agent-usage" --self-test
+  install -m 755 "$HERE/bin/agent-workflow-stats" "$BIN/agent-workflow-stats"
   # The live provider config stays yours. Generate only rule files that are still missing.
   settings providers "$tmp/rules.json" "${parts[@]}"
   AGENT_USAGE_CONFIG="$tmp/rules.json" "$BIN/agent-usage" --install
