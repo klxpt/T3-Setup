@@ -54,7 +54,8 @@ rate limit, reroute the remaining small task without Pi (`--route small` or `--s
 - Before routing, the main thread checks the plan and checkout, then identifies outcomes and dependencies. Route each ready outcome through `build`, `build-simple` or `ui`. A worker gets the relevant paths, the files it owns, and a check for its deliverable. A small cohesive fix can use one worker.
 - After dispatch, on resume and as results arrive, look for newly ready work without an owner. Assign it while other workers run. When only active workers remain, let the runtime wake the coordinator.
 - After a scope correction, inspect partial changes, preserve useful work, and dispatch the corrected assignments in the same turn. Keep approvals attached to the operations that require them.
-- Helpers implement their assigned work and can delegate independent pieces. The main thread
+- Use `build-simple` for straightforward implementation with a known interface and check. Use `build` for complex implementation and `ui` for visual work. Classify data wiring, fixtures and validation by their own scope even when they support a page.
+- A T3 worker needs permission to delegate in its immediate brief. Give eligible workers that permission, route the subtask from the worker’s provider, and pass just the paths and acceptance check it needs. Keep advisor calls and explicit solo assignments single-agent. The main thread
   integrates the result and runs the final checks. If a helper fails, retry or reroute.
   Inline coding requires an explicit request from the owner.
 

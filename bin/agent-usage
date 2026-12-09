@@ -751,9 +751,10 @@ Main thread only. Before the first source or test edit of an implementation requ
    go with the feature where sensible. A small cohesive fix is one worker. For a milestone with
    several deliverables never forward the umbrella request to one worker; the worker count
    follows the work, not a number.
-3. Route (`agent-usage --route build --me {me}`; `ui` for pages, `build-simple` for small parts)
-   and LAUNCH every ready independent slice now. Stage dependent slices once their interfaces are
-   known. If a live operation needs approval, hold that operation and continue authorized work.
+3. Route via `agent-usage --route build-simple --me {me}` for straightforward bounded implementation.
+   Use `build` for complex implementation and `ui` for page design and visual implementation.
+   Launch ready independent slices now. Stage dependent ones when their interfaces are known.
+   If a live operation needs approval, hold that operation and continue authorized work.
 4. Scope corrected mid-run: inspect the partial work, narrow or cancel only if needed, keep what
    is useful, and dispatch the ready corrected scope in the same turn. Stop after a plan or an
    apology only when the owner paused you or you are truly blocked. When a worker wakes you,
@@ -764,8 +765,13 @@ plan dependencies, launch ready work as capacity allows, and verify and integrat
 When only active workers remain, follow the runtime's wake instructions (no polling, no duplicate assignments).
 Repeat until the acceptance checks pass or all remaining work has a concrete blocker.
 Code inline only when the owner explicitly asks. Reviewing or advising never replaces a worker.
-A worker owns its assigned outcome. Consider a nested helper for a distinct, independently
-checkable part if the brief and runtime permit it and the benefit justifies the extra context.
+Nested help must be authorized in the brief. Include this in every eligible worker brief:
+"You may delegate a separable subtask to a cheap routed helper. Keep ownership and verify it."
+Workers: use that permission when a fresh helper can save material work on research, fixtures,
+or log/test triage. Run `agent-usage --route <task> --me <your own provider>`. Send only the
+subtask, relevant paths and check. Use `small-public` only for public or synthetic inputs in
+a shareable workspace. Keep the helper's brief scoped to direct execution. Advisor consults
+and explicit no-delegation assignments do their work directly.
 
 ## Project files
 Before your first change in a project (a git repository), make sure it has these, or an
@@ -1207,7 +1213,8 @@ def self_test():
     assert "Omit `runtimeMode` on every `delegate_task`" in RULE and "inherits\nthe immediate parent's actual mode" in RULE and "even `auto`, picks a different mode" in RULE
     assert "narrower supervision mode only when the owner or a higher rule" in RULE and "unless the owner asks for supervised work" not in RULE
     assert "which outstanding outcome still has no owner" in RULE and "no polling, no duplicate assignments" in RULE
-    assert "Consider a nested helper" in RULE and "the brief and runtime permit it" in RULE
+    assert "Nested help must be authorized in the brief" in RULE and "every eligible worker brief" in RULE and "--me <your own provider>" in RULE and "explicit no-delegation assignments do their work directly" in RULE and "`small-public` only for public or synthetic" in RULE
+    assert "--route build-simple --me" in RULE and "for straightforward bounded implementation" in RULE and "`build` for complex implementation" in RULE
     assert "Implementation goes to routed helpers" in RULE and "never forward the umbrella request" in RULE and "dispatch the ready corrected scope in the same turn" in RULE and "instead of\n  silently implementing inline" in RULE
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
