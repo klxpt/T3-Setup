@@ -7,6 +7,7 @@
 - [ ] Verify on a freshly provisioned OCI host.
 
 ## Decisions
+- 2026-12-09 · For advisor-style delegation, use a fresh, scoped brief and one read-only consult per decision. Select Sol or Neon by remaining provider usage. The worker owns implementation and verification, and the parent resolves a blocked decision (owner request for context and rework safeguards, 2026-12-09).
 - 2026-12-09 · For Codex usage, default fresh local configs to GPT-6.2 Sol, medium effort and Standard speed while honoring existing settings. Keep second opinions on existing task routes. Generate shorter rules by referring to the router for the model list and Go thresholds. To change local defaults, edit the three top-level keys; revert the `RULE` change and rerun `agent-usage --install` to restore the previous prompt (Codex, 2026-12-09).
 - 2026-12-09 · Codex upgraded to ChatGPT Pro $100 (log shows plan `prolite`, one weekly window of 10080 min, no 5-hour window; `agent-usage` reads it fine, 0 % after the upgrade). One Codex account only: a second account to stack limits risks OpenAI's "circumvent rate limits" clause and the paid-accounts-per-device limit. Claude stays on Max 5x + Pro, Google on the lowest paid tier, Cursor/Grok not bought (owner, 2026-12-09).
 - 2026-12-09 · Reviews only when they pay: after a big implementation, deep review before a PR, security/money/data code, when stuck; second opinion only on the first two; handoffs get a skim, not a full review; tests with real data always run at the end (owner, 2026-12-09). Undo: restore the old "Cross-model review" and "Taking over" text in `bin/agent-usage`.
@@ -24,6 +25,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-09 (GPT-6.2 Sol in Codex; live smoke test by DeepSeek V4.1 Flash and Qwen3.8 Flash via OpenCode): verified nested T3 delegation and added the advisor route and global safeguards.
 - 2026-12-09 (GPT-6.2 Sol in Codex): researched advisor alternatives, measured 38 local Codex sessions, added additive defaults and removed repeated routing details from global guidance.
 - 2026-12-09 (Claude Opus 5.5; research DeepSeek V4.1 Flash, checked by Opus): reels on `/advisor` transcribed and checked against Anthropic docs; Sonnet + Opus advisor, Haiku Explore, subscription review.
 - 2026-12-08 evening (Claude Opus 5.5; research DeepSeek V4.1 Flash; docs Hy4 Flash): five allowed Go models on per-task routes, free-first takeovers, capacity check.

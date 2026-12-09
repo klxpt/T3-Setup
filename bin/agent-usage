@@ -485,6 +485,7 @@ ROUTES = {
                  [(G, "gemini-4-carbon", {"thought_level": "high"})]],
     "build":    [[(C, "claude-sonnet-5-5", {"effort": "medium"}), (X, "gpt-6.2-sol", {"reasoningEffort": "medium"}),
                   (G, "gemini-4-neon", {"thought_level": "high"})]],
+    "advisor":  [[(X, "gpt-6.2-sol", {"reasoningEffort": "medium"}), (G, "gemini-4-neon", {"thought_level": "high"})]],
     "debug":    [[(X, "gpt-6.2-astra", {"reasoningEffort": "high"}), (C, "claude-opus-5-5", {"effort": "high"}),
                   (G, "gemini-4-carbon", {"thought_level": "high"})]],
     "review":   [[(X, "gpt-6.2-astra", {"reasoningEffort": "medium"}), (C, "claude-opus-5-5", {"effort": "high"}),
@@ -769,8 +770,11 @@ Cut tokens without hurting the work:
   way (see Model tiers); give each one a tight, self-contained brief and only read its summary.
 - Set reasoning effort yourself, dynamically: lower for routine questions and small fixes, higher
   for building and reviews. Never ask the owner about it.
-- Keep the prompt cache warm: avoid mid-session rule edits and model switches. For independent
-  Codex work, start with a short brief and pass full history only when the task needs it.
+- Keep the prompt cache warm: avoid mid-session rule edits and model switches. Start helpers
+  with fresh context and send the task, acceptance check, relevant paths or excerpts, and branch
+  or worktree when it matters. Use a transcript fork only when the task depends on that history.
+- Prevent duplicate work: give each deliverable one owner. Pass findings or file references
+  back in a short summary. Reuse those findings unless an independent check is required.
 - Codex: use Standard speed and GPT-6.2 Sol at medium effort for everyday work. Use GPT-6 Luna
   for narrow tasks when the route selects it, and reserve Astra for hard work and routed reviews.
 - Keep each project's rule files short: standing rules stay in `CLAUDE.md`/`AGENTS.md`; move
@@ -791,11 +795,19 @@ Cut tokens without hurting the work:
   unused; it skips only a provider near its limit, and gives your own app a turn only when no
   other fitting one is free. This includes your app's built-in subagents (Claude's Explore or
   general-purpose `Agent`, Codex's own): route first, and when the route names another provider,
-  use `delegate_task` instead of the built-in one. Routes: `plan`, `build`, `debug`, `review`,
+  use `delegate_task` instead of the built-in one. Routes: `plan`, `build`, `advisor`, `debug`, `review`,
   `ui`, `spec`, `tests`, `research`, `visual`, `small`, `docs`, `second-review`, `build-simple`.
   The candidate list lives in T3-Setup's `bin/agent-usage`, with sources in `docs/MODEL-ROUTES.md`.
   Main threads keep the provider the owner started them on; use Claude Fable 5.2 (Claude Max
   only) when you are stuck or unsure, and GPT-6.2 Astra for the hardest cross-service work.
+- For a bounded decision that could cause rework, the agent doing the work can make one
+  read-only consult with `agent-usage --route advisor --me {me}`, including from a worker
+  if its runtime permits. Send the question, current options and relevant evidence in a fresh
+  brief. Ask for the recommendation, reason and confirming check. The advisor does not spawn
+  helpers or edit files. Keep one consult per decision across the thread tree, including
+  Claude's built-in advisor if active. If the route is unavailable or the answer leaves a
+  blocker, return the decision or missing evidence to the parent instead of starting another
+  consult. The worker keeps ownership and runs the acceptance check.
 - **Cross-model review, only when it pays** (owner, 2026-12-09): reviews use the same limits as
   building, so run one only (1) after a big implementation is finished and merged, not after each
   part, commit or small fix; (2) as the deep review before a pull request; (3) on code that
@@ -1098,6 +1110,10 @@ def self_test():
     assert {route("build", u, me="claude", turn=t)[0] for t in range(4)} == {"codex", "antigravity"}  # helpers leave the caller's pool
     assert route("build", {**u, "codex": 0.99, "antigravity": 0.99}, me="claude")[0] == "claude"  # only its own left
     assert {route("review", u, avoid="claude", turn=t)[2] for t in range(2)} == {"gpt-6.2-astra", "gemini-4-carbon"}
+    assert {route("advisor", u, turn=t)[2] for t in range(2)} == {"gpt-6.2-sol", "gemini-4-neon"}
+    assert route("advisor", u, me="codex")[2] == "gemini-4-neon"
+    assert route("advisor", {**u, "antigravity": 0.99}, me="codex")[2] == "gpt-6.2-sol"
+    assert route("advisor", {**u, "codex": 0.99, "antigravity": 0.99}) is None
     assert route("ui", {**u, "claude": 0.95, "antigravity": 0.99})[2] == "gpt-6.2-astra"  # next tier when the first is full
     assert route("tests", u)[2] == "gemini-4-hydrogen"  # opencode is not in SAMPLE
     assert route("build-simple", u, me="claude")[0] in ("codex", "antigravity") and route("docs", u)[2] == "gemini-4-hydrogen"

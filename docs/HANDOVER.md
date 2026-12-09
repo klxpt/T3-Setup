@@ -11,7 +11,9 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
-2026-12-09 (17:12, GPT-6.2 Sol in Codex): added missing Codex defaults (Sol, medium, Standard), shortened the generated rules, and documented advisor alternatives and local token measurements in [MEMORY](MEMORY.md#codex-usage-2026-12-09). Next: check the weekly allowance after a week on Pro $100 (BACKLOG).
+2026-12-09 (17:23, GPT-6.2 Sol in Codex): added a bounded `advisor` route (Sol or Neon) and fresh-brief, ownership and verification rules. Live T3 smoke test created a grandchild that answered without the dummy marker in its parent's brief. [Routing and safeguards](MODEL-ROUTES.md#bounded-advisor-calls)
+
+2026-12-09 (17:12, GPT-6.2 Sol in Codex): added missing Codex defaults (Sol, medium, Standard), shortened the generated rules, and documented local token measurements in [MEMORY](MEMORY.md#codex-usage-2026-12-09). Next: check the weekly allowance after a week on Pro $100 (BACKLOG).
 
 2026-12-09 (evening): **Codex on Pro $100** (owner): verified with one tiny `codex exec`; nothing in the setup changed. Revisit the Codex default model after a week (BACKLOG).
 

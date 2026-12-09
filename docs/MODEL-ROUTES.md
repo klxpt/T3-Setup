@@ -28,6 +28,7 @@ source.
 |---|---|---|---|
 | plan | Opus 5.5 high · GPT-6.2 Astra medium | Gemini 4 Carbon high | The planner decides the result: orchestrator + executor beat the executor alone, 69.7 vs 58.4 on Terminal-Bench 2.0 (Blackbox) |
 | build | Sonnet 5.5 medium (Opus 5.5 advisor) · GPT-6.2 Sol medium · Gemini 4 Neon high | - | Comparable everyday coding: Sonnet 5.5 does the work at half Opus's token price and consults Opus 5.5 at decision points (advisor, 2026-12-09); Sol is OpenAI's Codex default, within 0.5 points of Astra on FrontierCode 2.0 at one fifth of the cost; Neon is Gemini's agentic all-rounder (Terminal-Bench 4.1 65.2 %) |
+| advisor | GPT-6.2 Sol medium · Gemini 4 Neon high | - | A scoped, read-only recommendation when a wrong decision would cause rework |
 | debug | GPT-6.2 Astra high · Opus 5.5 high · Gemini 4 Carbon high | - | The deepest reasoner of each family |
 | review | GPT-6.2 Astra · Opus 5.5 high · Gemini 4 Carbon high | - | A reviewer at least as strong as the author, from another family. Greptile: Opus 4.7 found 53.7 % of bugs in its own family's code vs 60.0 % in another's; GPT 5.5 went from 50.5 % to 62.0 % |
 | ui | Opus 5.5 high · Gemini 4 Carbon high | GPT-6.2 Astra | WebDev Arena: Claude leads (Fable 1838, Opus tops design-to-site), Carbon 1768, Astra-class 1764 |
@@ -39,6 +40,13 @@ source.
 | docs | Hy4 Flash (OpenCode Go) | Gemini 4 Hydrogen · GPT-6 Luna low, then Haiku 5.5 | Concise (73.9M tokens on AA's run) and cheapest ($0.056/task), but weak at terminal work (Terminal-Bench 4.1 11.8 %) and low AA non-hallucination rate (7.6 %), so the main agent checks its docs |
 | second-review | DeepSeek V4.1 Flash · GLM-5.3 Flash (OpenCode Go, in turns) | Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen | Cheap extra opinions: DeepSeek finds many bugs (Bug Hunt 42.7 fixes); GLM-5.3 Flash is good all-round (SWE-bench 92.0 %, Vals) but slow to first token (64.8 s). A fourth-family opinion on top of the main review |
 | build-simple | GLM-5.3 (OpenCode Go) · GPT-6.2 Sol medium · Gemini 4 Neon high | Sonnet 5.5 | Small, well-specified parts; GLM-5.3 suits long sessions (SWE-bench Verified 95.4 %, Vals; Terminal-Bench 4.1 41.2 %). Turns spread them over Go, Codex and Antigravity |
+
+## Bounded advisor calls
+
+- Start Luna on routine work or coordination. Use the existing small, research and tests routes for narrow tasks across providers. Use the build route when a helper needs to implement and verify a substantial part.
+- The worker closest to a decision can ask an advisor directly, including from a delegated thread if its runtime permits. Use `agent-usage --route advisor --me <provider>`. The route allows Sol and Neon only. A worker already consulting Claude's own advisor counts that consultation for the same decision. Formal reviews still follow the project's review rules.
+- Use a fresh brief (`delegate_task` with only the task text). Include one decision, the viable options, the smallest useful evidence, and file references at the relevant commit or worktree. Give each deliverable one owner. A helper can read an essential excerpt on demand, then return a recommendation, reason, and confirming check or missing evidence in a few bullets. Shared instructions and the helper's own reads still consume context.
+- Allow one advice call per decision across the thread tree, with no delegation by the advisor. If the route is unavailable, the child cannot delegate, or the evidence is insufficient, send the blocker to the parent for a decision. The worker applies the decision and verifies it against the acceptance check. These brief, call and response limits are agent instructions. Codex's native V1 depth setting does not cap V2 or T3 delegation. [Codex configuration source](https://github.com/openai/codex/blob/main/codex-rs/config/src/config_toml.rs)
 
 ## OpenCode Go models
 
