@@ -736,6 +736,12 @@ RULE = """# Every project: handoff and project files
 You are **{me}**, working in T3 Code. These rules apply in every project, under the project's own
 rules (its AGENTS.md / CLAUDE.md win where they say more).
 
+## Delegating: launch mode (every depth)
+Omit `runtimeMode` on every `delegate_task`, at every depth and for every kind of helper:
+research, review, nested workers, retries and replacements, handoff helpers. Omitting it inherits
+the immediate parent's actual mode; setting it explicitly, even `auto`, picks a different mode.
+Pass a narrower supervision mode only when the owner or a higher rule explicitly requires it.
+
 ## Implementation gate (read first)
 Main thread only. Before the first source or test edit of an implementation request, in order:
 1. Orient: the owner's goal, the checkout and branch, the plan or spec sections that apply, the
@@ -747,9 +753,7 @@ Main thread only. Before the first source or test edit of an implementation requ
    follows the work, not a number.
 3. Route (`agent-usage --route build --me {me}`; `ui` for pages, `build-simple` for small parts)
    and LAUNCH every ready independent slice now. Stage dependent slices once their interfaces are
-   known; launch `delegate_task` without `runtimeMode` unless the owner asks for supervised work
-   or a project rule needs a narrower mode, so the child inherits the parent's permissions. If a
-   live operation needs approval, hold that operation and continue authorized work.
+   known. If a live operation needs approval, hold that operation and continue authorized work.
 4. Scope corrected mid-run: inspect the partial work, narrow or cancel only if needed, keep what
    is useful, and dispatch the ready corrected scope in the same turn. Stop after a plan or an
    apology only when the owner paused you or you are truly blocked. When a worker wakes you,
@@ -1199,7 +1203,9 @@ def self_test():
     assert "only when it pays" in RULE and "Testing is not a review" in RULE and "real data" in RULE and "Skim what the previous agent" in RULE
     assert "Codex Sol or Astra to GPT-5.6 Luna low" in RULE and RULE.index("Implementation gate") < RULE.index("## Project files") and "prompt explicitly asks for it" in RULE
     assert "A progress-only or off-scope reply leaves the assignment open" in RULE
-    assert "launch `delegate_task` without `runtimeMode`" in RULE and "inherits the parent's permissions" in RULE
+    assert "## Delegating: launch mode (every depth)" in RULE and RULE.index("## Delegating: launch mode") < RULE.index("## Implementation gate")
+    assert "Omit `runtimeMode` on every `delegate_task`" in RULE and "inherits\nthe immediate parent's actual mode" in RULE and "even `auto`, picks a different mode" in RULE
+    assert "narrower supervision mode only when the owner or a higher rule" in RULE and "unless the owner asks for supervised work" not in RULE
     assert "which outstanding outcome still has no owner" in RULE and "no polling, no duplicate assignments" in RULE
     assert "Consider a nested helper" in RULE and "the brief and runtime permit it" in RULE
     assert "Implementation goes to routed helpers" in RULE and "never forward the umbrella request" in RULE and "dispatch the ready corrected scope in the same turn" in RULE and "instead of\n  silently implementing inline" in RULE

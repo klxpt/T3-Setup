@@ -11,6 +11,8 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
+2026-12-09 (20:15): Moved permission inheritance into the rules for all delegated work. Verified that the replacement RailRiders verdict worker inherited full-access and completed shell commands after the original auto-mode worker was interrupted.
+
 2026-12-09 (20:11): the coordinator now reassesses delegation throughout a task, including while workers run and when their results unlock dependent work.
 
 2026-12-09 (20:10): T3 helpers inherit the parent permission mode when the coordinator omits the runtime override. Verified on an OpenCode helper after the RailRiders coordinator explicitly selected auto and triggered a shell approval.
