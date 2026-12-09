@@ -7,6 +7,13 @@ The [workflow review](WORKFLOW-REVIEW.md) covers escalation, independent reviews
 remaining recovery and measurement issues. Reinstalling the Antigravity component migrates
 the previous managed Neon/medium handoff to Hydrogen/medium.
 
+The routing implementation in `33556e5..d561364` received an independent GPT-6.2 Sol
+review of the Claude/OpenCode implementation. Final wording clarifications, all nine route
+fixtures, 13 installer tests, seven report tests and the live setup check passed. The router
+and five generated rule files were refreshed on this host. A pre-PR review of the entire
+branch also includes the earlier Codex commits. Its independent Gemini pool was at 98%
+against a 95% threshold when checked. Resume that review before opening the PR.
+
 The T3 setup can be rebuilt with optional components and the [VPS guide](VPS-SETUP.md).
 T3 Connect with LAN disabled matches the live access method. Fresh account sign-ins and
 the first new OCI provision remain manual. The live T3 service stayed running during implementation.
