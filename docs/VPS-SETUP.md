@@ -197,7 +197,7 @@ opencode auth login
 opencode models
 ```
 
-**Grok Build.** Optional and disabled in T3 by default. If you have the required xAI plan, run `grok login`, enable the provider in T3 Code, and choose a model in your handoff config if you want it in the rotation.
+**Grok Build.** Optional and disabled in T3 by default. T3 shows its `cursor` driver as "Grok Build" (Cursor and Grok Build are one account now; the `agent` command is the Grok Build CLI). It needs a **paid** plan: a free account is rejected ("needs a paid plan to run in T3 Code", tested 2026-12-09). With a paid plan, enable the provider in T3 Code Settings, add the account's key as the `CURSOR_API_KEY` environment variable of that provider (or sign in in the browser), and and choose a model in your handoff config if you want it in the rotation.
 
 **Context7.** Optional for higher limits. In T3 **Settings → MCP servers → context7**, add a header named `CONTEXT7_API_KEY` with the value issued by [Context7](https://context7.com). The template has an empty header list. Add the value on each host through T3’s settings.
 
