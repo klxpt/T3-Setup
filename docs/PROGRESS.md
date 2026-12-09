@@ -33,6 +33,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-09 · Made delegation a recurring coordinator decision across dispatch, resume and worker completion, with scoped nested helpers where worthwhile.
 - 2026-12-09 · T3 helpers inherit the parent permission mode when the coordinator omits the runtime override. Verified on an OpenCode helper after the RailRiders coordinator explicitly selected auto and triggered a shell approval.
 - 2026-12-09 · Replaced route-first milestone delegation with plan-first scoping, one verifiable outcome per worker, and same-turn recovery from an oversized assignment.
 - 2026-12-09 (owner): Shared rules now tell agents to infer the practical purpose of a request, take the shortest complete in-scope path, and provide the concrete result the owner needs.

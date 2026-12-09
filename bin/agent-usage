@@ -754,9 +754,14 @@ Main thread only. Before the first source or test edit of an implementation requ
    is useful, and dispatch the ready corrected scope in the same turn. Stop after a plan or an
    apology only when the owner paused you or you are truly blocked. When a worker wakes you,
    continue the open scope, and close it only after checking the result against its brief.
+At start or resume, after dispatch, when facts change and on each worker return, ask:
+which outstanding outcome still has no owner and is ready to delegate? While workers run,
+plan dependencies, launch ready work as capacity allows, and verify and integrate results.
+When only active workers remain, follow the runtime's wake instructions (no polling, no duplicate assignments).
+Repeat until the acceptance checks pass or all remaining work has a concrete blocker.
 Code inline only when the owner explicitly asks. Reviewing or advising never replaces a worker.
-A worker with an assigned scope implements it itself and does not route again; it may delegate
-independent subparts, which is optional.
+A worker owns its assigned outcome. Consider a nested helper for a distinct, independently
+checkable part if the brief and runtime permit it and the benefit justifies the extra context.
 
 ## Project files
 Before your first change in a project (a git repository), make sure it has these, or an
@@ -1195,6 +1200,8 @@ def self_test():
     assert "Codex Sol or Astra to GPT-5.6 Luna low" in RULE and RULE.index("Implementation gate") < RULE.index("## Project files") and "prompt explicitly asks for it" in RULE
     assert "A progress-only or off-scope reply leaves the assignment open" in RULE
     assert "launch `delegate_task` without `runtimeMode`" in RULE and "inherits the parent's permissions" in RULE
+    assert "which outstanding outcome still has no owner" in RULE and "no polling, no duplicate assignments" in RULE
+    assert "Consider a nested helper" in RULE and "the brief and runtime permit it" in RULE
     assert "Implementation goes to routed helpers" in RULE and "never forward the umbrella request" in RULE and "dispatch the ready corrected scope in the same turn" in RULE and "instead of\n  silently implementing inline" in RULE
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
