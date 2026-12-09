@@ -46,10 +46,11 @@ The watchdog continues on another subscription with allowance after a hard limit
 the subscriptions are exhausted does the thread use available Claude API credit, then OpenCode.
 The rotation follows `config/providers.json`; inside Antigravity the sibling pool is tried first.
 
-Claude, Codex and Antigravity are the default main-thread providers. A high-end main model
-switches the same thread to a cheaper model on its provider at task start, unless the prompt
-asks to keep it or a quota continuation needs that model's billing pool. The cheaper model can
-consult the [bounded advisor route](docs/MODEL-ROUTES.md#bounded-advisor-calls).
+Claude, Codex and Antigravity are the default main-thread providers. Codex leads with GPT-6 Luna
+at low effort, and GPT-6.2 Sol handles scoped work or advice. For substantive work, a Codex
+thread selected on Sol or Astra switches to Luna in place unless the prompt asks to keep the
+selected model. Claude and Antigravity also switch down from their high-end models unless the
+prompt or a quota handoff needs them. [Advisor workflow](docs/MODEL-ROUTES.md#bounded-advisor-calls)
 
 <img src="docs/diagrams/rotation.svg" alt="Handoff rotation between providers" width="100%">
 
@@ -122,7 +123,7 @@ Install only what you want: `bash install.sh --no-login t3code codex serena pony
 | `t3code` | T3 Code, its systemd user service and the provider PATH drop-in |
 | `teamclaude` | Claude account pool proxy, service and watchdog, `claude` alias |
 | `claude-default` · `claude-max` · `claude-pro` | The three Claude Code folders (`~/.claude*`): Opus 5.5 advisor (`advisorModel`), `Explore` subagent on Haiku |
-| `codex` | Codex with Sol, medium effort and Standard speed as local defaults, plus the handoff hook |
+| `codex` | Codex with Luna, low effort and Standard speed as local defaults, plus the handoff hook |
 | `antigravity` | Antigravity (`agy`) and its plugin settings |
 | `opencode` | OpenCode 2.x (`--opencode-go` seeds the Go handoff model) |
 | `serena` | MCP bundle: Serena, Context7, grep (installs `uv`) |

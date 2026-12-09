@@ -11,7 +11,9 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
-2026-12-09 (17:51, GPT-6.2 Sol in Codex): the VPS Pi provider was enabled but the service PATH omitted the npm bin directory. Set the Pi instance to its absolute binary path without restarting T3. A free OpenRouter completion succeeded under the service environment. The VPS guide records the fix.
+2026-12-09 (17:53, GPT-6.2 Sol in Codex): aligned Codex CLI, new T3 threads and quota handoffs on GPT-6 Luna low at Standard speed. Sol stays available for scoped implementation and advice. Existing T3 threads keep their selected model until a switch; the startup rule covers substantive work on Sol or Astra unless the prompt requests that model.
+
+2026-12-09 (17:51, GPT-6.2 Sol in Codex): the VPS Pi provider was enabled but the service PATH omitted the npm bin directory. Set the Pi instance to its absolute binary path without restarting T3. T3 now reports Pi ready and authenticated, and a free OpenRouter completion succeeded under the service environment. The VPS guide records the fix.
 
 2026-12-09 (17:38, GPT-6.2 Sol in Codex): added the local task-scratch pilot and exercised it on temporary fixtures. Next: review the dry-run output before enabling cleanup in any project.
 
@@ -46,6 +48,6 @@ Main branch: quota handoffs now switch the same T3 Code thread in place via asyn
 
 Global rules now carry a **Token economy** section: no play-by-play status messages (one final reply), short command/test output, narrow reads via Serena/MCP and grep, helper agents only for real parallel work and on the cheapest suitable models, reasoning effort chosen dynamically by the agent, keeping the prompt cache warm, and keeping project rule files short (reference detail moved to `docs/`). The **superpowers** add-on is dropped: removed from `install.sh`/`check.sh`/`README.md` and disabled in `.claude`, `.claude-max`, `.claude-pro` settings and Antigravity.
 
-Codex now defaults to **GPT-6.2 Sol** at `medium` effort (Astra only for the hardest work) to stop the weekly limit draining; global rules carry a **Model tiers** section: strong models for coding/review, cheap/free models (OpenCode free, Gemini 4 Hydrogen, Claude Haiku 5.5, GPT-6 Luna) for research/data/GitHub/logs, run as subagents. `docs/MEMORY.md` records the cost/limit reasoning and the OpenCode Go ($10) recommendation.
+At this point Codex changed from Astra to **GPT-6.2 Sol** at `medium` effort to slow weekly usage. The global Model tiers section assigned research, data and logs to cheaper helpers. `docs/MEMORY.md` records the cost and usage reasoning.
 
 Global rules now include a **Thinking** section (structured, concise reasoning; lowest token spend that still works) and default reasoning effort is one notch lower (Claude/Antigravity/Codex `medium`, OpenCode `t3:default`).

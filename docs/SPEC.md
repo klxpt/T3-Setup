@@ -1,6 +1,6 @@
 # T3-Setup specification
 
-Version 2 · 2026-12-09
+Version 3 · 2026-12-09
 
 T3-Setup rebuilds the owner’s T3 Code environment on a Linux development account.
 [README](../README.md) defines the tooling and quota handoff behavior. The [VPS
@@ -23,3 +23,6 @@ and per-provider authentication.
   task. Track disposables in a separate manifest, dry-run by default, and apply only after
   success with explicit approval on the command line. Worktrees and shared artifacts stay
   outside task cleanup.
+- Default new Codex main threads and quota continuations to GPT-6 Luna at low effort and
+  Standard speed. Route scoped work and advice to suitable worker models. The prompt can
+  request a different main-thread model.

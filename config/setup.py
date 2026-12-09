@@ -87,6 +87,8 @@ def t3(action, base_dir, parts):
     favorites = [f for f in setup["favorites"] if PROVIDERS[f["provider"]] in parts]
     if favorites:
         config.setdefault("favorites", favorites)
+    if "codex" in parts:
+        config.setdefault("defaultModelSelection", setup["defaultModelSelection"])
     config.setdefault("idleCompaction", setup["idleCompaction"])
     if action == "probe":
         sys.exit(0 if config == old else 3)

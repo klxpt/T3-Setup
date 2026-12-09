@@ -806,8 +806,8 @@ Cut tokens without hurting the work:
   or worktree when it matters. Use a transcript fork only when the task depends on that history.
 - Prevent duplicate work: give each deliverable one owner. Pass findings or file references
   back in a short summary. Reuse those findings unless an independent check is required.
-- Codex: use Standard speed and GPT-6.2 Sol at medium effort for everyday work. Use GPT-6 Luna
-  for narrow tasks when the route selects it, and reserve Astra for hard work and routed reviews.
+- Codex: lead main threads with GPT-6 Luna at low effort and Standard speed. Use the build or
+  advisor route for scoped Sol work. Reserve Astra for hard specialist work and routed reviews.
 - Keep each project's rule files short: standing rules stay in `CLAUDE.md`/`AGENTS.md`; move
   commands, folder layouts and reference detail into `docs/` and link to them.
 
@@ -830,10 +830,10 @@ Cut tokens without hurting the work:
   thread runs `agent-usage --check opencode` or `agent-usage --check opencode-free` once on entry
   and follows any handoff. OpenCode takes over main work only after the primary
   subscriptions and available Claude API credit are exhausted.
-- On the first turn of a task on a high-end T3 main model, switch down in place before
-  substantive work unless the prompt explicitly asks to keep that model or a quota handoff
-  needs its named billing pool. Claude Opus/Fable → Sonnet 5.5; Codex Astra → GPT-6.2 Sol
-  medium (Luna for routine, well-scoped work); Antigravity Carbon → Neon. Keep the provider.
+- On the first turn of substantive T3 main-thread work, switch down in place from Claude
+  Opus/Fable to Sonnet 5.5, Codex GPT-6.2 Sol or Astra to GPT-6 Luna low, or Antigravity Carbon to Neon.
+  Keep the provider. Keep the selected model when the prompt explicitly asks for it or a
+  quota handoff needs its named billing pool.
   Answer a trivial single-turn request directly if switching would cost more than answering it.
   For substantive work, attempt the async same-thread switch below once. Use a lightweight
   switch helper and pass only the thread ID, target model and short continuation. The replacement
@@ -1096,7 +1096,7 @@ def self_test():
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-sonnet-5-5"' in t and FABLE in t and "commit range" in t
     assert "only when it pays" in RULE and "Testing is not a review" in RULE and "real data" in RULE and "Skim what the previous agent" in RULE
-    assert "switch down in place before" in RULE and "prompt explicitly asks to keep that model" in RULE
+    assert "Codex GPT-6.2 Sol or Astra to GPT-6 Luna low" in RULE and "prompt explicitly asks for it" in RULE
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t

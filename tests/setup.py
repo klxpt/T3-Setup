@@ -36,6 +36,7 @@ class SetupTest(unittest.TestCase):
         config = json.loads(path.read_text())
         self.assertEqual(config["mcpServers"], {"context7": existing})
         self.assertEqual(list(config["providerInstances"]), ["claude_pro"])
+        self.assertNotIn("defaultModelSelection", config)
         self.assertEqual(config["providerInstances"]["claude_pro"]["config"]["homePath"], "~/.claude-pro")
         self.run_setup("t3", "probe", str(self.home / ".t3"), "claude-pro")
 
@@ -66,8 +67,8 @@ class SetupTest(unittest.TestCase):
         self.run_setup("codex-defaults", "write")
         path = self.home / ".codex/config.toml"
         self.assertEqual(tomllib.loads(path.read_text()), {
-            "model": "gpt-6.2-sol",
-            "model_reasoning_effort": "medium",
+            "model": "gpt-6-luna",
+            "model_reasoning_effort": "low",
             "service_tier": "default",
         })
         self.run_setup("codex-defaults", "probe")
@@ -80,8 +81,22 @@ class SetupTest(unittest.TestCase):
         path.write_text(existing)
         for _ in range(2):
             self.run_setup("codex-defaults", "write")
-        self.assertEqual(path.read_text(), 'model_reasoning_effort = "medium"\n\n' + existing)
+        self.assertEqual(path.read_text(), 'model_reasoning_effort = "low"\n\n' + existing)
         self.run_setup("codex-defaults", "probe")
+
+    def test_t3_defaults_new_codex_threads_to_luna_and_preserves_a_selection(self):
+        base = self.home / ".t3"
+        path = base / "userdata/settings.json"
+        self.run_setup("t3", "write", str(base), "codex")
+        config = json.loads(path.read_text())
+        self.assertEqual(config["defaultModelSelection"], {
+            "instanceId": "codex", "model": "gpt-6-luna",
+            "options": [{"id": "reasoningEffort", "value": "low"}],
+        })
+        config["defaultModelSelection"] = {"instanceId": "codex", "model": "gpt-6.2-sol"}
+        path.write_text(json.dumps(config))
+        self.run_setup("t3", "write", str(base), "codex")
+        self.assertEqual(json.loads(path.read_text()), config)
 
 
 if __name__ == "__main__":

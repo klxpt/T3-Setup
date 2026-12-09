@@ -14,5 +14,8 @@ If TeamClaude is installed and unavailable, check `teamclaude status`, then use
 `systemctl --user restart teamclaude` if needed. Its watchdog also restarts the proxy
 after repeated failures. Linger keeps both services running across SSH sessions.
 
+After updating the handoff script, run `agent-usage --install` to refresh the generated rules.
+New Codex threads default to Luna. Existing threads keep their selected model until they switch.
+
 For a new session, read [CLAUDE.md](../CLAUDE.md), the [spec](SPEC.md), [handover](HANDOVER.md),
 and [progress](PROGRESS.md). Follow the [VPS guide](VPS-SETUP.md) when rebuilding elsewhere.

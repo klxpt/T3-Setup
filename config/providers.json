@@ -63,9 +63,9 @@
       },
       "t3": {
         "instanceId": "codex",
-        "model": "gpt-6.2-sol",
+        "model": "gpt-6-luna",
         "options": {
-          "reasoningEffort": "medium"
+          "reasoningEffort": "low"
         }
       },
       "model_lookup": "codex-log",
