@@ -88,11 +88,20 @@ def t3(action, base_dir, parts):
     favorites = [f for f in setup["favorites"] if PROVIDERS[f["provider"]] in parts]
     if favorites:
         config.setdefault("favorites", favorites)
+    instances = config.get("providerInstances") or {}
+    enabled = [name for name in ("claudeAgent", "claude_pro", "codex")
+               if isinstance(instances.get(name), dict) and instances[name].get("enabled", True)]
+    if {"claude-max", "claude-pro", "codex"} & set(parts) and enabled:
+        sonnet = setup["defaultModelSelection"]
+        luna = setup["codexFallbackModelSelection"]
+        target = luna if enabled[0] == "codex" else {**sonnet, "instanceId": enabled[0]}
+        current = config.get("defaultModelSelection")
+        # Migrate defaults previously written by setup. Keep other provider and effort choices.
+        if (not isinstance(current, dict) or current == luna
+                or current in (sonnet, {**sonnet, "instanceId": "claude_pro"})
+                or (current.get("instanceId"), current.get("model")) == ("codex", "gpt-6-luna")):
+            config["defaultModelSelection"] = target
     if "codex" in parts:
-        config.setdefault("defaultModelSelection", setup["defaultModelSelection"])
-        current = config.get("defaultModelSelection") or {}
-        if current.get("instanceId") == "codex" and current.get("model") == "gpt-6-luna":
-            config["defaultModelSelection"] = setup["defaultModelSelection"]
         if "favorites" in config:
             config["favorites"] = [favorite for favorite in config["favorites"]
                                    if (favorite.get("provider"), favorite.get("model")) != ("codex", "gpt-6-luna")]

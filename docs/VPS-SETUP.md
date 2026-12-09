@@ -177,8 +177,9 @@ If you explicitly want an Anthropic API account as the last resort, run `teamcla
 
 **Codex.** Use device authentication, then open `/hooks` in Codex and trust the agent-usage and Ponytail hooks you installed. Codex stores trust for the local hook after you approve it.
 The installer fills in missing Codex defaults for GPT-5.6 Luna, low effort and Standard speed,
-and seeds GPT-5.6 Luna as the new-thread default when Codex and T3 Code are both selected. Existing
-settings are preserved except for the retired GPT-6 Luna defaults. A project can override the T3 default, and a prompt can ask the main
+and uses it as the first fallback for main threads. With an enabled Claude profile, new T3
+threads prefer Sonnet 5.5 medium and use the profile's built-in Opus advisor. Setup migrates
+the previous managed Luna default. A project can override the T3 default, and a prompt can ask the main
 thread to keep a different selected model.
 
 ```bash

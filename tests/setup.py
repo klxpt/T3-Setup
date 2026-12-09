@@ -36,7 +36,7 @@ class SetupTest(unittest.TestCase):
         config = json.loads(path.read_text())
         self.assertEqual(config["mcpServers"], {"context7": existing})
         self.assertEqual(list(config["providerInstances"]), ["claude_pro"])
-        self.assertNotIn("defaultModelSelection", config)
+        self.assertEqual(config["defaultModelSelection"]["instanceId"], "claude_pro")
         self.assertEqual(config["providerInstances"]["claude_pro"]["config"]["homePath"], "~/.claude-pro")
         self.run_setup("t3", "probe", str(self.home / ".t3"), "claude-pro")
 
@@ -118,6 +118,86 @@ class SetupTest(unittest.TestCase):
         path.write_text(json.dumps(config))
         self.run_setup("t3", "write", str(base), "codex")
         self.assertEqual(json.loads(path.read_text()), config)
+
+    def test_claude_profiles_get_opus_advisor_but_keep_custom_one(self):
+        for directory in (".claude", ".claude-max", ".claude-pro"):
+            self.run_setup("claude", directory)
+            self.assertEqual(json.loads((self.home / directory / "settings.json").read_text())["advisorModel"], "opus")
+        path = self.home / ".claude-pro/settings.json"
+        path.write_text(json.dumps({"advisorModel": "sonnet"}))
+        self.run_setup("claude", ".claude-pro", "agent-usage")
+        config = json.loads(path.read_text())
+        self.assertEqual(config["advisorModel"], "sonnet")
+        # Advisor is a built-in setting: setup adds no extra hooks for it.
+        self.assertEqual(len(config["hooks"]["PostToolUse"]), 1)
+
+    def test_t3_prefers_claude_sonnet_medium_with_codex_fallback(self):
+        base = self.home / ".t3"
+        path = base / "userdata/settings.json"
+        sonnet = {"model": "claude-sonnet-5-5", "options": [{"id": "effort", "value": "medium"}]}
+        luna = {"instanceId": "codex", "model": "gpt-5.6-luna", "options": [{"id": "reasoningEffort", "value": "low"}]}
+        self.run_setup("t3", "write", str(base), "codex", "claude-max")
+        self.assertEqual(json.loads(path.read_text())["defaultModelSelection"], {"instanceId": "claudeAgent", **sonnet})
+        self.assertNotIn("claudeDefaultModelSelection", json.loads(path.read_text()))
+        path.unlink()
+        self.run_setup("t3", "write", str(base), "codex")  # Claude not selected
+        self.assertEqual(json.loads(path.read_text())["defaultModelSelection"], luna)
+        # Earlier managed Luna defaults move to Claude once it is selected; other choices stay.
+        self.run_setup("t3", "write", str(base), "codex", "claude-max")
+        self.assertEqual(json.loads(path.read_text())["defaultModelSelection"]["instanceId"], "claudeAgent")
+        for keep in ({"instanceId": "codex", "model": "gpt-5.6-luna", "options": [{"id": "reasoningEffort", "value": "high"}]},
+                     {"instanceId": "codex", "model": "gpt-6.2-sol"},
+                     {"instanceId": "claudeAgent", "model": "claude-opus-5-5"}):
+            config = json.loads(path.read_text())
+            config["defaultModelSelection"] = keep
+            path.write_text(json.dumps(config))
+            self.run_setup("t3", "write", str(base), "codex", "claude-max")
+            self.assertEqual(json.loads(path.read_text())["defaultModelSelection"], keep)
+
+    def test_t3_disabled_claude_uses_enabled_pro_then_codex(self):
+        base = self.home / ".t3"
+        path = base / "userdata/settings.json"
+        sonnet = {"model": "claude-sonnet-5-5", "options": [{"id": "effort", "value": "medium"}]}
+        luna = {"instanceId": "codex", "model": "gpt-5.6-luna", "options": [{"id": "reasoningEffort", "value": "low"}]}
+        self.run_setup("t3", "write", str(base), "claude-max", "claude-pro", "codex")
+        config = json.loads(path.read_text())
+        self.assertEqual(config["defaultModelSelection"], {"instanceId": "claudeAgent", **sonnet})
+        config["providerInstances"]["claudeAgent"]["enabled"] = False
+        path.write_text(json.dumps(config))
+        self.run_setup("t3", "write", str(base), "claude-max", "codex")
+        self.assertEqual(json.loads(path.read_text())["defaultModelSelection"], {"instanceId": "claude_pro", **sonnet})
+        config = json.loads(path.read_text())
+        config["providerInstances"]["claude_pro"]["enabled"] = False
+        path.write_text(json.dumps(config))
+        self.run_setup("t3", "write", str(base), "claude-max", "codex")
+        self.assertEqual(json.loads(path.read_text())["defaultModelSelection"], luna)
+
+    def test_t3_null_or_invalid_default_and_unrelated_parts(self):
+        base = self.home / ".t3"
+        path = base / "userdata/settings.json"
+        path.parent.mkdir(parents=True)
+        for value in (None, "claude-sonnet-5-5"):
+            path.write_text(json.dumps({"defaultModelSelection": value}))
+            self.run_setup("t3", "write", str(base), "serena")
+            self.assertEqual(json.loads(path.read_text())["defaultModelSelection"], value)
+            self.run_setup("t3", "write", str(base), "codex")
+            self.assertEqual(json.loads(path.read_text())["defaultModelSelection"], {
+                "instanceId": "codex", "model": "gpt-5.6-luna",
+                "options": [{"id": "reasoningEffort", "value": "low"}],
+            })
+
+    def test_t3_partial_install_sets_default_only_for_selected_models(self):
+        base = self.home / ".t3"
+        path = base / "userdata/settings.json"
+        self.run_setup("t3", "write", str(base), "antigravity", "serena")
+        self.assertNotIn("defaultModelSelection", json.loads(path.read_text()))
+        self.run_setup("t3", "write", str(base), "claude-pro")
+        selection = json.loads(path.read_text())["defaultModelSelection"]
+        self.assertEqual(selection, {
+            "instanceId": "claude_pro", "model": "claude-sonnet-5-5",
+            "options": [{"id": "effort", "value": "medium"}],
+        })
+        self.run_setup("t3", "probe", str(base), "antigravity", "claude-pro", "serena")
 
 
 if __name__ == "__main__":

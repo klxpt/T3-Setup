@@ -44,10 +44,11 @@ At its handoff threshold, a main thread prefers the next provider below threshol
 main providers reach their thresholds, the current provider uses its remaining allowance.
 The watchdog continues on another subscription with allowance after a hard limit. Only after
 the subscriptions are exhausted does the thread use available Claude API credit, then OpenCode.
-The rotation follows `config/providers.json`; inside Antigravity the sibling pool is tried first.
+Each handoff prefers eligible Claude Code, then Codex, then the remaining subscriptions in configured order.
 
-Claude, Codex and Antigravity are the default main-thread providers. Codex coordinates with GPT-5.6 Luna
-at low effort and Standard speed. Sol remains available on scoped worker routes. Automatic
+New main threads prefer **Claude Sonnet 5.5** at medium effort with Claude Code’s built-in
+**Opus advisor**. The first fallback is **Codex GPT-5.6 Luna** at low effort and Standard speed.
+An explicit project or thread choice takes precedence. Sol remains available on scoped worker routes. Automatic
 routing excludes GPT-6 Luna from main threads and helpers. Agents keep the original task in scope
 and check delegated work against its brief before calling it done. [Advisor workflow](docs/MODEL-ROUTES.md#bounded-advisor-calls)
 
@@ -301,7 +302,7 @@ Reports contain relative candidate names and reasons. Use `python3 -I tests/task
 
 | Field | Meaning |
 |---|---|
-| position in the list | Its place in the rotation |
+| position in the list | Order within the remaining pools after Claude Code and Codex |
 | `usage.type` | `teamclaude`, `codex-log`, `agy` (+ `pool`), `opencode-go` (+ `limits`: each model's monthly $) or `none` (unknown counts as free). New readers go in `USAGE_READERS`. |
 | `threshold` | Handoff point, default `0.95` |
 | `last_resort` | After the API credit; hands back as soon as anything is free |

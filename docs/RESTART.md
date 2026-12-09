@@ -15,7 +15,7 @@ If TeamClaude is installed and unavailable, check `teamclaude status`, then use
 after repeated failures. Linger keeps both services running across SSH sessions.
 
 After updating the handoff script, run `agent-usage --install` to refresh the generated rules.
-New Codex threads default to GPT-5.6 Luna at low effort and Standard speed. Existing threads keep their selected model until they switch.
+New main threads prefer Claude Code Sonnet 5.5 medium with its built-in Opus advisor. Codex GPT-5.6 Luna low at Standard speed is the first fallback. Existing threads keep their selected model until they switch.
 
 For a new session, read [CLAUDE.md](../CLAUDE.md), the [spec](SPEC.md), [handover](HANDOVER.md),
 and [progress](PROGRESS.md). Follow the [VPS guide](VPS-SETUP.md) when rebuilding elsewhere.

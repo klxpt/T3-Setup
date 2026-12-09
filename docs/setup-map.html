@@ -390,7 +390,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
     <section>
       <h2>1 · Main thread: handoff rotation, thresholds &amp; watchdog</h2>
-      <p class="sub"><code>agent-usage</code> switches <b>the same T3 thread in place</b> to the next free provider (<code>providers.json</code> order), then loops back to Claude.</p>
+      <p class="sub"><code>agent-usage</code> switches <b>the same T3 thread in place</b> to the first eligible provider: Sonnet, then Luna, then the remaining subscription pools.</p>
       <p class="sub">When all main providers reach their handoff thresholds, the thread uses the subscriptions’ remaining allowance before falling back to Claude API credit or OpenCode.</p>
 
       <div class="flow">
@@ -409,20 +409,20 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
         <div class="step">
           <div class="num">2</div>
-          <div class="card k3">
-            <div class="t">Antigravity · Gemini 4 Neon ⇄ Claude Opus 5.5</div>
-            <div class="m">Two billing pools in one app (<code>antigravity</code> &amp; <code>antigravity-claude</code>): sibling pool is tried first.</div>
-            <div class="pills"><span class="pill">thought medium → high</span><span class="pill w">hands off at 95%</span><span class="pill">pre-commit --check (no hooks)</span></div>
+          <div class="card k2">
+            <div class="t">Codex · GPT-5.6 Luna</div>
+            <div class="m">First fallback for the main thread. Routed helpers implement.</div>
+            <div class="pills"><span class="pill">low reasoning · Standard</span><span class="pill w">hands off at 85%</span><span class="pill">PostToolUse hook + session log</span></div>
           </div>
         </div>
-        <div class="down"><span>both Antigravity pools at 95%</span></div>
+        <div class="down"><span>Claude and Codex both at threshold</span></div>
 
         <div class="step">
           <div class="num">3</div>
-          <div class="card k2">
-            <div class="t">Codex · GPT-5.6 Luna</div>
-            <div class="m">Luna coordinates at low effort. Routed helpers implement.</div>
-            <div class="pills"><span class="pill">medium reasoning · Standard</span><span class="pill w">hands off at 85%</span><span class="pill">PostToolUse hook + session log</span></div>
+          <div class="card k3">
+            <div class="t">Antigravity · Gemini 4 Neon ⇄ Claude Opus 5.5</div>
+            <div class="m">Two billing pools in one app (<code>antigravity</code> &amp; <code>antigravity-claude</code>).</div>
+            <div class="pills"><span class="pill">thought medium → high</span><span class="pill w">hands off at 95%</span><span class="pill">pre-commit --check (no hooks)</span></div>
           </div>
         </div>
         <div class="down"><span>every paid subscription full</span></div>

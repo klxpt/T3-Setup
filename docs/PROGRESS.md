@@ -8,6 +8,7 @@
 - [x] Add an opt-in scratch cleanup pilot and verify it against temporary task fixtures.
 
 ## Decisions
+- 2026-12-09 · Prefer Sonnet 5.5 with the native Opus advisor for main threads and GPT-5.6 Luna low as first fallback (owner, 2026-12-09).
 - 2026-12-09 · Assign all coding to implementation helpers before edits. The main thread briefs, integrates and verifies, including for small scripts. A review alone cannot satisfy delegation. Inline coding requires an explicit owner request (owner, 2026-12-09).
 - 2026-12-09 · Retire GPT-6 Luna from automatic main and helper routes after early stops and scope drift. Use Sol medium by default and leave GPT-5.6 Luna available for manual trials. Require every agent to finish the requested deliverable on the intended branch and verify helper results (owner, 2026-12-09).
 - 2026-12-09 · Prefer the free Pi/OpenRouter route for small helpers when the workspace and inputs can be shared. Private work keeps the ordinary small route (owner, 2026-12-09).

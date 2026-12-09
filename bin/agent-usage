@@ -19,8 +19,8 @@
 
 Providers, their order, models and rule files come from providers.json
 ($AGENT_USAGE_CONFIG, default ~/.config/agent-usage/providers.json). Adding a provider is one
-entry there; a new way of reading usage is one function in USAGE_READERS. The rotation follows
-the file's order (enabled providers only); a provider at the threshold or more is skipped. The
+entry there; a new way of reading usage is one function in USAGE_READERS. Main handoffs prefer
+Claude, then Codex, then the other enabled subscriptions in file order. The
 Claude API credit (teamclaude's API-key account) is the last resort: used only when every
 subscription is full.
 """
@@ -266,11 +266,10 @@ def next_provider(me, used, api):
     Returns a name, `me` to use remaining subscription allowance, or None if full.
     For a last-resort `me`, only something better counts (None: stay)."""
     free = lambda n: used.get(n) is None or used[n] < threshold_of(n)
-    i = ORDER.index(me) if me in ORDER else len(ORDER)
-    rotated = ORDER[i + 1:] + ORDER[:i]
-    here = T3.get(me, (None,))[0]
-    sibs = [n for n in rotated if here is not None and T3.get(n, (None,))[0] == here]
-    candidates = sibs + [n for n in rotated if n not in sibs]
+    # Main threads prefer Claude, then Codex, then the rest in installed order (helper routing keeps ORDER).
+    preferred = (claude_name() or "claude", "codex")
+    candidates = [n for n in preferred if n in ORDER and n != me]
+    candidates.extend(n for n in ORDER if n not in preferred and n != me)
     for name in candidates:
         if free(name):
             return name
@@ -925,8 +924,11 @@ Cut tokens without hurting the work:
   use `delegate_task` instead of the built-in one. Routes: `plan`, `build`, `advisor`, `debug`, `review`,
   `ui`, `spec`, `tests`, `research`, `visual`, `small`, `small-public`, `docs`, `second-review`, `build-simple`.
   The candidate list lives in T3-Setup's `bin/agent-usage`, with sources in `docs/MODEL-ROUTES.md`.
-  Main threads keep the provider the owner started them on; use Claude Fable 5.2 (Claude Max
-  only) when you are stuck or unsure, and GPT-6.2 Astra for the hardest cross-service work.
+  Use Claude Fable 5.2 (Claude Max only) when you are stuck or unsure, and GPT-6.2 Astra for the
+  hardest cross-service work.
+- Main threads: Claude Code Sonnet 5.5 (Opus advisor) while it has allowance; first fallback Codex
+  GPT-5.6 Luna low, then Antigravity, then OpenCode. Only a handoff (`agent-usage --check`) picks
+  the provider: never move a healthy session or override the owner's explicit choice.
 - Start main work on Claude, Codex or Antigravity. OpenCode can run helpers. An OpenCode main
   thread runs `agent-usage --check opencode` or `agent-usage --check opencode-free` once on entry
   and follows any handoff. OpenCode takes over main work only after the primary
@@ -946,8 +948,8 @@ Cut tokens without hurting the work:
   read-only consult with `agent-usage --route advisor --me {me}`, including from a worker
   if its runtime permits. Send the question, current options and relevant evidence in a fresh
   brief. Ask for the recommendation, reason and confirming check. The advisor does not spawn
-  helpers or edit files. Keep one consult per decision across the thread tree, including
-  Claude's built-in advisor if active. If the route is unavailable or the answer leaves a
+  helpers or edit files. Keep one consult per decision across the thread tree: on Claude the
+  built-in Opus advisor is that consult, so skip the route there. If the route is unavailable or the answer leaves a
   blocker, return the decision or missing evidence to the parent instead of starting another
   consult. The worker keeps ownership and runs the acceptance check.
 - **Cross-model review, only when it pays** (owner, 2026-12-09): reviews use the same limits as
@@ -1174,9 +1176,17 @@ def self_test():
     assert "off" not in ORDER
     f = lambda **u: {n: u.get(n.replace("-", "_"), 0.1) for n in ORDER}
     assert next_provider("claude", f(claude=0.97), True) == "codex"
-    assert next_provider("codex", f(codex=0.99), True) == "antigravity"
-    assert next_provider("antigravity", f(antigravity=0.96), True) == "antigravity-claude"
-    assert next_provider("antigravity-claude", f(antigravity_claude=0.97), True) == "antigravity"  # sibling pool first
+    assert next_provider("codex", f(codex=0.99), True) == "claude"  # back to Claude when it has allowance
+    assert next_provider("claude", f(claude=0.97, codex=0.99), True) == "antigravity"  # skip the exhausted Codex
+    rev = ["antigravity-claude", "antigravity", "codex", "claude"]  # an installed file in another order
+    configure({**SAMPLE, "providers": [next(p for p in SAMPLE["providers"] if p["name"] == n) for n in rev]})
+    assert next_provider("antigravity", f(antigravity=0.99), True) == "claude"
+    assert next_provider("antigravity-claude", f(antigravity=0.99, antigravity_claude=0.99), True) == "claude"
+    assert next_provider("antigravity-claude", f(antigravity=0.99, antigravity_claude=0.99, claude=0.99), True) == "codex"
+    assert next_provider("claude", f(claude=0.99, codex=0.99), True) == "antigravity-claude"  # old order: rest as installed
+    configure(SAMPLE)
+    assert next_provider("antigravity", f(antigravity=0.96, claude=1, codex=1), True) == "antigravity-claude"
+    assert next_provider("antigravity-claude", f(antigravity_claude=0.97, claude=1), True) == "codex"
     assert next_provider("antigravity-claude", f(antigravity=0.99, antigravity_claude=0.97), True) == "claude"
     assert pool_hint(PROV["antigravity"]) and "--check antigravity-claude" in pool_hint(PROV["antigravity"])
     assert pool_hint(PROV["codex"]) == ""
@@ -1184,8 +1194,9 @@ def self_test():
     near = f(claude=0.99, codex=0.99, antigravity=0.98, antigravity_claude=0.99)
     assert next_provider("codex", near, False) == "codex"
     assert next_provider("codex", near, True) == "codex"
-    assert takeover("codex", near, True) == "antigravity"
-    assert takeover("antigravity", {**near, "codex": 1.0}, False) == "antigravity-claude"
+    assert takeover("codex", near, True) == "claude"  # all near: remaining headroom, main preference order
+    assert takeover("codex", {**near, "claude": 1.0}, True) == "antigravity"
+    assert takeover("antigravity", {**near, "codex": 1.0, "claude": 1.0}, False) == "antigravity-claude"
     assert next_provider("oc", near, False) == "claude"
     assert next_provider("codex", {**near, "claude": 0.1}, False) == "claude"
     assert recently_failed("codex", {"codex": 9_999}, 10_000)
@@ -1218,6 +1229,7 @@ def self_test():
     assert "Implementation goes to routed helpers" in RULE and "never forward the umbrella request" in RULE and "dispatch the ready corrected scope in the same turn" in RULE and "instead of\n  silently implementing inline" in RULE
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
+    assert "first fallback Codex" in RULE and "never move a healthy session" in RULE and "is that consult, so skip the route" in RULE
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t

@@ -25,28 +25,28 @@
     <rect x="56" y="96" width="3" height="38" rx="1.5" fill="#d97757"/>
     <circle cx="76" cy="107" r="3.5" fill="#d97757"/>
     <text x="88" y="112" fill="#e8eaf0" font-size="14" font-weight="600">Claude Code</text>
-    <text x="88" y="131" fill="#9aa3b5" font-size="12.5">Opus 5.5 · hands off at 90%</text>
+    <text x="88" y="131" fill="#9aa3b5" font-size="12.5">Sonnet 5.5 · Opus advisor · 90%</text>
 
-    <!-- 2: Antigravity Gemini (top-right) -->
+    <!-- 2: Codex (top-right) -->
     <rect x="460" y="86" width="304" height="58" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
-    <rect x="460" y="96" width="3" height="38" rx="1.5" fill="#5b8def"/>
-    <circle cx="480" cy="107" r="3.5" fill="#5b8def"/>
-    <text x="492" y="112" fill="#e8eaf0" font-size="14" font-weight="600">Antigravity</text>
-    <text x="492" y="131" fill="#9aa3b5" font-size="12.5">Gemini 4 Neon · 95%</text>
+    <rect x="460" y="96" width="3" height="38" rx="1.5" fill="#3fb68b"/>
+    <circle cx="480" cy="107" r="3.5" fill="#3fb68b"/>
+    <text x="492" y="112" fill="#e8eaf0" font-size="14" font-weight="600">Codex · first fallback</text>
+    <text x="492" y="131" fill="#9aa3b5" font-size="12.5">GPT-5.6 Luna · 85%</text>
 
-    <!-- 3: Antigravity Claude pool (mid-right) -->
+    <!-- 3: Antigravity Gemini (mid-right) -->
     <rect x="460" y="176" width="304" height="58" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
     <rect x="460" y="186" width="3" height="38" rx="1.5" fill="#5b8def"/>
-    <circle cx="480" cy="197" r="3.5" fill="#d97757"/>
-    <text x="492" y="202" fill="#e8eaf0" font-size="14" font-weight="600">Antigravity Claude pool</text>
-    <text x="492" y="221" fill="#9aa3b5" font-size="12.5">Opus 5.5 · 95%</text>
+    <circle cx="480" cy="197" r="3.5" fill="#5b8def"/>
+    <text x="492" y="202" fill="#e8eaf0" font-size="14" font-weight="600">Antigravity</text>
+    <text x="492" y="221" fill="#9aa3b5" font-size="12.5">Gemini 4 Neon · 95%</text>
 
-    <!-- 4: Codex (mid-left) -->
+    <!-- 4: Antigravity Claude pool (mid-left) -->
     <rect x="56" y="176" width="304" height="58" rx="10" fill="#171b24" stroke="#2a3040" stroke-width="1"/>
-    <rect x="56" y="186" width="3" height="38" rx="1.5" fill="#3fb68b"/>
-    <circle cx="76" cy="197" r="3.5" fill="#3fb68b"/>
-    <text x="88" y="202" fill="#e8eaf0" font-size="14" font-weight="600">Codex</text>
-    <text x="88" y="221" fill="#9aa3b5" font-size="12.5">GPT-5.6 Luna · 85%</text>
+    <rect x="56" y="186" width="3" height="38" rx="1.5" fill="#5b8def"/>
+    <circle cx="76" cy="197" r="3.5" fill="#d97757"/>
+    <text x="88" y="202" fill="#e8eaf0" font-size="14" font-weight="600">Antigravity Claude pool</text>
+    <text x="88" y="221" fill="#9aa3b5" font-size="12.5">Opus 5.5 · 95%</text>
 
     <!-- Cycle arrows (clockwise) -->
     <line x1="360" y1="115" x2="459" y2="115" stroke="#6e7891" stroke-width="1.5" marker-end="url(#arr)"/>
@@ -56,7 +56,7 @@
 
     <!-- Subtle center badge inside the 2x2 cycle -->
     <rect x="372" y="149" width="76" height="22" rx="11" fill="#131722" stroke="#252c3d" stroke-width="1"/>
-    <text x="410" y="164" fill="#9aa3b5" font-size="12" text-anchor="middle">rotation</text>
+    <text x="410" y="164" fill="#9aa3b5" font-size="12" text-anchor="middle">priority</text>
 
     <!-- Fallback lane drop from Codex -->
     <line x1="158" y1="234" x2="158" y2="293" stroke="#8b93a6" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arr-dash)"/>

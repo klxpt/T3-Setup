@@ -61,6 +61,9 @@ rate limit, reroute the remaining small task without Pi (`--route small` or `--s
 
 ## Bounded advisor calls
 
+The preferred main thread is Claude Code Sonnet 5.5 medium with its built-in Opus advisor.
+Codex GPT-5.6 Luna low is the first fallback. A native consultation covers that decision.
+
 - Use GPT-5.6 Luna low at Standard speed to coordinate Codex main threads. Automatic routes exclude GPT-6 Luna. Use the small, research and tests routes for narrow tasks across providers. The build route can assign GPT-6.2 Sol medium when a helper needs to implement and verify a substantial part. A prompt can explicitly keep Sol or Astra in charge.
 - The worker closest to a decision can ask an advisor directly, including from a delegated thread if its runtime permits. Use `agent-usage --route advisor --me <provider>`. The route allows Sol and Neon only. A worker already consulting Claude's own advisor counts that consultation for the same decision. Formal reviews still follow the project's review rules.
 - Use a fresh brief (`delegate_task` with only the task text). Include one decision, the viable options, the smallest useful evidence, and file references at the relevant commit or worktree. Give each deliverable one owner. A helper can read an essential excerpt on demand, then return a recommendation, reason, and confirming check or missing evidence in a few bullets. Shared instructions and the helper's own reads still consume context.
