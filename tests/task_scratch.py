@@ -6,6 +6,7 @@ import runpy
 import shlex
 import signal
 import subprocess
+import time
 import unittest
 from unittest.mock import patch
 
@@ -99,6 +100,7 @@ class ScratchTest(unittest.TestCase):
         ticket, scratch = self.task(
             f"""! {Q} mkdir ../escape
             ! {Q} mkdir /absolute
+            ! {Q} clean {other} --apply
             printf own | {Q} write local""",
             ("local",),
         )
@@ -196,6 +198,21 @@ class ScratchTest(unittest.TestCase):
         self.assertEqual(process.returncode, 143)
         self.assertEqual(self.clean(ticket, apply=True)[0]["reason"], "task did not finish successfully")
         self.assertTrue((scratch / "retained").exists())
+
+    def test_detached_worker_can_still_read_its_fixture(self):
+        worker = 'cd "$T3_TASK_SCRATCH_DIR"; touch ready; sleep 1; cat retained > finished'
+        ticket, scratch = self.task(
+            f"printf inspect | {Q} write retained; "
+            f"setsid bash -ec {shlex.quote(worker)} </dev/null >/dev/null 2>&1 & "
+            'while [ ! -e "$T3_TASK_SCRATCH_DIR/ready" ]; do sleep .01; done',
+            ("retained", "ready", "finished"), auto=True, code=1,
+        )
+        self.assertEqual(self.clean(ticket, apply=True)[-1]["reason"], "task did not finish successfully")
+        for _ in range(50):
+            if (scratch / "finished").exists():
+                break
+            time.sleep(.05)
+        self.assertEqual((scratch / "finished").read_text(), "inspect")
 
 
 if __name__ == "__main__":

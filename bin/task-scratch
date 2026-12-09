@@ -19,6 +19,7 @@ import sys
 DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NOATIME
 PROBE = os.O_PATH | os.O_NOFOLLOW
 BASE = f"t3-setup-scratch-{os.getuid()}"
+TASK_ID = "T3_TASK_SCRATCH_ID"
 
 
 class Keep(Exception):
@@ -222,6 +223,19 @@ def process_use(fd, directory):
     return "cannot check directory use by another process" if directory and uncertain else None
 
 
+def task_has_process(ticket):
+    marker = f"{TASK_ID}={ticket}".encode()
+    for process in Path("/proc").iterdir():
+        if not process.name.isdecimal() or int(process.name) == os.getpid():
+            continue
+        try:
+            if process.stat().st_uid == os.getuid() and marker in (process / "environ").read_bytes().split(b"\0"):
+                return True
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+    return False
+
+
 def clean(run, root, record, apply):
     entries = record["entries"]
     children = {}
@@ -337,19 +351,25 @@ def clean(run, root, record, apply):
 
 
 def report(ticket, apply):
+    if os.environ.get(TASK_ID, ticket) != ticket:
+        raise Keep("that scratch directory belongs to another task")
     with session(ticket) as (run, root, record):
+        if record["status"] == "success" and task_has_process(ticket):
+            record["status"] = "background processes remain"
         clean(run, root, record, apply)
 
 
 def run_task(command, auto):
     if not command:
         raise Keep("run requires a task command after --")
+    if TASK_ID in os.environ:
+        raise Keep("use the scratch directory already created for this task")
     ticket = secrets.token_hex(16)
     with session(ticket, create=True):
         pass
     scratch = f"/tmp/{BASE}/{ticket}/files"
     audit(ticket, "created", scratch)
-    env = {**os.environ, "T3_TASK_SCRATCH_ID": ticket, "T3_TASK_SCRATCH_DIR": scratch}
+    env = {**os.environ, TASK_ID: ticket, "T3_TASK_SCRATCH_DIR": scratch}
     child = None
     status = "failed"
     code = 1
@@ -359,15 +379,24 @@ def run_task(command, auto):
 
     for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, interrupt)
+    lease, inherited = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
     try:
-        child = subprocess.Popen(command, env=env, start_new_session=True)
+        try:
+            child = subprocess.Popen(command, env=env, start_new_session=True, pass_fds=(inherited,))
+        finally:
+            os.close(inherited)
         code = child.wait()
         if code == 0:
             try:
                 os.killpg(child.pid, 0)
             except ProcessLookupError:
-                status = "success"
-            else:
+                try:
+                    lease_held = bool(os.read(lease, 1))
+                except BlockingIOError:
+                    lease_held = True
+                if not lease_held and not task_has_process(ticket):
+                    status = "success"
+            if status != "success":
                 status = "background processes remain"
                 code = 1
         elif code < 0:
@@ -384,6 +413,7 @@ def run_task(command, auto):
             except ProcessLookupError:
                 pass
     finally:
+        os.close(lease)
         with session(ticket) as (run, _, record):
             record["status"] = status
             save(run, record)
@@ -411,9 +441,9 @@ def main():
         if args.action == "clean":
             report(args.ticket, args.apply)
         elif args.action == "keep":
-            keep_entry(os.environ.get("T3_TASK_SCRATCH_ID"), args.path)
+            keep_entry(os.environ.get(TASK_ID), args.path)
         else:
-            create_entry(os.environ.get("T3_TASK_SCRATCH_ID"), args.path, "dir" if args.action == "mkdir" else "file")
+            create_entry(os.environ.get(TASK_ID), args.path, "dir" if args.action == "mkdir" else "file")
     except Interrupted:
         audit(None, "skip", "interrupted; remaining artifacts were retained")
         return 1

@@ -30,6 +30,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-09 (GPT-6.2 Sol in Codex, reviewed by GPT-6.2 Astra): reproduced and fixed detached-task cleanup and stale-meter routing gaps, and reran live configuration and fixture checks.
 - 2026-12-09 (GPT-6.2 Sol in Codex): corrected the mismatch between the Luna-led workflow and installed Sol defaults.
 - 2026-12-09 (GPT-6.2 Sol in Codex): implemented and tested the local Linux task-scratch pilot.
 - 2026-12-09 (GPT-6.2 Sol in Codex): implemented the remaining-allowance stage in main-thread handoffs and watched hard-limit recovery, with regression checks for the fallback order.

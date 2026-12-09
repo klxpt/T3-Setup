@@ -233,7 +233,7 @@ scratch directory in `/tmp` and stores its manifest beside that directory. The d
 a dry run. The installer leaves this tool disabled for every project.
 
 ```bash
-bin/task-scratch run -- bash -ec 'printf "disposable fixture\n" | bin/task-scratch write fixture.txt'
+bin/task-scratch run -- bash -e -o pipefail -c 'printf "disposable fixture\n" | bin/task-scratch write fixture.txt'
 bin/task-scratch clean TASK_ID
 # After reviewing the output for this specific task:
 bin/task-scratch clean TASK_ID --apply
@@ -247,10 +247,13 @@ Keep deliverables, secrets and debugging logs outside this scratch workflow. It 
 artifacts created through its own commands.
 
 `run --apply-on-success` explicitly enables automatic apply for that run. Use it after reviewing
-dry runs. Failed, interrupted and still-running tasks retain their artifacts. Apply uses Linux
-file leases and only removes directories when process use can be checked. An unavailable lease,
-restricted process visibility, or unexpected contents can leave artifacts behind. Reports
-contain relative candidate names and reasons. Use `python3 -I tests/task_scratch.py` to test the pilot.
+dry runs. Wrap the whole task and propagate command failures. Failed, interrupted and still-running
+tasks retain their artifacts, including detached workers carrying the task's environment or lease.
+Apply uses Linux file leases and only removes directories when process use can be checked.
+An unavailable lease, restricted process visibility, or unexpected contents can leave artifacts
+behind. Keep the scratch tree exclusive to the task. Linux checks a pathname and deletes it in
+separate operations, so other processes running as your user must leave that tree alone during apply.
+Reports contain relative candidate names and reasons. Use `python3 -I tests/task_scratch.py` to test the pilot.
 
 ## ➕ Adding a provider
 

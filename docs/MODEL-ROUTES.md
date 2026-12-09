@@ -12,6 +12,8 @@ source.
   app doing everything while the others go unused (owner, 2026-12-08).
 - A provider at its hand-off threshold is skipped. The caller's own app gets a turn only when
   nothing else in the tier is free, because its main thread already uses that pool.
+- A provider with a recent watchdog-recorded hard limit is skipped until the cooldown expires,
+  even if its usage meter reports room.
 - `--not claude|gpt|gemini` keeps a review away from the author's model family; `--skip <provider>`
   counts a provider as full (a subagent just stopped there on a usage limit).
 - The limit watchdog sees only main threads: the parent agent continues a subagent that stopped

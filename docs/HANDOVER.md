@@ -11,6 +11,8 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
+2026-12-09 (17:59, GPT-6.2 Sol in Codex): rechecked Luna defaults, Pi and the cleanup pilot. Fixed routing around recently hard-limited providers and protected scratch artifacts from detached task workers and other managed runs. The pilot remains opt-in.
+
 2026-12-09 (17:53, GPT-6.2 Sol in Codex): aligned Codex CLI, new T3 threads and quota handoffs on GPT-6 Luna low at Standard speed. Sol stays available for scoped implementation and advice. Existing T3 threads keep their selected model until a switch; the startup rule covers substantive work on Sol or Astra unless the prompt requests that model.
 
 2026-12-09 (17:51, GPT-6.2 Sol in Codex): the VPS Pi provider was enabled but the service PATH omitted the npm bin directory. Set the Pi instance to its absolute binary path without restarting T3. T3 now reports Pi ready and authenticated, and a free OpenRouter completion succeeded under the service environment. The VPS guide records the fix.

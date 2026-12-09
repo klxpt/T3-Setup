@@ -249,6 +249,11 @@ def usage(name, now):
     return USAGE_READERS[p["usage"]["type"]](p, now)
 
 
+def routing_usage(now, failed, excluded=()):
+    return {n: 1.0 if n in excluded or recently_failed(n, failed, now) else usage(n, now)
+            for n in ORDER + LAST}
+
+
 def next_provider(me, used, api):
     """Who takes over from `me`. used: name -> fraction or None (unknown counts as free).
     Returns a name, `me` to use remaining subscription allowance, or None if full.
@@ -281,7 +286,7 @@ def pct(u):
 
 
 def handoff_text(me, mine, nxt):
-    head = (f"HANDOFF: {me} is only the last resort, and a better provider is free again."
+    head = (f"HANDOFF: {me} is only the last resort, and a better provider has allowance."
             if me in LAST and (nxt not in LAST or LAST.index(nxt) < LAST.index(me)) else
             f"HANDOFF: {me} is at {pct(mine)} of a usage limit (threshold {round(threshold_of(me) * 100)}%).")
     if me == claude_name() and nxt == "claude-api":
@@ -367,9 +372,8 @@ def check(me):
         api = claude_usage(now)[1]
     api = api and "api" not in forced
     failed = read_watch_state().get("failed", {})
-    used = {n: mine if n == me else (
-        1.0 if n in forced or recently_failed(n, failed, now) else usage(n, now)
-    ) for n in ORDER + LAST}
+    used = routing_usage(now, failed, forced | {me})
+    used[me] = mine
     nxt = next_provider(me, used, api)
     if nxt == me:
         return False, f"OK: {me} at {pct(mine)}. Using its remaining subscription allowance."
@@ -421,6 +425,8 @@ def table():
     print(f"{'claude API':<19} {'available' if api else 'used up or not set up':>8}  (after every subscription)")
     for n in LAST:
         print(f"{n:<19} {pct(used[n]):>8}  (last resort, after the API credit)")
+    failed = read_watch_state().get("failed", {})
+    used = {n: 1.0 if recently_failed(n, failed, now) else value for n, value in used.items()}
     for n in ORDER + LAST:
         nxt = next_provider(n, used, api)
         if nxt == n:
@@ -665,8 +671,7 @@ def watchdog(dry=False):
                     continue
             else:
                 failed[me] = max(failed.get(me, 0), _ts(t["updatedAt"]))
-            full = lambda n: n == me or recently_failed(n, failed, now)
-            used = {n: 1.0 if full(n) else usage(n, now) for n in ORDER + LAST}
+            used = routing_usage(now, failed, {me})
             nxt = takeover(me, used, claude_usage(now)[1])
             if nxt is None:
                 print(f"{tid}: {me} hit its limit; every provider is full, trying again later")
@@ -1161,6 +1166,15 @@ def self_test():
     assert route("advisor", u, me="codex")[2] == "gemini-4-neon"
     assert route("advisor", {**u, "antigravity": 0.99}, me="codex")[2] == "gpt-6.2-sol"
     assert route("advisor", {**u, "codex": 0.99, "antigravity": 0.99}) is None
+    with_usage = {n: PROV[n]["usage"] for n in PROV}
+    for provider in PROV.values():
+        provider["usage"] = {"type": "none"}
+    try:
+        recent = routing_usage(10_000, {"antigravity": 9_999})
+        assert route("advisor", recent, me="codex")[2] == "gpt-6.2-sol"
+    finally:
+        for n, previous in with_usage.items():
+            PROV[n]["usage"] = previous
     assert route("ui", {**u, "claude": 0.95, "antigravity": 0.99})[2] == "gpt-6.2-astra"  # next tier when the first is full
     assert route("tests", u)[2] == "gemini-4-hydrogen"  # opencode is not in SAMPLE
     assert route("build-simple", u, me="claude")[0] in ("codex", "antigravity") and route("docs", u)[2] == "gemini-4-hydrogen"
@@ -1198,7 +1212,7 @@ def self_test():
     configure({**SAMPLE, "providers": SAMPLE["providers"] + [{"name": "ocf", "app": "OpenCode", "last_resort": True,
                "usage": {"type": "none"}, "t3": {"instanceId": "opencode", "model": "opencode/x-free"}}]})
     full = {n: 1.0 for n in ORDER}
-    assert "at 100%" in handoff_text("oc", 1.0, "ocf") and "free again" in handoff_text("ocf", None, "oc")
+    assert "at 100%" in handoff_text("oc", 1.0, "ocf") and "has allowance" in handoff_text("ocf", None, "oc")
     assert next_provider("oc", {**full, "oc": 1.0}, False) == "ocf" and next_provider("oc", {**full, "oc": 0.5}, False) is None
     assert next_provider("ocf", {**full, "oc": 0.5}, False) == "oc" and next_provider("ocf", {**full, "oc": 0.99}, False) is None
     assert next_provider("ocf", {**full, "oc": None}, False) is None  # an earlier one with unknown usage: stay, no ping-pong
@@ -1238,8 +1252,7 @@ if __name__ == "__main__":
     elif a[:1] == ["--route"] and len(a) >= 2 and a[1] in ROUTES:
         opt = dict(zip(a[2::2], a[3::2]))
         now = time.time()
-        used = {n: usage(n, now) for n in ORDER + LAST}
-        used.update({n: 1.0 for n in opt.get("--skip", "").split(",") if n})  # a subagent just stopped there: count it full
+        used = routing_usage(now, read_watch_state().get("failed", {}), opt.get("--skip", "").split(","))
         r = route(a[1], used, opt.get("--me"), opt.get("--not"), next_turn(a[1]))
         if not r:
             sys.exit("agent-usage: every provider for this task is full")
