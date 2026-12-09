@@ -1,0 +1,427 @@
+#!/usr/bin/env python3
+"""Opt-in scratch cleanup for one local T3-Setup task on Linux."""
+
+import argparse
+from contextlib import contextmanager, ExitStack
+import fcntl
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+
+
+DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NOATIME
+PROBE = os.O_PATH | os.O_NOFOLLOW
+BASE = f"t3-setup-scratch-{os.getuid()}"
+
+
+class Keep(Exception):
+    """The artifact cannot be safely handled."""
+
+
+class Interrupted(Exception):
+    """The task was cancelled."""
+
+
+@contextmanager
+def opened(name, flags, parent=None, mode=0o600):
+    fd = os.open(name, flags, mode, dir_fd=parent)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def mount(fd):
+    for line in Path(f"/proc/self/fdinfo/{fd}").read_text().splitlines():
+        if line.startswith("mnt_id:"):
+            return line.split()[1]
+    raise Keep("mount identity unavailable")
+
+
+def identity(fd):
+    info = os.fstat(fd)
+    return [info.st_dev, info.st_ino, info.st_uid, info.st_mode, mount(fd)]
+
+
+def fingerprint(fd):
+    info = os.fstat(fd)
+    return [*identity(fd), info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns]
+
+
+def private_dir(fd, parent):
+    if os.fstat(fd).st_uid != os.getuid() or stat.S_IMODE(os.fstat(fd).st_mode) != 0o700:
+        raise Keep("scratch directory ownership or permissions changed")
+    if mount(fd) != mount(parent):
+        raise Keep("mount point")
+
+
+def parts(path):
+    if not isinstance(path, str) or any(
+        name in ("", ".", "..", ".git") or any(ord(char) < 32 for char in name)
+        for name in path.split("/")
+    ):
+        raise Keep("invalid relative path (absolute, traversal, Git metadata or control character)")
+    names = path.split("/")
+    for name in names:
+        name = name.lower()
+        if (name in {".netrc", ".npmrc", ".pypirc", ".ssh", ".aws", "logs"}
+                or re.match(r"^(?:\.env|credentials|secrets)(?:\.|$)|^id_", name)
+                or re.search(r"\.(?:key|pem|log)(?:\.|$)", name)):
+            raise Keep("credential or log name is protected")
+    return names
+
+
+def audit(path, action, reason):
+    print(json.dumps({"path": path, "action": action, "reason": reason}), flush=True)
+
+
+def save(run, record):
+    name = f"manifest-{secrets.token_hex(8)}.tmp"
+    with opened(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, run) as fd:
+        with os.fdopen(os.dup(fd), "w") as stream:
+            json.dump(record, stream)
+    os.replace(name, "manifest.json", src_dir_fd=run, dst_dir_fd=run)
+
+
+@contextmanager
+def session(ticket, create=False):
+    if not re.fullmatch(r"[a-f0-9]{32}", ticket or ""):
+        raise Keep("expected a task scratch ID")
+    with ExitStack() as stack:
+        tmp = stack.enter_context(opened("/tmp", DIR & ~os.O_NOATIME))
+        if create:
+            try:
+                os.mkdir(BASE, 0o700, dir_fd=tmp)
+            except FileExistsError:
+                pass
+        base = stack.enter_context(opened(BASE, DIR, tmp))
+        private_dir(base, tmp)
+        if create:
+            os.mkdir(ticket, 0o700, dir_fd=base)
+        run = stack.enter_context(opened(ticket, DIR, base))
+        private_dir(run, base)
+        if create:
+            os.mkdir("files", 0o700, dir_fd=run)
+            with opened("lock", os.O_CREAT | os.O_EXCL | os.O_WRONLY, run):
+                pass
+        root = stack.enter_context(opened("files", DIR, run))
+        private_dir(root, run)
+        lock = stack.enter_context(opened("lock", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, run))
+        if not stat.S_ISREG(os.fstat(lock).st_mode) or mount(lock) != mount(run):
+            raise Keep("invalid scratch lock")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if create:
+            record = {"ticket": ticket, "root": identity(root), "status": "running", "entries": {}}
+            save(run, record)
+        else:
+            with opened("manifest.json", os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_NOATIME, run) as fd:
+                if not stat.S_ISREG(os.fstat(fd).st_mode) or mount(fd) != mount(run):
+                    raise Keep("invalid scratch manifest")
+                with os.fdopen(os.dup(fd)) as stream:
+                    record = json.load(stream)
+            if not isinstance(record, dict) or not isinstance(record.get("entries"), dict):
+                raise Keep("invalid scratch manifest")
+            if record["ticket"] != ticket or record["root"] != identity(root):
+                raise Keep("manifest belongs to a different scratch directory")
+        yield run, root, record
+
+
+def check_node(fd, parent, entry, check_stamp=True):
+    info = os.fstat(fd)
+    if stat.S_ISLNK(info.st_mode):
+        raise Keep("symlink")
+    if mount(fd) != mount(parent):
+        raise Keep("mount point")
+    if info.st_uid != os.getuid():
+        raise Keep("ownership changed")
+    if entry.get("pending"):
+        raise Keep("creation was interrupted")
+    if entry.get("keep"):
+        raise Keep("marked for preservation")
+    kind = entry["kind"]
+    if kind == "file":
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise Keep("not a private regular file")
+    elif kind != "dir" or not stat.S_ISDIR(info.st_mode):
+        raise Keep("recorded type changed")
+    if identity(fd) != entry["stamp"][:5] or (check_stamp and fingerprint(fd) != entry["stamp"]):
+        raise Keep("changed since recording")
+
+
+def create_entry(ticket, key, kind):
+    names = parts(key)
+    with session(ticket) as (run, root, record), ExitStack() as stack:
+        if record["status"] != "running":
+            raise Keep("task is no longer running")
+        entries = record["entries"]
+        parent = root
+        for i, name in enumerate(names[:-1], 1):
+            entry = entries.get("/".join(names[:i]))
+            if not entry or entry["kind"] != "dir":
+                raise Keep("parent was not created by this task")
+            child = stack.enter_context(opened(name, DIR, parent))
+            check_node(child, parent, entry)
+            parent = child
+        name = names[-1]
+        if key in entries:
+            raise Keep("path was already recorded")
+        if kind == "dir":
+            os.mkdir(name, 0o700, dir_fd=parent)
+            fd = stack.enter_context(opened(name, DIR, parent))
+        else:
+            fd = stack.enter_context(opened(name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, parent))
+            entries[key] = {"kind": kind, "stamp": fingerprint(fd), "pending": True}
+            save(run, record)
+            with os.fdopen(os.dup(fd), "wb") as stream:
+                shutil.copyfileobj(sys.stdin.buffer, stream)
+        entries[key] = {"kind": kind, "stamp": fingerprint(fd)}
+        if parent != root:
+            entries["/".join(names[:-1])]["stamp"] = fingerprint(parent)
+        save(run, record)
+
+
+def keep_entry(ticket, key):
+    parts(key)
+    with session(ticket) as (run, _, record):
+        if record["status"] != "running" or key not in record["entries"]:
+            raise Keep("only a recorded artifact from the running task can be marked")
+        record["entries"][key]["keep"] = True
+        save(run, record)
+
+
+def process_use(fd, directory):
+    target = os.fstat(fd)
+    uncertain = False
+    for process in Path("/proc").iterdir():
+        if not process.name.isdecimal():
+            continue
+        try:
+            if process.stat().st_uid != os.getuid():
+                continue
+            descriptors = [process / "cwd", process / "root"] if directory else []
+            if int(process.name) != os.getpid():
+                descriptors.extend((process / "fd").iterdir())
+            for descriptor in descriptors:
+                try:
+                    current = descriptor.stat()
+                except FileNotFoundError:
+                    continue
+                if (current.st_dev, current.st_ino) == (target.st_dev, target.st_ino):
+                    return "directory is in use" if directory else "file is in use"
+        except FileNotFoundError:
+            continue
+        except OSError:
+            uncertain = True
+    return "cannot check directory use by another process" if directory and uncertain else None
+
+
+def clean(run, root, record, apply):
+    entries = record["entries"]
+    children = {}
+    reported = set()
+    scratch = f"/tmp/{BASE}/{record['ticket']}/files"
+
+    def in_git(path):
+        return any(os.path.lexists(parent / ".git") for parent in (path, *path.parents))
+
+    for index, key in enumerate(entries, 1):
+        try:
+            names = parts(key)
+            parent = "/".join(names[:-1])
+            parent_entry = entries.get(parent)
+            if parent and (not isinstance(parent_entry, dict) or parent_entry.get("kind") != "dir"):
+                raise Keep("parent has no directory record")
+            children.setdefault(parent, []).append(names[-1])
+        except Keep as exc:
+            audit(None, "skip", f"manifest entry {index}: {exc}")
+            reported.add(key)
+
+    def skip_tree(key, reason):
+        if key not in reported:
+            audit(key, "skip", reason)
+            reported.add(key)
+        for name in children.get(key, ()):
+            skip_tree(f"{key}/{name}", "parent directory was kept")
+
+    def visit(parent, name, key):
+        entry = entries[key]
+        try:
+            with opened(name, PROBE, parent) as probe:
+                is_dir = entry["kind"] == "dir"
+                check_node(probe, parent, entry, check_stamp=not is_dir)
+                flags = DIR & ~os.O_NOFOLLOW if is_dir else os.O_RDWR | os.O_NONBLOCK
+                with opened(f"/proc/self/fd/{probe}", flags) as fd:
+                    if entry["kind"] == "file":
+                        try:
+                            fcntl.fcntl(fd, fcntl.F_SETLEASE, fcntl.F_WRLCK)
+                        except OSError:
+                            raise Keep("file is in use or its exclusive lease is unavailable") from None
+                        reason = process_use(fd, directory=False)
+                        if reason:
+                            raise Keep(reason)
+                    else:
+                        listed = set(children.get(key, ()))
+                        present = set(os.listdir(fd))
+                        if present - listed:
+                            raise Keep("contains unlisted entries")
+                        check_node(probe, parent, entry)
+                        reason = process_use(fd, directory=True)
+                        if reason == "directory is in use":
+                            raise Keep(reason)
+                        for child in children.get(key, ()):
+                            if not visit(fd, child, f"{key}/{child}"):
+                                raise Keep("contains retained artifacts")
+                        if reason:
+                            raise Keep(reason)
+                        if apply:
+                            if os.listdir(fd):
+                                raise Keep("directory gained an entry")
+                            reason = process_use(fd, directory=True)
+                            if reason:
+                                raise Keep(reason)
+                    expected_parent = os.path.dirname(f"{scratch}/{key}")
+                    if os.readlink(f"/proc/self/fd/{parent}") != expected_parent:
+                        raise Keep("parent moved outside its recorded location")
+                    if apply and in_git(Path(expected_parent)):
+                        raise Keep("target is inside a Git worktree")
+                    parent_entry = entries.get(os.path.dirname(key))
+                    if apply and parent_entry:
+                        names_before = set(os.listdir(parent))
+                        if fingerprint(parent) != parent_entry["stamp"]:
+                            raise Keep("parent changed before removal")
+                    with opened(name, PROBE, parent) as current:
+                        check_node(current, parent, entry)
+                        if entry["kind"] == "file" and fcntl.fcntl(fd, fcntl.F_GETLEASE) != fcntl.F_WRLCK:
+                            raise Keep("another process requested access")
+                        if apply:
+                            if entry["kind"] == "dir":
+                                os.rmdir(name, dir_fd=parent)
+                            else:
+                                os.unlink(name, dir_fd=parent)
+                    audit(key, "removed" if apply else "eligible", "unchanged disposable artifact created by this task")
+                    if apply and parent_entry and set(os.listdir(parent)) == names_before - {name}:
+                        if identity(parent) == parent_entry["stamp"][:5]:
+                            parent_entry["stamp"] = fingerprint(parent)
+                            save(run, record)
+            reported.add(key)
+            return True
+        except BlockingIOError:
+            skip_tree(key, "another process holds a file lease")
+            return False
+        except FileNotFoundError:
+            skip_tree(key, "already absent")
+            return True
+        except (Keep, OSError, TypeError, KeyError) as exc:
+            skip_tree(key, str(exc) if isinstance(exc, Keep) else "could not verify or remove safely")
+            return False
+
+    current = set(os.listdir(root))
+    tracked = in_git(Path(scratch))
+    listed = set(children.get("", ()))
+    if current - listed:
+        audit(None, "skip", f"{len(current - listed)} unlisted scratch entries")
+    for name in children.get("", ()):
+        if record["status"] != "success" or tracked:
+            skip_tree(name, "task did not finish successfully" if record["status"] != "success" else "scratch is a Git worktree")
+        else:
+            visit(root, name, name)
+    for key in entries.keys() - reported:
+        skip_tree(key, "parent directory is outside the manifest")
+
+
+def report(ticket, apply):
+    with session(ticket) as (run, root, record):
+        clean(run, root, record, apply)
+
+
+def run_task(command, auto):
+    if not command:
+        raise Keep("run requires a task command after --")
+    ticket = secrets.token_hex(16)
+    with session(ticket, create=True):
+        pass
+    scratch = f"/tmp/{BASE}/{ticket}/files"
+    audit(ticket, "created", scratch)
+    env = {**os.environ, "T3_TASK_SCRATCH_ID": ticket, "T3_TASK_SCRATCH_DIR": scratch}
+    child = None
+    status = "failed"
+    code = 1
+
+    def interrupt(signum, _):
+        raise Interrupted(signum)
+
+    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(signum, interrupt)
+    try:
+        child = subprocess.Popen(command, env=env, start_new_session=True)
+        code = child.wait()
+        if code == 0:
+            try:
+                os.killpg(child.pid, 0)
+            except ProcessLookupError:
+                status = "success"
+            else:
+                status = "background processes remain"
+                code = 1
+        elif code < 0:
+            status = "interrupted"
+            code = 128 - code
+    except FileNotFoundError:
+        audit(None, "skip", "task executable unavailable")
+    except Interrupted as exc:
+        status = "interrupted"
+        code = 128 + exc.args[0]
+        if child is not None:
+            try:
+                os.killpg(child.pid, exc.args[0])
+            except ProcessLookupError:
+                pass
+    finally:
+        with session(ticket) as (run, _, record):
+            record["status"] = status
+            save(run, record)
+    report(ticket, auto and status == "success")
+    return code
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    run = commands.add_parser("run")
+    run.add_argument("--apply-on-success", action="store_true")
+    run.add_argument("command", nargs=argparse.REMAINDER)
+    cleanup = commands.add_parser("clean")
+    cleanup.add_argument("ticket")
+    cleanup.add_argument("--apply", action="store_true")
+    for name in ("write", "mkdir", "keep"):
+        commands.add_parser(name).add_argument("path")
+    args = parser.parse_args()
+    signal.signal(signal.SIGIO, signal.SIG_IGN)
+    try:
+        if args.action == "run":
+            command = args.command[1:] if args.command[:1] == ["--"] else args.command
+            return run_task(command, args.apply_on_success)
+        if args.action == "clean":
+            report(args.ticket, args.apply)
+        elif args.action == "keep":
+            keep_entry(os.environ.get("T3_TASK_SCRATCH_ID"), args.path)
+        else:
+            create_entry(os.environ.get("T3_TASK_SCRATCH_ID"), args.path, "dir" if args.action == "mkdir" else "file")
+    except Interrupted:
+        audit(None, "skip", "interrupted; remaining artifacts were retained")
+        return 1
+    except (Keep, OSError, ValueError, TypeError, KeyError) as exc:
+        audit(None, "skip", str(exc) if isinstance(exc, Keep) else "scratch state unavailable or busy")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

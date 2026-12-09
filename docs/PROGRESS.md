@@ -5,8 +5,10 @@
 - [x] Inventory the active T3 components and capture portable defaults.
 - [x] Add an optional-component installer, installed-component checks and VPS walkthrough.
 - [ ] Verify on a freshly provisioned OCI host.
+- [x] Add an opt-in scratch cleanup pilot and verify it against temporary task fixtures.
 
 ## Decisions
+- 2026-12-09 · Pilot task cleanup only in T3-Setup, with a separate manifest, dry run by default and explicit apply after task success. Existing projects stay disabled pending dry-run review (owner, 2026-12-09).
 - 2026-12-09 · If all main providers reach their handoff thresholds, finish their remaining subscription allowance before the existing Claude API credit and OpenCode fallbacks (owner, 2026-12-09).
 - 2026-12-09 · Prefer Claude, Codex and Antigravity for main threads. High-end main models switch down on the same provider for substantive work unless the prompt requests that model or a quota handoff requires its pool. Keep trivial work inline, group related worker tasks, and use fresh watchdog continuations. Use OpenCode for main threads after primary limits are exhausted (owner, 2026-12-09).
 - 2026-12-09 · For advisor-style delegation, use a fresh, scoped brief and one read-only consult per decision. Select Sol or Neon by remaining provider usage. The worker owns implementation and verification, and the parent resolves a blocked decision (owner request for context and rework safeguards, 2026-12-09).
@@ -27,6 +29,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-09 (GPT-6.2 Sol in Codex): implemented and tested the local Linux task-scratch pilot.
 - 2026-12-09 (GPT-6.2 Sol in Codex): implemented the remaining-allowance stage in main-thread handoffs and watched hard-limit recovery, with regression checks for the fallback order.
 - 2026-12-09 (GPT-6.2 Sol in Codex; live smoke test by DeepSeek V4.1 Flash and Qwen3.8 Flash via OpenCode): verified nested T3 delegation and added the advisor route and global safeguards.
 - 2026-12-09 (GPT-6.2 Sol in Codex): researched advisor alternatives, measured 38 local Codex sessions, added additive defaults and removed repeated routing details from global guidance.

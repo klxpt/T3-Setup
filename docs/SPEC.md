@@ -1,6 +1,6 @@
 # T3-Setup specification
 
-Version 1 · 2026-12-07
+Version 2 · 2026-12-09
 
 T3-Setup rebuilds the owner’s T3 Code environment on a Linux development account.
 [README](../README.md) defines the tooling and quota handoff behavior. The [VPS
@@ -19,3 +19,7 @@ and per-provider authentication.
   credentials belong to the development account. Reauthenticate on a fresh machine.
 - The checker verifies the installed binaries, services, selected integrations and
   agent-usage checks. Check end-to-end account access by opening a T3 thread after login.
+- T3-Setup can pilot opt-in cleanup in a private Linux scratch directory created for one
+  task. Track disposables in a separate manifest, dry-run by default, and apply only after
+  success with explicit approval on the command line. Worktrees and shared artifacts stay
+  outside task cleanup.

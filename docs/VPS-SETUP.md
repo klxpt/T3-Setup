@@ -194,6 +194,11 @@ agy
 
 **OpenCode.** Free models need no paid subscription. For OpenCode Go, subscribe in the [OpenCode console](https://opencode.ai/console), copy the issued API key, then select **OpenCode Go** in the login picker and paste it at the prompt. Pass `--opencode-go` to the installer to seed the Go handoff model on a fresh install. For an existing installation, set the OpenCode handoff entry in `~/.config/agent-usage/providers.json` to a model available on your account. The default install seeds a free model, whose availability can change.
 
+**Pi (optional).** Install and sign in on the T3 server account. If Pi works in SSH but T3 cannot
+find it, set **Settings → Providers → Pi → Binary path** to the absolute path from `command -v pi`
+and refresh the provider. A Pi installed with this guide's npm prefix lives under
+`~/.npm-global/bin/pi`; expand `~` in the setting. The service can have a different PATH from SSH.
+
 ```bash
 opencode auth login
 opencode models

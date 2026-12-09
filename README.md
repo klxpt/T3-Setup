@@ -225,6 +225,32 @@ answers and sees its MCPs. Logins, threads and pairing never leave the original 
 | `teamclaude status` | Claude accounts, their limits and login dates |
 | `AGENT_USAGE_FORCE=codex agent-usage --check codex` | Test a handoff without a real limit (comma list; `api` = credit used up) |
 
+## Opt-in task scratch pilot
+
+Use the local Linux tool from this repository for one noninteractive task. It creates a private
+scratch directory in `/tmp` and stores its manifest beside that directory. The default report is
+a dry run. The installer leaves this tool disabled for every project.
+
+```bash
+bin/task-scratch run -- bash -ec 'printf "disposable fixture\n" | bin/task-scratch write fixture.txt'
+bin/task-scratch clean TASK_ID
+# After reviewing the output for this specific task:
+bin/task-scratch clean TASK_ID --apply
+```
+
+The first output line gives the ID and scratch path. Inside the wrapped task, use
+`bin/task-scratch mkdir RELATIVE_PATH` for directories and pipe disposable content to
+`bin/task-scratch write RELATIVE_PATH`. Read fixtures under `$T3_TASK_SCRATCH_DIR`.
+Use `bin/task-scratch keep RELATIVE_PATH` **before** sharing or linking a recorded artifact.
+Keep deliverables, secrets and debugging logs outside this scratch workflow. It accepts only
+artifacts created through its own commands.
+
+`run --apply-on-success` explicitly enables automatic apply for that run. Use it after reviewing
+dry runs. Failed, interrupted and still-running tasks retain their artifacts. Apply uses Linux
+file leases and only removes directories when process use can be checked. An unavailable lease,
+restricted process visibility, or unexpected contents can leave artifacts behind. Reports
+contain relative candidate names and reasons. Use `python3 -I tests/task_scratch.py` to test the pilot.
+
 ## ➕ Adding a provider
 
 1. Install its CLI, sign in, add ponytail if it has plugins, and enable it in T3 Code.
