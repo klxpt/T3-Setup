@@ -94,15 +94,15 @@ The first choice is the cheap, high-headroom model that is credible for the task
 
 | Work | 1st choice | 2nd choice | Why / when to upgrade |
 |---|---|---|---|
-| Light coding | DeepSeek V4.1 Flash | GPT 6 Luna (low/medium) | Flash has the best headroom; Luna is a more polished general fallback. |
+| Light coding | DeepSeek V4.1 Flash | GLM-5.3 | Flash has the best headroom; GLM-5.3 handles bounded implementation. |
 | Tests | GLM-5.3-Flash | DeepSeek V4.1 Flash | Strong reasoning per cost; use V4 Pro / Haiku when correctness is critical. |
-| Research | GPT 6 Luna | Claude Haiku 5.5 (low/medium) | Good synthesis; browser/web tooling is separate. Use Qwen3.8 Max only for especially hard analysis. |
-| GitHub lookups | DeepSeek V4.1 Flash | GPT 6 Luna | The lookup itself needs GitHub/web tools; these summarize results affordably. |
+| Research | DeepSeek V4.1 Flash | Claude Haiku 5.5 (low/medium) | Good synthesis; browser/web tooling is separate. Use Qwen3.8 Max only for especially hard analysis. |
+| GitHub lookups | DeepSeek V4.1 Flash | Gemini 4 Hydrogen | The lookup itself needs GitHub/web tools; these summarize results affordably. |
 | Scraping / extraction | Qwen3.8 Flash | DeepSeek V4.1 Flash | Structured extraction, long inputs; no claim of measured tool-call reliability. |
 | Summarising | MiMo-V2.6-Flash | DeepSeek V4.1 Flash | High allowance and context; use Haiku when concise prose is more important. |
 | Log triage | DeepSeek V4.1 Flash | MiMo-V2.6-Flash | Cheap long-context pattern analysis; classify individual snippets with a free model if acceptable. |
 | Classification | DeepSeek V4.1 Flash | GLM-5.3-Flash | Low token use and high allowance; use explicit schema/validation outside the model. |
-| Code review | GPT 6 Luna (low/medium) | GLM-5.3-Flash | Strong review at moderate allowance; use Kimi K3.1 Pro or Haiku for high-stakes second opinions. |
+| Code review | Routed cross-family reviewer | GLM-5.3-Flash for a second opinion | Strong review at moderate allowance; use Kimi K3.1 Pro or Haiku for high-stakes second opinions. |
 
 ### Avoid for routine, high-volume requests
 

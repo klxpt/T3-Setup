@@ -8,6 +8,7 @@
 - [x] Add an opt-in scratch cleanup pilot and verify it against temporary task fixtures.
 
 ## Decisions
+- 2026-12-09 · Retire GPT-6 Luna from automatic main and helper routes after early stops and scope drift. Use Sol medium by default and leave GPT-5.6 Luna available for manual trials. Require every agent to finish the requested deliverable on the intended branch and verify helper results (owner, 2026-12-09).
 - 2026-12-09 · Prefer the free Pi/OpenRouter route for small helpers when the workspace and inputs can be shared. Private work keeps the ordinary small route (owner, 2026-12-09).
 - 2026-12-09 · Use GPT-6 Luna low at Standard speed for Codex main threads. Sol remains a scoped build/advisor model. Apply the default to the CLI, T3 and quota continuations, with explicit prompt overrides (owner, 2026-12-09).
 - 2026-12-09 · Pilot task cleanup only in T3-Setup, with a separate manifest, dry run by default and explicit apply after task success. Existing projects stay disabled pending dry-run review (owner, 2026-12-09).
@@ -31,6 +32,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-09 (GPT-6.2 Sol in Codex): removed GPT-6 Luna from routing, migrated defaults and added global completion and scope rules.
 - 2026-12-09 (GPT-6.2 Sol in Codex): added the Pi `small-public` route and verified a live helper on Muse Ember 1.1 Free.
 - 2026-12-09 (GPT-6.2 Sol in Codex, reviewed by GPT-6.2 Astra): reproduced and fixed detached-task cleanup and stale-meter routing gaps, and reran live configuration and fixture checks.
 - 2026-12-09 (GPT-6.2 Sol in Codex): corrected the mismatch between the Luna-led workflow and installed Sol defaults.

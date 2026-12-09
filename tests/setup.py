@@ -67,8 +67,8 @@ class SetupTest(unittest.TestCase):
         self.run_setup("codex-defaults", "write")
         path = self.home / ".codex/config.toml"
         self.assertEqual(tomllib.loads(path.read_text()), {
-            "model": "gpt-6-luna",
-            "model_reasoning_effort": "low",
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "medium",
             "service_tier": "default",
         })
         self.run_setup("codex-defaults", "probe")
@@ -81,19 +81,36 @@ class SetupTest(unittest.TestCase):
         path.write_text(existing)
         for _ in range(2):
             self.run_setup("codex-defaults", "write")
-        self.assertEqual(path.read_text(), 'model_reasoning_effort = "low"\n\n' + existing)
+        self.assertEqual(path.read_text(), 'model_reasoning_effort = "medium"\n\n' + existing)
         self.run_setup("codex-defaults", "probe")
 
-    def test_t3_defaults_new_codex_threads_to_luna_and_preserves_a_selection(self):
+    def test_codex_migrates_retired_default_but_keeps_gpt56_luna(self):
+        path = self.home / ".codex/config.toml"
+        path.parent.mkdir()
+        old = 'model = "gpt-6-luna" # old default\nmodel_reasoning_effort = "low"\nservice_tier = "default"\n'
+        path.write_text(old)
+        self.run_setup("codex-defaults", "write")
+        self.assertEqual(path.read_text(), old.replace("gpt-6-luna", "gpt-6.2-sol").replace('"low"', '"medium"'))
+        path.write_text(old.replace("gpt-6-luna", "gpt-5.6-luna"))
+        self.run_setup("codex-defaults", "write")
+        self.assertEqual(path.read_text(), old.replace("gpt-6-luna", "gpt-5.6-luna"))
+
+    def test_t3_replaces_gpt6_luna_and_preserves_gpt56_luna(self):
         base = self.home / ".t3"
         path = base / "userdata/settings.json"
         self.run_setup("t3", "write", str(base), "codex")
         config = json.loads(path.read_text())
         self.assertEqual(config["defaultModelSelection"], {
-            "instanceId": "codex", "model": "gpt-6-luna",
-            "options": [{"id": "reasoningEffort", "value": "low"}],
+            "instanceId": "codex", "model": "gpt-6.2-sol",
+            "options": [{"id": "reasoningEffort", "value": "medium"}],
         })
-        config["defaultModelSelection"] = {"instanceId": "codex", "model": "gpt-6.2-sol"}
+        self.assertEqual(config["providerModelPreferences"]["codex"]["hiddenModels"], ["gpt-6-luna"])
+        old = {**config, "defaultModelSelection": {"instanceId": "codex", "model": "gpt-6-luna"}}
+        old["favorites"] = [*config["favorites"], {"provider": "codex", "model": "gpt-6-luna"}]
+        path.write_text(json.dumps(old))
+        self.run_setup("t3", "write", str(base), "codex")
+        self.assertEqual(json.loads(path.read_text()), config)
+        config["defaultModelSelection"] = {"instanceId": "codex", "model": "gpt-5.6-luna"}
         path.write_text(json.dumps(config))
         self.run_setup("t3", "write", str(base), "codex")
         self.assertEqual(json.loads(path.read_text()), config)

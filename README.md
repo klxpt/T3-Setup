@@ -46,11 +46,10 @@ The watchdog continues on another subscription with allowance after a hard limit
 the subscriptions are exhausted does the thread use available Claude API credit, then OpenCode.
 The rotation follows `config/providers.json`; inside Antigravity the sibling pool is tried first.
 
-Claude, Codex and Antigravity are the default main-thread providers. Codex leads with GPT-6 Luna
-at low effort, and GPT-6.2 Sol handles scoped work or advice. For substantive work, a Codex
-thread selected on Sol or Astra switches to Luna in place unless the prompt asks to keep the
-selected model. Claude and Antigravity also switch down from their high-end models unless the
-prompt or a quota handoff needs them. [Advisor workflow](docs/MODEL-ROUTES.md#bounded-advisor-calls)
+Claude, Codex and Antigravity are the default main-thread providers. Codex leads with GPT-6.2 Sol
+at medium effort and Standard speed. GPT-6 Luna is excluded from automatic routing, including
+helpers. GPT-5.6 Luna remains available for manual trials. Agents keep the original task in scope
+and check delegated work against its brief before calling it done. [Advisor workflow](docs/MODEL-ROUTES.md#bounded-advisor-calls)
 
 <img src="docs/diagrams/rotation.svg" alt="Handoff rotation between providers" width="100%">
 
@@ -76,12 +75,12 @@ prompt or a quota handoff needs them. [Advisor workflow](docs/MODEL-ROUTES.md#bo
 | `ui` | Opus 5.5 high · Gemini 4 Carbon | GPT-6.2 Astra |
 | `spec` | Fable 5.2 · Gemini 4 Carbon · GPT-6.2 Astra | Opus 5.5 |
 | `tests` | DeepSeek V4.1 Flash | Gemini 4 Hydrogen · Sonnet 5.5 · GPT-6.2 Sol |
-| `research` | DeepSeek V4.1 Flash · Qwen3.7 Plus | Gemini 4 Hydrogen · GPT-6 Luna, then Haiku 5.5 |
+| `research` | DeepSeek V4.1 Flash · Qwen3.7 Plus | Gemini 4 Hydrogen · GPT-6.2 Sol low, then Haiku 5.5 |
 | `visual` | Gemini 4 Hydrogen · GPT-6.1 Terra | Sonnet 5.5 |
-| `small` | DeepSeek V4.1 Flash · Qwen3.8 Flash | Haiku 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
+| `small` | DeepSeek V4.1 Flash · Qwen3.8 Flash | Haiku 5.5 · GPT-6.2 Sol low · Gemini 4 Hydrogen |
 | `small-public` | Pi · OpenRouter Muse Ember 1.1 free | Normal `small` route |
-| `docs` | Hy4 Flash | Gemini 4 Hydrogen · GPT-6 Luna, then Haiku 5.5 |
-| `second-review` | DeepSeek V4.1 Flash · GLM-5.3 Flash | Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
+| `docs` | Hy4 Flash | Gemini 4 Hydrogen · GPT-6.2 Sol low, then Haiku 5.5 |
+| `second-review` | DeepSeek V4.1 Flash · GLM-5.3 Flash | Sonnet 5.5 · GPT-6.2 Sol low · Gemini 4 Hydrogen |
 | `build-simple` | GLM-5.3 · GPT-6.2 Sol · Gemini 4 Neon | Sonnet 5.5 |
 
 Why each model, plus limits and sources: [MODEL-ROUTES](docs/MODEL-ROUTES.md).
@@ -126,7 +125,7 @@ Install only what you want: `bash install.sh --no-login t3code codex serena pony
 | `t3code` | T3 Code, its systemd user service and the provider PATH drop-in |
 | `teamclaude` | Claude account pool proxy, service and watchdog, `claude` alias |
 | `claude-default` · `claude-max` · `claude-pro` | The three Claude Code folders (`~/.claude*`): Opus 5.5 advisor (`advisorModel`), `Explore` subagent on Haiku |
-| `codex` | Codex with Luna, low effort and Standard speed as local defaults, plus the handoff hook |
+| `codex` | Codex with Sol, medium effort and Standard speed as local defaults, plus the handoff hook |
 | `antigravity` | Antigravity (`agy`) and its plugin settings |
 | `opencode` | OpenCode 2.x (`--opencode-go` seeds the Go handoff model) |
 | `serena` | MCP bundle: Serena, Context7, grep (installs `uv`) |
@@ -305,7 +304,7 @@ docs/                  spec, VPS guide, model routes, OpenCode Go research, hand
 
 - If teamclaude stops, every Claude session stops with it; its watchdog restarts it within a minute.
 - Codex usage comes from its last session log, so it can lag after a quiet spell.
-- Codex defaults fill missing keys in `$CODEX_HOME/config.toml` (usually `~/.codex/config.toml`). Select Luna for narrow tasks and use the existing routes for a second opinion. [Codex usage notes](docs/MEMORY.md#codex-usage-2026-12-09)
+- Codex defaults fill missing keys in `$CODEX_HOME/config.toml` (usually `~/.codex/config.toml`). Use the task routes to select helpers and second opinions. [Codex usage notes](docs/MEMORY.md#codex-usage-2026-12-09)
 - OpenCode Go has one shared allowance for all its models; `agent-usage` adds it up from OpenCode's local token counts at list prices. Allowed Go models: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, Qwen3.8 Flash, each on what it does best. As the allowance fills, the costlier ones give way to DeepSeek V4.1 Flash by themselves (from 50 % and 75 %).
 - Antigravity has no hooks: it checks usage only before commits, as its rules say.
 - Credentials, accounts and sessions stay on each machine; nothing secret lives in this repo.

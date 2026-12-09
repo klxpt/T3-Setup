@@ -3,11 +3,15 @@
   "mcpGatewayEnabled": true,
   "defaultModelSelection": {
     "instanceId": "codex",
-    "model": "gpt-6-luna",
-    "options": [{"id": "reasoningEffort", "value": "low"}]
+    "model": "gpt-6.2-sol",
+    "options": [{"id": "reasoningEffort", "value": "medium"}]
+  },
+  "providerModelPreferences": {
+    "codex": {"hiddenModels": ["gpt-6-luna"], "modelOrder": []},
+    "opencode": {"hiddenModels": ["opencode-go/gpt-6-luna"], "modelOrder": []},
+    "pi": {"hiddenModels": ["openrouter/openai/gpt-6-luna", "openrouter/openai/gpt-6-luna:batch", "openrouter/openai/gpt-6-luna-pro", "openrouter/openai/gpt-6-luna-pro:batch"], "modelOrder": []}
   },
   "favorites": [
-    {"provider": "codex", "model": "gpt-6-luna"},
     {"provider": "codex", "model": "gpt-6.2-sol"},
     {"provider": "codex", "model": "gpt-6.2-astra"},
     {"provider": "claudeAgent", "model": "claude-sonnet-5-5"},

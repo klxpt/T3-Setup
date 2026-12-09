@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shlex
 import shutil
@@ -89,6 +90,18 @@ def t3(action, base_dir, parts):
         config.setdefault("favorites", favorites)
     if "codex" in parts:
         config.setdefault("defaultModelSelection", setup["defaultModelSelection"])
+        current = config.get("defaultModelSelection") or {}
+        if current.get("instanceId") == "codex" and current.get("model") == "gpt-6-luna":
+            config["defaultModelSelection"] = setup["defaultModelSelection"]
+        if "favorites" in config:
+            config["favorites"] = [favorite for favorite in config["favorites"]
+                                   if (favorite.get("provider"), favorite.get("model")) != ("codex", "gpt-6-luna")]
+    for instance, retired in setup["providerModelPreferences"].items():
+        if instance in config.get("providerInstances", {}):
+            preferences = config.get("providerModelPreferences") or {}
+            config["providerModelPreferences"] = preferences
+            hidden = preferences.setdefault(instance, {"modelOrder": []}).setdefault("hiddenModels", [])
+            hidden.extend(model for model in retired["hiddenModels"] if model not in hidden)
     config.setdefault("idleCompaction", setup["idleCompaction"])
     if action == "probe":
         sys.exit(0 if config == old else 3)
@@ -120,6 +133,10 @@ def providers(rules_path, parts):
             provider["t3"]["model"] = "opencode/deepseek-v4.1-flash-free"
         if name not in existing:
             providers.append(provider)
+        elif name == "codex" and existing[name]["t3"].get("model") == "gpt-6-luna":
+            target = existing[name]["t3"]
+            target["model"] = provider["t3"]["model"]
+            target["options"] = {**(target.get("options") or {}), **provider["t3"]["options"]}
         elif name == "claude":
             rules = existing[name].setdefault("rules", [])
             rules.extend(rule for rule in provider["rules"] if rule not in rules)
@@ -159,12 +176,20 @@ def codex_defaults(action):
     config = tomllib.loads(old)
     template = tomllib.loads((TEMPLATES / "codex-defaults.toml").read_text())
     missing = {key: value for key, value in template.items() if key not in config}
+    retired = config.get("model") == "gpt-6-luna"
     if action == "probe":
-        sys.exit(0 if not missing else 3)
-    if missing:
+        sys.exit(0 if not missing and not retired else 3)
+    if retired:
+        # Match the previous installer defaults while preserving comments and other tables.
+        old = re.sub(r'^([ \t]*model[ \t]*=[ \t]*)"gpt-6-luna"', r'\g<1>"gpt-6.2-sol"', old, count=1, flags=re.M)
+        old = re.sub(r'^([ \t]*model_reasoning_effort[ \t]*=[ \t]*)"low"',
+                     r'\g<1>"medium"', old, count=1, flags=re.M) if config.get("model_reasoning_effort") == "low" else old
+        if tomllib.loads(old).get("model") != template["model"]:
+            sys.exit("Set the top-level Codex model to gpt-6.2-sol and rerun setup.")
+    if missing or retired:
         # Top-level keys must come before any existing TOML tables.
         prefix = "".join(f"{key} = {json.dumps(value)}\n" for key, value in missing.items())
-        write(path, prefix + ("\n" + old if old else ""))
+        write(path, prefix + ("\n" if prefix and old else "") + old)
 
 
 def codex():

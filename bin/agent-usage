@@ -31,11 +31,17 @@ CONFIG = os.path.expanduser(os.environ.get("AGENT_USAGE_CONFIG", "~/.config/agen
 THRESHOLD, ORDER, LAST, PROV, T3, APPS = 0.95, [], [], {}, {}, {}
 
 
+def blocked_model(model):
+    slug = (model or "").lower().rsplit("/", 1)[-1]
+    return bool(re.match(r"^gpt-6-luna(?:$|[-:])", slug))
+
+
 def configure(cfg):
     """Sets the globals from a providers.json document (only enabled providers take part)."""
     global THRESHOLD, ORDER, LAST, PROV, T3, APPS
     THRESHOLD = float(os.environ.get("AGENT_USAGE_THRESHOLD", cfg.get("threshold", 0.95)))  # env: tests
-    PROV = {p["name"]: p for p in cfg["providers"] if p.get("enabled", True)}
+    PROV = {p["name"]: p for p in cfg["providers"]
+            if p.get("enabled", True) and not blocked_model(p["t3"]["model"])}
     # "last_resort" providers come after the Claude API credit and hand back once anything else is free.
     ORDER = [n for n, p in PROV.items() if not p.get("last_resort")]
     LAST = [n for n in PROV if n not in ORDER]
@@ -480,7 +486,7 @@ def _ts(iso):
 
 # Cheap helpers that follow tool steps reliably, best first: (provider, model or None = its own, options).
 HELPERS = [("claude", "claude-haiku-5-5", []), ("antigravity", "gemini-4-hydrogen", []),
-           ("codex", "gpt-6-luna", ["reasoningEffort=low"]), ("opencode-free", None, []),
+           ("codex", "gpt-6.2-sol", ["reasoningEffort=low"]), ("opencode-free", None, []),
            ("opencode", "opencode-go/deepseek-v4.1-flash", [])]  # Go last: moves a thread that used up OpenCode free
 
 
@@ -535,16 +541,16 @@ ROUTES = {
     "tests":    [[(O, DS, {})], [(G, "gemini-4-hydrogen", {"thought_level": "medium"}),
                   (C, "claude-sonnet-5-5", {"effort": "medium"}), (X, "gpt-6.2-sol", {"reasoningEffort": "low"})]],
     "research": [[(O, DS, {}), (O, QWEN, {})], [(G, "gemini-4-hydrogen", {"thought_level": "medium"}),
-                  (X, "gpt-6-luna", {"reasoningEffort": "low"})], [(C, "claude-haiku-5-5", {"effort": "medium"})]],
+                  (X, "gpt-6.2-sol", {"reasoningEffort": "low"})], [(C, "claude-haiku-5-5", {"effort": "medium"})]],
     "visual":   [[(G, "gemini-4-hydrogen", {"thought_level": "medium"}), (X, "gpt-6.1-terra", {"reasoningEffort": "medium"})],
                  [(C, "claude-sonnet-5-5", {"effort": "medium"})]],
-    "small":    [[(O, DS, {}), (O, QWF, {})], [(C, "claude-haiku-5-5", {"effort": "low"}), (X, "gpt-6-luna", {"reasoningEffort": "low"}),
+    "small":    [[(O, DS, {}), (O, QWF, {})], [(C, "claude-haiku-5-5", {"effort": "low"}), (X, "gpt-6.2-sol", {"reasoningEffort": "low"}),
                   (G, "gemini-4-hydrogen", {"thought_level": "low"})]],
     # OpenCode Go has the most room (owner, 2026-12-08): notes and docs, a cheap extra review, simple build parts.
     "docs":     [[(O, HY4, {})], [(G, "gemini-4-hydrogen", {"thought_level": "medium"}),
-                  (X, "gpt-6-luna", {"reasoningEffort": "low"})], [(C, "claude-haiku-5-5", {"effort": "medium"})]],
+                  (X, "gpt-6.2-sol", {"reasoningEffort": "low"})], [(C, "claude-haiku-5-5", {"effort": "medium"})]],
     "second-review": [[(O, DS, {}), (O, GLMF, {})], [(C, "claude-sonnet-5-5", {"effort": "medium"}),
-                  (X, "gpt-6-luna", {"reasoningEffort": "medium"}), (G, "gemini-4-hydrogen", {"thought_level": "high"})]],
+                  (X, "gpt-6.2-sol", {"reasoningEffort": "low"}), (G, "gemini-4-hydrogen", {"thought_level": "high"})]],
     "build-simple": [[(O, GLM, {}), (X, "gpt-6.2-sol", {"reasoningEffort": "medium"}),
                   (G, "gemini-4-neon", {"thought_level": "high"})], [(C, "claude-sonnet-5-5", {"effort": "medium"})]],
 }
@@ -565,7 +571,8 @@ def route(task, used, me=None, avoid=None, turn=0):
     for tier in ROUTES[task]:
         # a route's model needs the provider's own plan: no opencode-go/... picks on a free-only OpenCode
         free = [(n, T3[n][0], go_model(m or T3[n][1], used.get(n)), o) for n, m, o in tier
-                if n in PROV and (not m or ns(m) == ns(T3[n][1])) and (used.get(n) is None or used[n] < threshold_of(n)) and family(m or T3[n][1]) != avoid]
+                if n in PROV and not blocked_model(m or T3[n][1]) and (not m or ns(m) == ns(T3[n][1]))
+                and (used.get(n) is None or used[n] < threshold_of(n)) and family(m or T3[n][1]) != avoid]
         others = [c for c in free if c[0] != me] or free
         if others:
             return others[turn % len(others)]
@@ -597,7 +604,9 @@ def pick_helper(me, used, destination=None):
             break
         u = used.get(name, 1.0) if name in PROV else 1.0
         if name != me and (u is None or u < threshold_of(name)):
-            return T3[name][0], model if model and ns(model) == ns(T3[name][1]) else T3[name][1], opts
+            selected = model if model and ns(model) == ns(T3[name][1]) else T3[name][1]
+            if not blocked_model(selected):
+                return T3[name][0], selected, opts
     if destination in ORDER:
         # A destination above its handoff threshold may still have enough allowance to move the thread.
         return (*T3[destination][:2], [])
@@ -835,10 +844,21 @@ Cut tokens without hurting the work:
   or worktree when it matters. Use a transcript fork only when the task depends on that history.
 - Prevent duplicate work: give each deliverable one owner. Pass findings or file references
   back in a short summary. Reuse those findings unless an independent check is required.
-- Codex: lead main threads with GPT-6 Luna at low effort and Standard speed. Use the build or
-  advisor route for scoped Sol work. Reserve Astra for hard specialist work and routed reviews.
+- Codex: lead with GPT-6.2 Sol at medium effort and Standard speed. Reserve Astra for hard
+  specialist work and routed reviews. Never select GPT-6 Luna as a main model or native or
+  delegated helper, including aliases on other providers. GPT-5.6 Luna remains available.
 - Keep each project's rule files short: standing rules stay in `CLAUDE.md`/`AGENTS.md`; move
   commands, folder layouts and reference detail into `docs/` and link to them.
+
+## Task ownership and completion
+- Keep the requested deliverable, project, branch, and acceptance checks in scope. Confirm the
+  checkout before editing. A side request does not replace the original task unless the owner says so.
+- "Continue" resumes execution. Finish authorized work and verify the outcome before replying.
+  If a real blocker needs the owner, complete independent work and name the exact blocker.
+  Honor explicit pauses and approval boundaries.
+- Give each helper a bounded deliverable and an acceptance check. Verify its output against the
+  original brief. A progress-only or off-scope reply leaves the assignment open. Bring it back
+  to the brief once, then finish the missing work yourself or route it to a suitable replacement.
 
 ## Model tiers
 - Delegate substantial independent work in parallel. Group related checks and reads under one
@@ -859,14 +879,16 @@ Cut tokens without hurting the work:
   thread runs `agent-usage --check opencode` or `agent-usage --check opencode-free` once on entry
   and follows any handoff. OpenCode takes over main work only after the primary
   subscriptions and available Claude API credit are exhausted.
-- On the first turn of substantive T3 main-thread work, switch down in place from Claude
-  Opus/Fable to Sonnet 5.5, Codex GPT-6.2 Sol or Astra to GPT-6 Luna low, or Antigravity Carbon to Neon.
+- Before substantive T3 work, switch down in place from Claude Opus/Fable to Sonnet 5.5,
+  Codex Astra to GPT-6.2 Sol medium, or Antigravity Carbon to Neon.
   Keep the provider. Keep the selected model when the prompt explicitly asks for it or a
   quota handoff needs its named billing pool.
   Answer a trivial single-turn request directly if switching would cost more than answering it.
   For substantive work, attempt the async same-thread switch below once. Use a lightweight
   switch helper and pass only the thread ID, target model and short continuation. The replacement
   owns the task and uses the scoped advisor rule. If the switch fails, continue and report the limitation.
+- A thread still on GPT-6 Luna from an older setup hands off before work to GPT-6.2 Sol
+  medium. This applies to helpers too. If the switch fails, return the blocker to the parent or owner.
 - For a bounded decision that could cause substantial rework, the agent doing the work can make one
   read-only consult with `agent-usage --route advisor --me {me}`, including from a worker
   if its runtime permits. Send the question, current options and relevant evidence in a fresh
@@ -910,7 +932,7 @@ Cut tokens without hurting the work:
   parallel where useful (`--route research|tests|small|visual`). By hand: the one that fits the task best **among the providers that still
   have usage** (`agent-usage` shows it; skip any at or near its threshold), cheapest first:
   OpenCode Go (`opencode-go/<model>`; the most headroom), then
-  Antigravity Gemini 4 Hydrogen, Codex GPT-6 Luna (`low`), Claude Haiku 5.5 or Sonnet 5.5,
+  Antigravity Gemini 4 Hydrogen, Codex GPT-6.2 Sol (`low`), Claude Haiku 5.5 or Sonnet 5.5,
   and OpenCode's free models last (daily caps, weaker privacy). In OpenCode Go use **only the
   models the owner allows, each for what it does best**. Always run the Go model the route or
   handoff prints, since it accounts for the shared allowance. Use GPT, Claude and Gemini from
@@ -1129,7 +1151,8 @@ def self_test():
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-sonnet-5-5"' in t and FABLE in t and "commit range" in t
     assert "only when it pays" in RULE and "Testing is not a review" in RULE and "real data" in RULE and "Skim what the previous agent" in RULE
-    assert "Codex GPT-6.2 Sol or Astra to GPT-6 Luna low" in RULE and "prompt explicitly asks for it" in RULE
+    assert "Codex Astra to GPT-6.2 Sol medium" in RULE and "prompt explicitly asks for it" in RULE
+    assert "A progress-only or off-scope reply leaves the assignment open" in RULE
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
     assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
@@ -1176,7 +1199,7 @@ def self_test():
     assert "t3_thread_configure" in switch_message("T", "claude", "oc", "quota")
     assert "failed twice" in switch_message("T", "claude", "oc", "boom", limit=False)
     assert pick_helper("codex", {"claude": 0.1}) == ("claudeAgent", "claude-haiku-5-5", [])
-    assert pick_helper("claude", {"claude": 0.1, "antigravity": 0.99, "codex": 0.2})[1] == "gpt-6-luna"
+    assert pick_helper("claude", {"claude": 0.1, "antigravity": 0.99, "codex": 0.2})[1] == "gpt-6.2-sol"
     assert pick_helper("codex", {"claude": 0.95, "antigravity": None}) == ("antigravity", "gemini-4-hydrogen", [])
     assert pick_helper("codex", {"claude": 1.0, "antigravity": 1.0}) is None  # opencode-free isn't in SAMPLE
     assert "settle" in switch_message("T", "claude", "oc", "q")
@@ -1267,6 +1290,14 @@ def self_test():
     assert route("small-public", {"pi": 0}, me="pi") == route("small", {}, me="pi")
     assert route("small", {"pi": 0}, me="codex")[0] != "pi"
     assert "pi" not in ORDER + LAST
+    assert blocked_model("gpt-6-luna") and blocked_model("openrouter/openai/gpt-6-luna-pro:batch")
+    assert not blocked_model("gpt-5.6-luna")
+    assert all(not blocked_model(model) for tiers in ROUTES.values() for tier in tiers for _, model, _ in tier)
+    assert all(not blocked_model(model) for _, model, _ in HELPERS)
+    configure({"providers": [*SAMPLE["providers"],
+                             {"name": "retired", "app": "Retired", "usage": {"type": "none"},
+                              "t3": {"instanceId": "retired", "model": "opencode-go/gpt-6-luna"}}]})
+    assert "retired" not in PROV
     assert family("gpt-6.2-sol") == "gpt" and family("claude-haiku-5-5") == "claude" and family("x") == "other"
     print("self-test passed")
 
