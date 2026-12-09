@@ -176,6 +176,8 @@ teamclaude status
 If you explicitly want an Anthropic API account as the last resort, run `teamclaude login --api` and enter it at the prompt. Leave billing auto-reload off if you intend to use only included credits. Renew subscription logins before their expiry. Both Claude folders use the loopback proxy when installed alongside TeamClaude.
 
 **Codex.** Use device authentication, then open `/hooks` in Codex and trust the agent-usage and Ponytail hooks you installed. Codex stores trust for the local hook after you approve it.
+The installer fills in missing Codex defaults for GPT-6.2 Sol, medium effort and Standard speed.
+Model, effort or speed explicitly selected by a client can override these defaults.
 
 ```bash
 codex login --device-auth

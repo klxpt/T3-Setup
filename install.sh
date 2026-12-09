@@ -145,9 +145,12 @@ for dir in "${claude_dirs[@]}"; do
     if selected teamclaude; then integrations+=("proxy-$dir"); fi
   fi
 done
-if selected codex && selected agent-usage; then
-  settings codex
-  integrations+=(hook-codex)
+if selected codex; then
+  settings codex-defaults write
+  if selected agent-usage; then
+    settings codex
+    integrations+=(hook-codex)
+  fi
 fi
 
 if selected t3code; then

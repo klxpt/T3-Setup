@@ -769,8 +769,10 @@ Cut tokens without hurting the work:
   way (see Model tiers); give each one a tight, self-contained brief and only read its summary.
 - Set reasoning effort yourself, dynamically: lower for routine questions and small fixes, higher
   for building and reviews. Never ask the owner about it.
-- Keep the prompt cache warm: do not edit these global rule files or switch models in a thread
-  mid-session unless a handoff needs it (both re-read the whole context at full price).
+- Keep the prompt cache warm: avoid mid-session rule edits and model switches. For independent
+  Codex work, start with a short brief and pass full history only when the task needs it.
+- Codex: use Standard speed and GPT-6.2 Sol at medium effort for everyday work. Use GPT-6 Luna
+  for narrow tasks when the route selects it, and reserve Astra for hard work and routed reviews.
 - Keep each project's rule files short: standing rules stay in `CLAUDE.md`/`AGENTS.md`; move
   commands, folder layouts and reference detail into `docs/` and link to them.
 
@@ -789,22 +791,9 @@ Cut tokens without hurting the work:
   unused; it skips only a provider near its limit, and gives your own app a turn only when no
   other fitting one is free. This includes your app's built-in subagents (Claude's Explore or
   general-purpose `Agent`, Codex's own): route first, and when the route names another provider,
-  use `delegate_task` instead of the built-in one. Tasks and candidates (tiers separated by "/") (research 2026-12-08, T3-Setup `docs/MODEL-ROUTES.md`):
-  | Task | Candidates, best fit first |
-  |---|---|
-  | `plan` (architecture, splitting work) | Opus 5.5 high · GPT-6.2 Astra medium / Gemini 4 Carbon high |
-  | `build` (a feature part) | Sonnet 5.5 (Opus advisor) · GPT-6.2 Sol medium · Gemini 4 Neon high |
-  | `debug` (hard, multi-file) | GPT-6.2 Astra high · Opus 5.5 high · Gemini 4 Carbon high |
-  | `review` | GPT-6.2 Astra · Opus 5.5 high · Gemini 4 Carbon high (always `--not <author's family>`) |
-  | `ui` (pages, HTML mockups) | Opus 5.5 high · Gemini 4 Carbon high / GPT-6.2 Astra |
-  | `spec` | Fable 5.2 · Gemini 4 Carbon (Antigravity) · GPT-6.2 Astra high / Opus 5.5 |
-  | `tests` (run and fix) | DeepSeek V4.1 Flash / Gemini 4 Hydrogen · Sonnet 5.5 · GPT-6.2 Sol low |
-  | `research`, long logs and docs | DeepSeek V4.1 Flash · Qwen3.7 Plus / Gemini 4 Hydrogen · GPT-6 Luna low / Haiku 5.5 |
-  | `visual` (screenshots, UI checks) | Gemini 4 Hydrogen · GPT-6.1 Terra / Sonnet 5.5 |
-  | `small` (precise fixes, classification) | DeepSeek V4.1 Flash · Qwen3.8 Flash / Haiku 5.5 · GPT-6 Luna low · Gemini 4 Hydrogen low |
-  | `docs` (notes, READMEs, summaries, commit messages) | Hy4 Flash / Gemini 4 Hydrogen · GPT-6 Luna low / Haiku 5.5 |
-  | `second-review` (a cheap extra review) | DeepSeek V4.1 Flash · GLM-5.3 Flash / Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
-  | `build-simple` (small, well-specified parts) | GLM-5.3 · GPT-6.2 Sol medium · Gemini 4 Neon high / Sonnet 5.5 |
+  use `delegate_task` instead of the built-in one. Routes: `plan`, `build`, `debug`, `review`,
+  `ui`, `spec`, `tests`, `research`, `visual`, `small`, `docs`, `second-review`, `build-simple`.
+  The candidate list lives in T3-Setup's `bin/agent-usage`, with sources in `docs/MODEL-ROUTES.md`.
   Main threads keep the provider the owner started them on; use Claude Fable 5.2 (Claude Max
   only) when you are stuck or unsure, and GPT-6.2 Astra for the hardest cross-service work.
 - **Cross-model review, only when it pays** (owner, 2026-12-09): reviews use the same limits as
@@ -844,25 +833,13 @@ Cut tokens without hurting the work:
   OpenCode Go (`opencode-go/<model>`; the most headroom), then
   Antigravity Gemini 4 Hydrogen, Codex GPT-6 Luna (`low`), Claude Haiku 5.5 or Sonnet 5.5,
   and OpenCode's free models last (daily caps, weaker privacy). In OpenCode Go use **only the
-  models the owner allows, each for what it does best** (owner, 2026-12-08; the routes pick them):
-  DeepSeek V4.1 Flash for tests, small fixes, bug-finding and research; Qwen3.7 Plus for research
-  in long documents; Qwen3.8 Flash for classification and structured extraction (with DeepSeek on
-  small tasks); Hy4 Flash for docs and notes; GLM-5.3 for simple build parts and long main
-  sessions; GLM-5.3 Flash for extra reviews. As Go's shared allowance fills, `agent-usage` swaps the
-  costlier ones for DeepSeek V4.1 Flash by itself (GLM-5.3 and Qwen3.7 Plus from 50 %, GLM-5.3 Flash
-  and Qwen3.8 Flash from 75 %), so always run the model the route or handoff prints. Never any other Go model (they all share one
-  allowance, and GPT, Claude, Gemini, Grok, Kimi and the Max/Pro models use it many times faster;
-  take GPT/Claude/Gemini from their own subscriptions).
-  When a task needs more than these, use Gemini 4 Hydrogen, Codex GPT-6 Luna or Claude Haiku 5.5
-  from their own subscriptions. Best use of the other small agents: Codex
-  GPT-6 Luna (`low`): research synthesis, code review, light coding with tools; Antigravity
-  Gemini 4 Hydrogen: reading long files, docs and logs, web research, screenshots; Claude Haiku
-  5.5: small precise fixes, classification, concise writing; Claude Sonnet 5.5: small tasks
-  too hard for the others (tests across files, careful reviews). OpenCode's free models (`opencode/<model>-free`,
+  models the owner allows, each for what it does best**. Always run the Go model the route or
+  handoff prints, since it accounts for the shared allowance. Use GPT, Claude and Gemini from
+  their own subscriptions. T3-Setup's `docs/OPENCODE-GO.md` has the model list and thresholds.
+  OpenCode's free models (`opencode/<model>-free`,
   outside Go, daily cap) are the very last choice for subagents: only when OpenCode Go reports
   its limit reached. Main-thread takeovers are the reverse: OpenCode free first until its daily
   cap, then OpenCode Go on GLM-5.3 (owner, 2026-12-08; `agent-usage` tracks Go's shared allowance).
-  Details: T3-Setup `docs/OPENCODE-GO.md`.
 - **Always** run work that can go in parallel as subagents or parallel agents, never one after
   another yourself: building independent parts, running and fixing tests, research, scraping,
   reviews and comparisons. Before starting each one, check this list for the model preferred for
@@ -1063,7 +1040,7 @@ def self_test():
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-sonnet-5-5"' in t and FABLE in t and "commit range" in t
     assert "only when it pays" in RULE and "Testing is not a review" in RULE and "real data" in RULE and "Skim what the previous agent" in RULE
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "Hy4 Flash for docs" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)

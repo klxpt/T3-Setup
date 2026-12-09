@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 HOME = Path.home()
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
@@ -39,13 +40,16 @@ def template(name):
 def save(path, old, new):
     if old == new and path.exists():
         return
+    write(path, json.dumps(new, indent=2) + "\n")
+
+
+def write(path, contents):
     path = path.resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as file:
         temporary = Path(file.name)
         try:
-            json.dump(new, file, indent=2)
-            file.write("\n")
+            file.write(contents)
             file.flush()
             temporary.replace(path)
         finally:
@@ -147,6 +151,20 @@ def claude(directory, parts):
     save(path, old, config)
 
 
+def codex_defaults(action):
+    path = Path(os.environ.get("CODEX_HOME") or HOME / ".codex") / "config.toml"
+    old = path.read_text() if os.path.lexists(path) else ""
+    config = tomllib.loads(old)
+    template = tomllib.loads((TEMPLATES / "codex-defaults.toml").read_text())
+    missing = {key: value for key, value in template.items() if key not in config}
+    if action == "probe":
+        sys.exit(0 if not missing else 3)
+    if missing:
+        # Top-level keys must come before any existing TOML tables.
+        prefix = "".join(f"{key} = {json.dumps(value)}\n" for key, value in missing.items())
+        write(path, prefix + ("\n" + old if old else ""))
+
+
 def codex():
     path = Path(os.environ.get("CODEX_HOME") or HOME / ".codex") / "hooks.json"
     old = read(path)
@@ -194,5 +212,7 @@ if __name__ == "__main__":
         {"claude": claude, "providers": providers}[action](args[0], args[1:])
     elif action == "t3":
         t3(args[0], args[1], args[2:])
+    elif action == "codex-defaults":
+        codex_defaults(args[0])
     else:
         {"codex": codex, "teamclaude": teamclaude, "opencode": opencode, "antigravity": antigravity}[action]()

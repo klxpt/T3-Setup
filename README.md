@@ -114,7 +114,7 @@ Install only what you want: `bash install.sh --no-login t3code codex serena pony
 | `t3code` | T3 Code, its systemd user service and the provider PATH drop-in |
 | `teamclaude` | Claude account pool proxy, service and watchdog, `claude` alias |
 | `claude-default` · `claude-max` · `claude-pro` | The three Claude Code folders (`~/.claude*`): Opus 5.5 advisor (`advisorModel`), `Explore` subagent on Haiku |
-| `codex` | Codex with the handoff hook |
+| `codex` | Codex with Sol, medium effort and Standard speed as local defaults, plus the handoff hook |
 | `antigravity` | Antigravity (`agy`) and its plugin settings |
 | `opencode` | OpenCode 2.x (`--opencode-go` seeds the Go handoff model) |
 | `serena` | MCP bundle: Serena, Context7, grep (installs `uv`) |
@@ -264,6 +264,7 @@ docs/                  spec, VPS guide, model routes, OpenCode Go research, hand
 
 - If teamclaude stops, every Claude session stops with it; its watchdog restarts it within a minute.
 - Codex usage comes from its last session log, so it can lag after a quiet spell.
+- Codex defaults fill missing keys in `$CODEX_HOME/config.toml` (usually `~/.codex/config.toml`). Select Luna for narrow tasks and use the existing routes for a second opinion. [Codex usage notes](docs/MEMORY.md#codex-usage-2026-12-09)
 - OpenCode Go has one shared allowance for all its models; `agent-usage` adds it up from OpenCode's local token counts at list prices. Allowed Go models: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, Qwen3.8 Flash, each on what it does best. As the allowance fills, the costlier ones give way to DeepSeek V4.1 Flash by themselves (from 50 % and 75 %).
 - Antigravity has no hooks: it checks usage only before commits, as its rules say.
 - Credentials, accounts and sessions stay on each machine; nothing secret lives in this repo.

@@ -110,6 +110,7 @@ for dir in .claude .claude-max .claude-pro; do
 done
 
 if installed codex; then
+  check "Codex model, effort and speed configured" python3 -I "$(dirname "$0")/config/setup.py" codex-defaults probe
   if [ "$usage" = 1 ] && integration hook-codex; then
     check "Codex handoff hook" grep -q 'agent-usage --hook codex' "$CODEX/hooks.json"
     if grep -q 'hooks.json:post_tool_use' "$CODEX/config.toml" 2>/dev/null || [ -d "$CODEX/.hook-trust" ]; then

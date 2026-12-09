@@ -2,7 +2,8 @@
 
 - 2026-12-09 · After a week on Codex Pro $100: if the weekly Codex number stays low, move more
   of `plan`, `build` and `review` to Codex and consider GPT-6.2 Astra instead of Sol medium as
-  its default (Sol was chosen to stop the weekly drain on Plus). Also compare the Claude limit
+  its default (Sol was chosen to stop the weekly drain on Plus). Compare weekly usage on a
+  similar mix of work before raising the default. Also compare the Claude limit
   warnings against the advisor change (see the advisor item below). From the Pro upgrade.
 
 - 2026-12-09 · A partial `install.sh <part>` on a host without an install record writes a record

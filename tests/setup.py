@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 
 SETUP = Path(__file__).resolve().parents[1] / "config/setup.py"
@@ -60,6 +61,27 @@ class SetupTest(unittest.TestCase):
         claude, = config["providers"]
         self.assertEqual(claude["t3"]["instanceId"], "claude_pro")
         self.assertEqual(claude["usage"], {"type": "none"})
+
+    def test_codex_defaults_on_clean_home(self):
+        self.run_setup("codex-defaults", "write")
+        path = self.home / ".codex/config.toml"
+        self.assertEqual(tomllib.loads(path.read_text()), {
+            "model": "gpt-6.2-sol",
+            "model_reasoning_effort": "medium",
+            "service_tier": "default",
+        })
+        self.run_setup("codex-defaults", "probe")
+
+    def test_codex_defaults_preserve_existing_toml_and_custom_home(self):
+        path = self.home / "custom-codex/config.toml"
+        self.env["CODEX_HOME"] = str(path.parent)
+        path.parent.mkdir()
+        existing = '# Keep these settings\n"service_tier" = "fast"\nmodel = "gpt-6.2-astra"\n[features]\nfast_mode = true\n'
+        path.write_text(existing)
+        for _ in range(2):
+            self.run_setup("codex-defaults", "write")
+        self.assertEqual(path.read_text(), 'model_reasoning_effort = "medium"\n\n' + existing)
+        self.run_setup("codex-defaults", "probe")
 
 
 if __name__ == "__main__":
