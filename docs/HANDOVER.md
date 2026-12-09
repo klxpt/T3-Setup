@@ -11,6 +11,10 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
+2026-12-09 (19:36, Claude Sonnet 5.5 in Claude Code and GPT-6.2 Sol in Codex): switched Codex coordinator defaults to GPT-5.6 Luna low at Standard speed. A live T3 probe at 19:35 used GPT-5.6 Luna to route and verify a synthetic script written by DeepSeek V4.1 Flash. Check longer tasks for adherence and measure usage across the coordinator and its workers.
+
+2026-12-09 (19:33, GPT-6.2 Sol in Codex): made implementation delegation explicit for all main threads, even for one script or fix. Claude Sonnet 5.5 implemented the rule and its self-test. The main thread integrated, verified and installed it.
+
 2026-12-09 (19:26, GPT-6.2 Sol in Codex): retired GPT-6 Luna from main and helper routes and restored GPT-6.2 Sol medium at Standard speed. GPT-5.6 Luna is still available for the owner's trial. Generated rules require agents to carry the requested deliverable, project and branch forward and verify delegated work before accepting it.
 
 2026-12-09 (19:08, GPT-6.2 Sol in Codex): enabled Pi on `small-public` with the pinned free OpenRouter Muse Ember 1.1 model. Verified a T3 Pi helper end to end. Private work keeps the normal small route and main-thread rotation excludes Pi.

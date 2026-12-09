@@ -176,8 +176,8 @@ teamclaude status
 If you explicitly want an Anthropic API account as the last resort, run `teamclaude login --api` and enter it at the prompt. Leave billing auto-reload off if you intend to use only included credits. Renew subscription logins before their expiry. Both Claude folders use the loopback proxy when installed alongside TeamClaude.
 
 **Codex.** Use device authentication, then open `/hooks` in Codex and trust the agent-usage and Ponytail hooks you installed. Codex stores trust for the local hook after you approve it.
-The installer fills in missing Codex defaults for GPT-6.2 Sol, medium effort and Standard speed,
-and seeds Sol as the new-thread default when Codex and T3 Code are both selected. Existing
+The installer fills in missing Codex defaults for GPT-5.6 Luna, low effort and Standard speed,
+and seeds GPT-5.6 Luna as the new-thread default when Codex and T3 Code are both selected. Existing
 settings are preserved except for the retired GPT-6 Luna defaults. A project can override the T3 default, and a prompt can ask the main
 thread to keep a different selected model.
 

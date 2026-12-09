@@ -49,9 +49,18 @@ The `small-public` route checks Pi's T3 readiness, authentication and free model
 Pi is a helper only. The router has no free-quota meter for OpenRouter. On a Pi error or
 rate limit, reroute the remaining small task without Pi (`--route small` or `--skip pi`).
 
+## Implementation ownership
+
+- The main thread picks `build`, `build-simple`, or `ui` and launches the implementation
+  helper before source or test edits. Give the helper an owned file scope and an acceptance
+  check. One small script can go to one helper. A review or advisor call does not count.
+- Helpers implement their assigned work and can delegate independent pieces. The main thread
+  integrates the result and runs the final checks. If a helper fails, retry or reroute.
+  Inline coding requires an explicit request from the owner.
+
 ## Bounded advisor calls
 
-- Use GPT-6.2 Sol medium at Standard speed for Codex main threads. Automatic routes exclude GPT-6 Luna. GPT-5.6 Luna remains available for manual trials. Use the small, research and tests routes for narrow tasks across providers. The build route can assign GPT-6.2 Sol medium when a helper needs to implement and verify a substantial part. A prompt can explicitly keep Sol or Astra in charge.
+- Use GPT-5.6 Luna low at Standard speed to coordinate Codex main threads. Automatic routes exclude GPT-6 Luna. Use the small, research and tests routes for narrow tasks across providers. The build route can assign GPT-6.2 Sol medium when a helper needs to implement and verify a substantial part. A prompt can explicitly keep Sol or Astra in charge.
 - The worker closest to a decision can ask an advisor directly, including from a delegated thread if its runtime permits. Use `agent-usage --route advisor --me <provider>`. The route allows Sol and Neon only. A worker already consulting Claude's own advisor counts that consultation for the same decision. Formal reviews still follow the project's review rules.
 - Use a fresh brief (`delegate_task` with only the task text). Include one decision, the viable options, the smallest useful evidence, and file references at the relevant commit or worktree. Give each deliverable one owner. A helper can read an essential excerpt on demand, then return a recommendation, reason, and confirming check or missing evidence in a few bullets. Shared instructions and the helper's own reads still consume context.
 - Allow one advice call per decision across the thread tree, with no delegation by the advisor. If the route is unavailable, the child cannot delegate, or the evidence is insufficient, send the blocker to the parent for a decision. The worker applies the decision and verifies it against the acceptance check. These brief, call and response limits are agent instructions. Codex's native V1 depth setting does not cap V2 or T3 delegation. [Codex configuration source](https://github.com/openai/codex/blob/main/codex-rs/config/src/config_toml.rs)

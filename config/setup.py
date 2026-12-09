@@ -181,11 +181,9 @@ def codex_defaults(action):
         sys.exit(0 if not missing and not retired else 3)
     if retired:
         # Match the previous installer defaults while preserving comments and other tables.
-        old = re.sub(r'^([ \t]*model[ \t]*=[ \t]*)"gpt-6-luna"', r'\g<1>"gpt-6.2-sol"', old, count=1, flags=re.M)
-        old = re.sub(r'^([ \t]*model_reasoning_effort[ \t]*=[ \t]*)"low"',
-                     r'\g<1>"medium"', old, count=1, flags=re.M) if config.get("model_reasoning_effort") == "low" else old
+        old = re.sub(r'^([ \t]*model[ \t]*=[ \t]*)"gpt-6-luna"', r'\g<1>"gpt-5.6-luna"', old, count=1, flags=re.M)
         if tomllib.loads(old).get("model") != template["model"]:
-            sys.exit("Set the top-level Codex model to gpt-6.2-sol and rerun setup.")
+            sys.exit("Set the top-level Codex model to gpt-5.6-luna and rerun setup.")
     if missing or retired:
         # Top-level keys must come before any existing TOML tables.
         prefix = "".join(f"{key} = {json.dumps(value)}\n" for key, value in missing.items())

@@ -1,7 +1,7 @@
 # Backlog
 
 - 2026-12-09 · After a week on Codex Pro $100: compare weekly usage on a similar mix of
-  Sol-led work. Count advisor consults, handoffs, failed checks and rework. Also compare the Claude limit
+  GPT-5.6 Luna coordination with routed implementation. Count advisor consults, handoffs, failed checks and rework. Also compare the Claude limit
   warnings against the advisor change (see the advisor item below). From the Pro upgrade.
 
 - 2026-12-09 · A partial `install.sh <part>` on a host without an install record writes a record

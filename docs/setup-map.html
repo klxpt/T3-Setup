@@ -420,8 +420,8 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         <div class="step">
           <div class="num">3</div>
           <div class="card k2">
-            <div class="t">Codex · GPT-6.2 Sol</div>
-            <div class="m">Sol owns the main thread. Helpers use the task routes.</div>
+            <div class="t">Codex · GPT-5.6 Luna</div>
+            <div class="m">Luna coordinates at low effort. Routed helpers implement.</div>
             <div class="pills"><span class="pill">medium reasoning · Standard</span><span class="pill w">hands off at 85%</span><span class="pill">PostToolUse hook + session log</span></div>
           </div>
         </div>
@@ -553,8 +553,8 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
       <p class="sub">New 2026-12-08: spreads helpers, builders and reviewers across all 3 paid subscriptions instead of draining one.</p>
 
       <div class="card k1" style="margin-bottom:10px">
-        <div class="t">Subagents for substantial independent work</div>
-        <div class="m">Group related reads and checks under one owner. Give each helper a short, fresh brief, and keep trivial and dependent work on the main thread. Built-in helpers route through <code>agent-usage</code> as well.</div>
+        <div class="t">Routed workers own implementation</div>
+        <div class="m">Group related work under one owner. Give each helper a short, fresh brief. Delegate implementation before editing, even for one script. Built-in helpers route through <code>agent-usage</code> as well.</div>
       </div>
 
       <div class="card k2">
@@ -659,7 +659,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         </div>
         <div class="card k2">
           <div class="t">Codex windows</div>
-          <div class="m">Weekly allowance on this Pro $100 account. Use Standard speed and medium effort on Sol.</div>
+          <div class="m">Weekly allowance on this Pro $100 account. The default coordinator uses Standard speed and low effort.</div>
         </div>
         <div class="card k3">
           <div class="t">Antigravity pools</div>
@@ -670,11 +670,11 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
     <section>
       <h2>5 · Parallel building with worktrees &amp; cross-family review</h2>
-      <p class="sub">Independent tasks <b>always</b> run in parallel (up to 20 <code>delegate_task</code> threads) — never one after another yourself.</p>
+      <p class="sub">Run independent implementation parts in parallel. Give related changes to one worker.</p>
       <div class="grid2">
         <div class="card k1">
           <div class="t">1. Split &amp; route across apps</div>
-          <div class="m">Main agent plans, does hard core code &amp; routes parts (API, page, worker) via <code>--route build</code> / <code>ui</code> so they build on different apps at once. Never pass secrets; no shared files.</div>
+          <div class="m">The main agent plans, routes, integrates and verifies. Launch implementation workers via <code>--route build</code>, <code>build-simple</code> or <code>ui</code>. Give each file one owner and omit secrets from briefs.</div>
         </div>
         <div class="card k3">
           <div class="t">2. Own worktree &amp; 1 check cmd</div>

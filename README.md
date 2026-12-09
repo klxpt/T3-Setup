@@ -46,9 +46,9 @@ The watchdog continues on another subscription with allowance after a hard limit
 the subscriptions are exhausted does the thread use available Claude API credit, then OpenCode.
 The rotation follows `config/providers.json`; inside Antigravity the sibling pool is tried first.
 
-Claude, Codex and Antigravity are the default main-thread providers. Codex leads with GPT-6.2 Sol
-at medium effort and Standard speed. GPT-6 Luna is excluded from automatic routing, including
-helpers. GPT-5.6 Luna remains available for manual trials. Agents keep the original task in scope
+Claude, Codex and Antigravity are the default main-thread providers. Codex coordinates with GPT-5.6 Luna
+at low effort and Standard speed. Sol remains available on scoped worker routes. Automatic
+routing excludes GPT-6 Luna from main threads and helpers. Agents keep the original task in scope
 and check delegated work against its brief before calling it done. [Advisor workflow](docs/MODEL-ROUTES.md#bounded-advisor-calls)
 
 <img src="docs/diagrams/rotation.svg" alt="Handoff rotation between providers" width="100%">
@@ -84,6 +84,8 @@ and check delegated work against its brief before calling it done. [Advisor work
 | `build-simple` | GLM-5.3 · GPT-6.2 Sol · Gemini 4 Neon | Sonnet 5.5 |
 
 Why each model, plus limits and sources: [MODEL-ROUTES](docs/MODEL-ROUTES.md).
+The main thread assigns implementation before source or test edits, then integrates and
+verifies what the helpers produce. A small script still gets an implementation helper.
 Use `agent-usage --route small-public` for small tasks whose inputs and workspace can be shared.
 Pi must be ready in T3. Private work uses the normal `small` route.
 
@@ -125,7 +127,7 @@ Install only what you want: `bash install.sh --no-login t3code codex serena pony
 | `t3code` | T3 Code, its systemd user service and the provider PATH drop-in |
 | `teamclaude` | Claude account pool proxy, service and watchdog, `claude` alias |
 | `claude-default` · `claude-max` · `claude-pro` | The three Claude Code folders (`~/.claude*`): Opus 5.5 advisor (`advisorModel`), `Explore` subagent on Haiku |
-| `codex` | Codex with Sol, medium effort and Standard speed as local defaults, plus the handoff hook |
+| `codex` | Codex with GPT-5.6 Luna, low effort and Standard speed as local defaults, plus the handoff hook |
 | `antigravity` | Antigravity (`agy`) and its plugin settings |
 | `opencode` | OpenCode 2.x (`--opencode-go` seeds the Go handoff model) |
 | `serena` | MCP bundle: Serena, Context7, grep (installs `uv`) |
