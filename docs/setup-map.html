@@ -391,6 +391,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
     <section>
       <h2>1 · Main thread: handoff rotation, thresholds &amp; watchdog</h2>
       <p class="sub"><code>agent-usage</code> switches <b>the same T3 thread in place</b> to the next free provider (<code>providers.json</code> order), then loops back to Claude.</p>
+      <p class="sub">When all main providers reach their handoff thresholds, the thread uses the subscriptions’ remaining allowance before falling back to Claude API credit or OpenCode.</p>
 
       <div class="flow">
         <div class="loop"></div>

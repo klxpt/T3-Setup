@@ -11,6 +11,8 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
+2026-12-09 (17:25, GPT-6.2 Sol in Codex): main-thread handoffs now use the remaining subscription allowance after all soft thresholds are reached. The watchdog continues a hard-limited thread on another subscription with fresh context before the Claude API credit and OpenCode. High-end main models switch down in place for substantive work unless the prompt requests the model or the quota handoff needs its pool. OpenCode checks for a primary provider on entry. Group related work and keep trivial tasks inline to avoid paying for redundant helper context.
+
 2026-12-09 (17:23, GPT-6.2 Sol in Codex): added a bounded `advisor` route (Sol or Neon) and fresh-brief, ownership and verification rules. Live T3 smoke test created a grandchild that answered without the dummy marker in its parent's brief. [Routing and safeguards](MODEL-ROUTES.md#bounded-advisor-calls)
 
 2026-12-09 (17:12, GPT-6.2 Sol in Codex): added missing Codex defaults (Sol, medium, Standard), shortened the generated rules, and documented local token measurements in [MEMORY](MEMORY.md#codex-usage-2026-12-09). Next: check the weekly allowance after a week on Pro $100 (BACKLOG).

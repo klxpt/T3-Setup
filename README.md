@@ -40,8 +40,16 @@ a usage limit nears, and pick the best-fitting model for every helper.
 
 ### 🔄 The handoff rotation
 
-Each provider hands off at its threshold. The rotation follows `config/providers.json`; inside
-Antigravity the sibling pool (Gemini ↔ Claude) is tried first.
+At its handoff threshold, a main thread prefers the next provider below threshold. When all
+main providers reach their thresholds, the current provider uses its remaining allowance.
+The watchdog continues on another subscription with allowance after a hard limit. Only after
+the subscriptions are exhausted does the thread use available Claude API credit, then OpenCode.
+The rotation follows `config/providers.json`; inside Antigravity the sibling pool is tried first.
+
+Claude, Codex and Antigravity are the default main-thread providers. A high-end main model
+switches the same thread to a cheaper model on its provider at task start, unless the prompt
+asks to keep it or a quota continuation needs that model's billing pool. The cheaper model can
+consult the [bounded advisor route](docs/MODEL-ROUTES.md#bounded-advisor-calls).
 
 <img src="docs/diagrams/rotation.svg" alt="Handoff rotation between providers" width="100%">
 

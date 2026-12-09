@@ -251,15 +251,21 @@ def usage(name, now):
 
 def next_provider(me, used, api):
     """Who takes over from `me`. used: name -> fraction or None (unknown counts as free).
-    Returns a name, "claude-api", a last-resort provider, or None (everything is full: stop).
+    Returns a name, `me` to use remaining subscription allowance, or None if full.
     For a last-resort `me`, only something better counts (None: stay)."""
     free = lambda n: used.get(n) is None or used[n] < threshold_of(n)
     i = ORDER.index(me) if me in ORDER else len(ORDER)
     rotated = ORDER[i + 1:] + ORDER[:i]
     here = T3.get(me, (None,))[0]
     sibs = [n for n in rotated if here is not None and T3.get(n, (None,))[0] == here]
-    for name in sibs + [n for n in rotated if n not in sibs]:
+    candidates = sibs + [n for n in rotated if n not in sibs]
+    for name in candidates:
         if free(name):
+            return name
+    if me in ORDER and used.get(me) is not None and used[me] < 1:
+        return me
+    for name in candidates:
+        if used.get(name) is not None and used[name] < 1:
             return name
     if api:
         return "claude-api"
@@ -287,7 +293,8 @@ def handoff_text(me, mine, nxt):
         "the same quota); never leave the build broken.",
         "2. If the project keeps handover notes (for example docs/HANDOVER.md, docs/PROGRESS.md), update "
         "them briefly as its rules say.",
-        "3. Write a concise continuation prompt for the next agent: the task, what is done, what is next, the branch "
+        "3. Write a concise continuation prompt for the next agent without copying logs or the transcript: "
+        "the task, what is done, what is next, the branch "
         "name, the files involved, the spec sections and mockups that apply, and any open questions. It must "
         "start with 'Check out branch <name> and read the project's rules first.', say whether away mode is "
         "on (if it is, the next agent keeps going without questions too), and name the commit "
@@ -359,8 +366,13 @@ def check(me):
     if api is None:
         api = claude_usage(now)[1]
     api = api and "api" not in forced
-    used = {n: 1.0 if n in forced else (mine if n == me else usage(n, now)) for n in ORDER + LAST}
+    failed = read_watch_state().get("failed", {})
+    used = {n: mine if n == me else (
+        1.0 if n in forced or recently_failed(n, failed, now) else usage(n, now)
+    ) for n in ORDER + LAST}
     nxt = next_provider(me, used, api)
+    if nxt == me:
+        return False, f"OK: {me} at {pct(mine)}. Using its remaining subscription allowance."
     if me in LAST and nxt is None:
         return False, f"OK: {me} is the last resort and nothing better is free yet; carry on."
     return True, handoff_text(me, mine, nxt)
@@ -410,7 +422,10 @@ def table():
     for n in LAST:
         print(f"{n:<19} {pct(used[n]):>8}  (last resort, after the API credit)")
     for n in ORDER + LAST:
-        print(f"after {n}: {next_provider(n, used, api) or ('stays (nothing better free)' if n in LAST else 'nobody (stop)')}")
+        nxt = next_provider(n, used, api)
+        if nxt == n:
+            nxt = "stays (remaining subscription allowance)"
+        print(f"after {n}: {nxt or ('stays (nothing better free)' if n in LAST else 'nobody (stop)')}")
 
 
 # ---- watchdog: a usage limit hit mid-turn that no hook or checkpoint caught stops the thread with
@@ -439,7 +454,7 @@ def provider_of(inst, model):
 
 def takeover(me, used, api):
     """Who continues a thread `me` stopped on. Unlike next_provider, a last resort that failed moves on."""
-    nxt = next_provider(me, used, api)
+    nxt = next_provider(me, {**used, me: 1.0}, api)
     if nxt == "claude-api":
         return claude_name()
     if nxt is None and me in LAST:
@@ -548,12 +563,17 @@ def next_turn(task):
     return n
 
 
-def pick_helper(me, used):
+def pick_helper(me, used, destination=None):
     """The first cheap helper whose provider still has usage left; never the provider that just stopped."""
     for name, model, opts in HELPERS:
+        if name in LAST and destination in ORDER:
+            break
         u = used.get(name, 1.0) if name in PROV else 1.0
         if name != me and (u is None or u < threshold_of(name)):
             return T3[name][0], model if model and ns(model) == ns(T3[name][1]) else T3[name][1], opts
+    if destination in ORDER:
+        # A destination above its handoff threshold may still have enough allowance to move the thread.
+        return (*T3[destination][:2], [])
     return None
 
 
@@ -575,8 +595,9 @@ def switch_message(tid, me, nxt, reason, limit=True):
     intro = (f"You are running {model} in {APPS[nxt]}. For usage-limit checks you are {nxt}: run "
              f"`agent-usage --check {nxt}`.")
     why = "on its usage limit" if limit else f"with an error twice ({reason[:200]!r})"
-    body = (f" The previous agent ({me}) stopped mid-turn {why}. Read this thread's latest messages "
-            "and the project's handover notes, review what the previous agent changed since its last commit "
+    body = (f" The previous agent ({me}) stopped mid-turn {why}. Read the last unfinished user request "
+            "and any relevant handover notes. Read more of this thread only if needed. "
+            "Review what the previous agent changed since its last commit "
             "(git status, git diff, recent commits) as your rules say for taking over, then continue the task "
             "where it stopped.")
     if PROV.get(me, {}).get("deep_review"):
@@ -585,17 +606,27 @@ def switch_message(tid, me, nxt, reason, limit=True):
             f"stopped because {me} {'hit its usage limit' if limit else 'failed twice'} ({reason[:200]!r}). Edit no files. Do exactly this:\n"
             f"1. Call `t3_thread_configure` on `{tid}` with `modelSelection`: {json.dumps(sel)} (retry without "
             "`options` if rejected).\n"
-            f"2. Call `t3_thread_send` on `{tid}` with `mode: \"auto\"` and `message`: {json.dumps(intro + body)}\n"
+        f"2. Call `t3_thread_send` on `{tid}` with `mode: \"auto\"`, `freshContext: true`, "
+        f"and `message`: {json.dumps(intro + body)}\n"
             "3. Call `t3_thread_organize` with `action: \"settle\"` and no `threadId` (it settles this helper thread).\n"
             "4. Reply `done`.")
 
 
+def read_watch_state():
+    try:
+        with open(WATCH_STATE) as file:
+            return json.load(file)
+    except (OSError, ValueError):
+        return {}
+
+
+def recently_failed(name, failed, now):
+    return now - failed.get(name, 0) < FAILED_FULL_S
+
+
 def watchdog(dry=False):
     now = time.time()
-    try:
-        state = json.load(open(WATCH_STATE))
-    except (OSError, ValueError):
-        state = {}
+    state = read_watch_state()
     handled, failed = state.setdefault("handled", {}), state.setdefault("failed", {})
     tries = state.setdefault("tries", {})
     seen = set()
@@ -634,13 +665,13 @@ def watchdog(dry=False):
                     continue
             else:
                 failed[me] = max(failed.get(me, 0), _ts(t["updatedAt"]))
-            full = lambda n: n == me or now - failed.get(n, 0) < FAILED_FULL_S
+            full = lambda n: n == me or recently_failed(n, failed, now)
             used = {n: 1.0 if full(n) else usage(n, now) for n in ORDER + LAST}
             nxt = takeover(me, used, claude_usage(now)[1])
             if nxt is None:
                 print(f"{tid}: {me} hit its limit; every provider is full, trying again later")
                 continue
-            helper = pick_helper(me, used)
+            helper = pick_helper(me, used, nxt)
             if helper is None:
                 print(f"{tid}: no helper provider has usage left, trying again later")
                 continue
@@ -766,8 +797,8 @@ Cut tokens without hurting the work:
   there before a pull request, not locally; while working, run only the tests for what you changed.
 - Read narrowly: search first (Serena/MCP symbol tools, grep), read only the ranges you need, and
   never re-read a file you just edited.
-- Hand work to helper agents and subagents freely whenever it gets done faster or better that
-  way (see Model tiers); give each one a tight, self-contained brief and only read its summary.
+- Hand work to subagents freely when it saves material work, context, or elapsed time. Keep
+  trivial tasks inline when a helper would cost more to brief and check than doing the work.
 - Set reasoning effort yourself, dynamically: lower for routine questions and small fixes, higher
   for building and reviews. Never ask the owner about it.
 - Keep the prompt cache warm: avoid mid-session rule edits and model switches. Start helpers
@@ -781,13 +812,8 @@ Cut tokens without hurting the work:
   commands, folder layouts and reference detail into `docs/` and link to them.
 
 ## Model tiers
-- **Use subagents as much as you can, by default:** every piece of research, every review, every
-  test run and fix, every mockup and every build part that can stand alone goes to a subagent. The
-  main thread still does real work itself (planning, the hardest code, the glue between parts,
-  checking and merging) while its subagents run, but hands off everything it can: each subagent
-  keeps its file reads and tool output out of the main thread's context, so the main thread
-  stays focused and lasts longer. Many small, well-briefed subagents make the work faster and
-  better, and they use all three subscriptions.
+- Delegate substantial independent work in parallel. Group related checks and reads under one
+  owner when they share context. The main thread keeps dependent work, integration and final checks.
 - **Spread the subagents over Claude, Codex and Antigravity** (the owner pays for all three, and
   their limits should be used): before starting any helper, subagent or reviewer, run `agent-usage --route <task> --me <you>` and use
   the model it prints (with `delegate_task` for another provider). It takes turns among the models
@@ -800,7 +826,19 @@ Cut tokens without hurting the work:
   The candidate list lives in T3-Setup's `bin/agent-usage`, with sources in `docs/MODEL-ROUTES.md`.
   Main threads keep the provider the owner started them on; use Claude Fable 5.2 (Claude Max
   only) when you are stuck or unsure, and GPT-6.2 Astra for the hardest cross-service work.
-- For a bounded decision that could cause rework, the agent doing the work can make one
+- Start main work on Claude, Codex or Antigravity. OpenCode can run helpers. An OpenCode main
+  thread runs `agent-usage --check opencode` or `agent-usage --check opencode-free` once on entry
+  and follows any handoff. OpenCode takes over main work only after the primary
+  subscriptions and available Claude API credit are exhausted.
+- On the first turn of a task on a high-end T3 main model, switch down in place before
+  substantive work unless the prompt explicitly asks to keep that model or a quota handoff
+  needs its named billing pool. Claude Opus/Fable → Sonnet 5.5; Codex Astra → GPT-6.2 Sol
+  medium (Luna for routine, well-scoped work); Antigravity Carbon → Neon. Keep the provider.
+  Answer a trivial single-turn request directly if switching would cost more than answering it.
+  For substantive work, attempt the async same-thread switch below once. Use a lightweight
+  switch helper and pass only the thread ID, target model and short continuation. The replacement
+  owns the task and uses the scoped advisor rule. If the switch fails, continue and report the limitation.
+- For a bounded decision that could cause substantial rework, the agent doing the work can make one
   read-only consult with `agent-usage --route advisor --me {me}`, including from a worker
   if its runtime permits. Send the question, current options and relevant evidence in a fresh
   brief. Ask for the recommendation, reason and confirming check. The advisor does not spawn
@@ -828,13 +866,13 @@ Cut tokens without hurting the work:
 - **Subagents are not watched by the limit watchdog** (it sees only main threads): the agent that
   started a subagent continues it. When one ends failed or stopped (`delegate_task` reports the
   status; a native subagent returns the error), never drop its part. **Continue the same subagent
-  thread, so its context and worktree carry over:** pick the model (usage limit:
+  thread to keep its worktree:** pick the model (usage limit:
   `agent-usage --route <task> --skip <its provider>`; any other error: the same model once, then the
   next route pick), switch the child in place with `t3_thread_configure` (its `childThreadId`,
-  the new `modelSelection`), then `t3_thread_send` to it (`mode: "auto"`, no `freshContext`) a
-  message with the original brief, a summary of what it already found and changed (read it with
-  `t3_thread_read`; `git status` in its worktree) and "continue where you stopped". A model of
-  another provider may not see the earlier session, so that summary must stand on its own. A native
+  the new `modelSelection`), then `t3_thread_send` in auto mode. Reuse context for a same-model
+  retry. On a model or provider change, use `freshContext: true` and send a short brief with the
+  remaining task, findings, changed files and next check. Read the prior summary and worktree
+  status as needed. A native
   subagent (Claude `Agent`) is resumed with `SendMessage` after an error; after a usage limit its
   brief, partial result and changed files go to a new `delegate_task`. Tell the owner only after two
   failed continuations.
@@ -852,13 +890,7 @@ Cut tokens without hurting the work:
   outside Go, daily cap) are the very last choice for subagents: only when OpenCode Go reports
   its limit reached. Main-thread takeovers are the reverse: OpenCode free first until its daily
   cap, then OpenCode Go on GLM-5.3 (owner, 2026-12-08; `agent-usage` tracks Go's shared allowance).
-- **Always** run work that can go in parallel as subagents or parallel agents, never one after
-  another yourself: building independent parts, running and fixing tests, research, scraping,
-  reviews and comparisons. Before starting each one, check this list for the model preferred for
-  that kind of task and whether its provider still has usage. T3 Code runs them
-  (`delegate_task` on any provider and model, optionally in its own worktree; up to 20 parallel
-  threads). Keep the main model for planning, hard code and checking the helpers' work; never
-  hand a helper secrets, and give overlapping files to one helper only.
+- Keep secrets out of helper briefs, and give overlapping files to one helper only.
 - Building with strong helpers: when a milestone has parts that can be built side by side (for
   example the API, a page and the worker job), the main agent hands each real coding part to a
   **strong-model subagent** chosen with `agent-usage --route build` (or `ui` for pages;
@@ -965,6 +997,9 @@ when you are not sure how to proceed, or on the hardest part of a problem; note 
 project's PROGRESS and HANDOVER notes, so later sessions and handoffs keep it.
 
 ## Handoff when usage limits run low
+When all main providers are at their handoff thresholds, keep using the current subscription
+until its hard limit. The watchdog moves the thread to another subscription with allowance
+before the Claude API credit and OpenCode.
 Before each commit, and whenever a hook message says HANDOFF, run `agent-usage --check {me}`
 (unless a continuation prompt named another name for you). If it prints HANDOFF, follow its steps
 exactly and then stop; if it prints OK, carry on. Don't run it more often than that. `agent-usage`
@@ -1035,7 +1070,16 @@ def self_test():
     assert pool_hint(PROV["antigravity"]) and "--check antigravity-claude" in pool_hint(PROV["antigravity"])
     assert pool_hint(PROV["codex"]) == ""
     assert next_provider("codex", f(claude=0.99, codex=0.99), True) == "antigravity"
-    full = dict(claude=0.99, codex=0.99, antigravity=0.98, antigravity_claude=0.99)
+    near = f(claude=0.99, codex=0.99, antigravity=0.98, antigravity_claude=0.99)
+    assert next_provider("codex", near, False) == "codex"
+    assert next_provider("codex", near, True) == "codex"
+    assert takeover("codex", near, True) == "antigravity"
+    assert takeover("antigravity", {**near, "codex": 1.0}, False) == "antigravity-claude"
+    assert next_provider("oc", near, False) == "claude"
+    assert next_provider("codex", {**near, "claude": 0.1}, False) == "claude"
+    assert recently_failed("codex", {"codex": 9_999}, 10_000)
+    assert not recently_failed("codex", {"codex": 9_999}, 9_999 + FAILED_FULL_S)
+    full = dict(claude=1.0, codex=1.0, antigravity=1.0, antigravity_claude=1.0)
     assert next_provider("codex", f(**full), True) == "claude-api"
     assert next_provider("codex", f(**full), False) == "oc"  # after the API credit: the last resort
     assert next_provider("oc", f(**full), False) is None  # nothing better: OpenCode stays
@@ -1052,7 +1096,10 @@ def self_test():
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-sonnet-5-5"' in t and FABLE in t and "commit range" in t
     assert "only when it pays" in RULE and "Testing is not a review" in RULE and "real data" in RULE and "Skim what the previous agent" in RULE
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "switch down in place before" in RULE and "prompt explicitly asks to keep that model" in RULE
+    assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
+    assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
@@ -1168,6 +1215,7 @@ def self_test():
     assert route("docs", {})[2] == HY4 and {route("research", {}, turn=t)[2] for t in range(2)} == {DS, QWEN}
     full = {**{n: 1.0 for n in ORDER}, "opencode": 0.1}
     assert pick_helper("opencode-free", full) == ("opencode", "opencode-go/deepseek-v4.1-flash", [])  # free used up: Go helps
+    assert pick_helper("codex", {**full, "antigravity": 0.99}, "antigravity") == (*T3["antigravity"][:2], [])
     T3["opencode"] = ("opencode", "opencode/x-free", {})  # free-only OpenCode: no Go picks, subscriptions first
     assert route("docs", {})[2] == "gemini-4-hydrogen" and pick_helper("opencode-free", full) == ("opencode", "opencode/x-free", [])
     configure(SAMPLE)

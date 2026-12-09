@@ -15,9 +15,10 @@ source.
 - `--not claude|gpt|gemini` keeps a review away from the author's model family; `--skip <provider>`
   counts a provider as full (a subagent just stopped there on a usage limit).
 - The limit watchdog sees only main threads: the parent agent continues a subagent that stopped
-  in the same child thread (`t3_thread_configure` to the new model, then `t3_thread_send` with the
-  brief and a self-contained summary of its progress), so its context and worktree carry over
-  (limit: `--skip` its provider; other error: once more on the same model, then the next pick).
+  in the same child thread to keep its worktree. Reuse context for a same-model retry. For a model
+  change, configure the child, then send a fresh-context continuation with the remaining task,
+  findings, changed files and next check. On a usage limit, skip its provider; for other errors,
+  retry once on the same model before trying the next pick.
 - Built-in subagents route too (Claude's Explore and general-purpose `Agent`, Codex's own): when
   the route names another provider, use `delegate_task` instead. OpenCode Go's models share one
   allowance, and `agent-usage` tracks it as one, so a Go pick spends the same pool.
@@ -47,6 +48,8 @@ source.
 - The worker closest to a decision can ask an advisor directly, including from a delegated thread if its runtime permits. Use `agent-usage --route advisor --me <provider>`. The route allows Sol and Neon only. A worker already consulting Claude's own advisor counts that consultation for the same decision. Formal reviews still follow the project's review rules.
 - Use a fresh brief (`delegate_task` with only the task text). Include one decision, the viable options, the smallest useful evidence, and file references at the relevant commit or worktree. Give each deliverable one owner. A helper can read an essential excerpt on demand, then return a recommendation, reason, and confirming check or missing evidence in a few bullets. Shared instructions and the helper's own reads still consume context.
 - Allow one advice call per decision across the thread tree, with no delegation by the advisor. If the route is unavailable, the child cannot delegate, or the evidence is insufficient, send the blocker to the parent for a decision. The worker applies the decision and verifies it against the acceptance check. These brief, call and response limits are agent instructions. Codex's native V1 depth setting does not cap V2 or T3 delegation. [Codex configuration source](https://github.com/openai/codex/blob/main/codex-rs/config/src/config_toml.rs)
+- Group work that shares evidence. Skip a model switch or separate agent for a trivial one-turn task. For substantive work, each cost-driven switch gets one attempt and one short continuation. Quota handoffs also start fresh; a watchdog continuation fetches the last unfinished request and the relevant handover notes, then reads older messages only when needed.
+- A fresh helper still loads its own instructions and any files it reads. To measure the savings, compare completed tasks of similar scope and count the main thread, switch helper and advisor together. Record total and cached input, output, handoffs, rework and the change in each provider's allowance. A cheaper model can save allowance even when token counts rise.
 
 ## OpenCode Go models
 
