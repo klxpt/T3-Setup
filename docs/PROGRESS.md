@@ -7,6 +7,7 @@
 - [ ] Verify on a freshly provisioned OCI host.
 
 ## Decisions
+- 2026-12-09 · Reviews only when they pay: after a big implementation, deep review before a PR, security/money/data code, when stuck; second opinion only on the first two; handoffs get a skim, not a full review; tests with real data always run at the end (owner, 2026-12-09). Undo: restore the old "Cross-model review" and "Taking over" text in `bin/agent-usage`.
 - 2026-12-09 · Claude main threads run Sonnet 5.5 with an Opus 5.5 advisor; Opus itself only on the plan, debug, review, ui and spec-fallback routes; Explore on Haiku; no `CLAUDE_CODE_SUBAGENT_MODEL_FORCE` (it would override route picks). Subscriptions: keep Claude Max 5x + Pro, ChatGPT Plus, Google AI lowest tier and OpenCode Go; ChatGPT Pro $100 only if Codex hits its weekly cap most weeks (owner, 2026-12-09).
 - 2026-12-08 · Go models by the limit: costlier Go models give way to DeepSeek V4.1 Flash at 50 % (GLM-5.3, Qwen3.7 Plus) and 75 % (GLM-5.3 Flash, Qwen3.8 Flash) of the shared allowance (owner, 2026-12-08).
 - 2026-12-08 · Go models allowed: DeepSeek V4.1 Flash, GLM-5.3, GLM-5.3 Flash, Hy4 Flash, Qwen3.7 Plus, Qwen3.8 Flash (small: classification, extraction), each on the tasks it fits; takeovers free first, then Go on GLM-5.3 (owner, 2026-12-08; replaces Go-first takeovers from earlier the same day).

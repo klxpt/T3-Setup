@@ -27,7 +27,7 @@ a usage limit nears, and pick the best-fitting model for every helper.
 | 🔄 | **Handoffs between providers** | Near a usage limit, the agent commits, pushes, writes a continuation prompt and switches **the same T3 thread** to the next free provider. |
 | 🏊 | **One pool of Claude accounts** | [teamclaude](https://github.com/KarpelesLab/teamclaude) puts every Claude Max/Pro account behind one local proxy and moves on at 98 %; the Anthropic API credit comes last. |
 | 🧭 | **Task routing** | `agent-usage --route <task>` picks the model for each helper (plan, build, build-simple, debug, review, second-review, ui, spec, tests, research, visual, small, docs) and takes turns so every subscription gets used. |
-| 🔍 | **Cross-family review** | Work is reviewed by a model from another family (Claude ↔ GPT ↔ Gemini), and every branch gets a deep review before its pull request. |
+| 🔍 | **Cross-family review** | A model from another family (Claude ↔ GPT ↔ Gemini) reviews only when it pays: after a big implementation, before a pull request (deep review), on security/money/data code or when stuck, not after every part. Tests with real data always run at the end. |
 | 🐕 | **Limit watchdog** | Every 2 min it finds threads that stopped on a usage limit nobody caught and moves them to the next free provider. |
 | 📜 | **One rulebook for every agent** | `agent-usage --install` writes the same global rules into each agent's rule file from one template. |
 | 🪶 | **Ponytail everywhere** | Every agent writes the smallest complete change, at level *full*. |
@@ -87,7 +87,7 @@ Written into every agent's rule file (`RULE` in `bin/agent-usage`):
 | Replies | Needs-you steps first, a tiny summary, heads-ups; a model-history table at the end. |
 | Token economy | No play-by-play, short output, narrow reads, warm prompt cache. |
 | Model tiers | Subagents by default (built-in ones route too), spread over Claude, Codex, Antigravity and OpenCode Go; cheap models for cheap work. |
-| Reviews | Ponytail review after every handoff; deep review before every PR; another family reviews, plus a cheap second opinion; a cheap review is always followed by a stronger one. |
+| Reviews | A skim (diff + tests) on every handoff; one review after a big implementation and a deep review before every PR, by another family, plus a cheap second opinion only there; a cheap review is always followed by a stronger one. |
 | Away mode | Keep building without questions, log each choice; never delete, merge to main, deploy or spend. |
 | Handoff | `agent-usage --check` before each commit; switch the same thread when it says HANDOFF. |
 

@@ -1,6 +1,6 @@
 # Handover
 
-Last updated: 2026-12-09 · Branch: main · Migrations: none
+Last updated: 2026-12-09 (later) · Branch: main · Migrations: none
 
 The T3 setup can be rebuilt with optional components and the [VPS guide](VPS-SETUP.md).
 T3 Connect with LAN disabled matches the live access method. Fresh account sign-ins and
@@ -10,6 +10,8 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
+
+2026-12-09 (later): **Reviews only when they pay** (owner): rule text in `bin/agent-usage` (Cross-model review, building helpers, Taking over, handoff prompt), README, map and MODEL-ROUTES updated; see PROGRESS decision for the undo.
 
 2026-12-09: **Sonnet main + Opus advisor** (owner): `advisorModel: opus` in every Claude settings file, Claude handoff/takeover model and `build` route on Sonnet 5.5, Sonnet favorites in the template (not in the live T3 settings), a user `Explore` agent on Haiku (`agents/Explore.md`, no Edit/Write tools; the built-in ran on the parent's Opus). Advisor tested through teamclaude (works). Live `~/.config/agent-usage/providers.json` switched by hand (installer is additive). Next: compare Claude limit warnings (`~/.cache/agent-usage/warned-claude-*`) after a week; if no gain, run `/advisor off` and delete `advisorModel` from `config/claude-settings.json` too (otherwise the next install adds it back), and drop the advisor check in `check.sh` and its assertion in `tests/setup.py`. The partial install record (`~/.config/t3-setup/components`, only `agent-usage`, which made `check.sh` skip 23 checks) was moved aside; the next full `install.sh` rewrites it. Saving only happens when new Claude threads are started on Sonnet 5.5 (T3 has no default-model setting; the live favorites were left as they were).
 

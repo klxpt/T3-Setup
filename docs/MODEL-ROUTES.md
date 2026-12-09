@@ -69,6 +69,9 @@ Capacity check (2026-12-08, from OpenCode's own token counts): all OpenCode traf
   - One Gemini pool for all Gemini models: a 5-hour refill capped by a weekly ceiling.
   - Carbon uses it fastest. Claude models in Antigravity have their own pool.
 
+## When reviews run (owner, 2026-12-09)
+Reviews use the same limits as building, so they run only after a big implementation, as the deep review before a pull request, on security/money/data code, or when stuck; the cheap second opinion only on the first two. Every handoff gets a skim (diff + tests) instead of a full review. Tests with real data always run once at the end.
+
 ## Parallel building
 - One worktree and branch per part, with no shared files and one command that checks the part.
 - Merge one part at a time and run the tests after each merge: renames across parts pass git

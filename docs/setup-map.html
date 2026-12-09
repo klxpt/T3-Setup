@@ -681,7 +681,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
         </div>
         <div class="card k5">
           <div class="t">3. Cross-family review</div>
-          <div class="m"><b>Every</b> piece of work is reviewed by a <b>different model family</b> (<code>--route review --not claude|gpt|gemini</code>) ≥ author's strength, in a fresh context with the code (not your conclusions). Plus a cheap <code>second-review</code> on Go; a <b>cheap model's review is never the last</b>: a stronger one (Claude, Codex or Antigravity, high effort) always follows.</div>
+          <div class="m"><b>Only when it pays</b> (after a big implementation, before a PR, security/money/data code, when stuck): one review by a <b>different model family</b> (<code>--route review --not claude|gpt|gemini</code>) ≥ author's strength, in a fresh context with the code (not your conclusions). Tests with real data always run at the end. Cheap <code>second-review</code> on Go only at the first two; a <b>cheap model's review is never the last</b>: a stronger one (Claude, Codex or Antigravity, high effort) always follows.</div>
         </div>
         <div class="card k2">
           <div class="t">4. Merge one part at a time</div>
@@ -847,11 +847,11 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
     <section>
       <h2>11 · Taking over &amp; deep review</h2>
-      <p class="sub">Fresh-model review on every handoff; zero-trust deep review before PRs and after OpenCode.</p>
+      <p class="sub">Skim on every handoff; zero-trust deep review before PRs and after OpenCode.</p>
       <div class="stack">
         <div class="card k3">
-          <div class="t">Taking over from another agent (every handoff)</div>
-          <div class="m">Before anything else: <b>1)</b> run <code>/ponytail-review</code> on the previous agent's commit range vs spec, mockups &amp; rules (bugs, security, missing tests, needless code — never skip); <b>2)</b> fix w/ tests &amp; commit <code>"Review of &lt;agent&gt;'s work: ..."</code>; <b>3)</b> note in <code>HANDOVER.md</code>, then continue.</div>
+          <div class="t">Taking over from another agent (every handoff: skim)</div>
+          <div class="m">Before anything else: <b>1)</b> skim the previous agent's commit range (diff + tests); <code>/ponytail-review</code> only after a big implementation or on security/money/data code; <b>2)</b> fix w/ tests &amp; commit <code>"Review of &lt;agent&gt;'s work: ..."</code>; <b>3)</b> note in <code>HANDOVER.md</code>, then continue.</div>
         </div>
 
         <div class="card k5">

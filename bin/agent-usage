@@ -291,7 +291,7 @@ def handoff_text(me, mine, nxt):
         "name, the files involved, the spec sections and mockups that apply, and any open questions. It must "
         "start with 'Check out branch <name> and read the project's rules first.', say whether away mode is "
         "on (if it is, the next agent keeps going without questions too), and name the commit "
-        "range you made this session (first..last), which the next agent reviews before going on, and "
+        "range you made this session (first..last), which the next agent skims before going on, and "
         "carry the model history (a table, one row per model so far: 'Model (app) | When (HH:MM - DD/MM) | What it built'; add "
         "your own row). If the "
         "project has a prompts folder (for example docs/prompts/), save it there.",
@@ -807,17 +807,23 @@ Cut tokens without hurting the work:
   | `build-simple` (small, well-specified parts) | GLM-5.3 · GPT-6.2 Sol medium · Gemini 4 Neon high / Sonnet 5.5 |
   Main threads keep the provider the owner started them on; use Claude Fable 5.2 (Claude Max
   only) when you are stuck or unsure, and GPT-6.2 Astra for the hardest cross-service work.
-- **Cross-model review:** every piece of work is reviewed by a subagent of a **different model
-  family** than the one that wrote it (`agent-usage --route review --not claude|gpt|gemini`), at
-  least as strong as the author, in a fresh context with the code, not your conclusions. Fix what
-  it finds yourself, or hand it to the author model. Reviews by another family catch bugs a
-  model misses in its own family's code (research 2026-12-08). Then add a cheap second opinion
-  (`agent-usage --route second-review`, OpenCode Go first): on top of that review, never instead.
+- **Cross-model review, only when it pays** (owner, 2026-12-09): reviews use the same limits as
+  building, so run one only (1) after a big implementation is finished and merged, not after each
+  part, commit or small fix; (2) as the deep review before a pull request; (3) on code that
+  touches security, money or data; (4) when you are stuck on a bug. Never for docs, notes, config
+  or small fixes. One review per point, by a subagent of a **different model family** than the
+  one that wrote it (`agent-usage --route review --not claude|gpt|gemini`), at least as strong as
+  the author, in a fresh context with the code, not your conclusions. Fix what it finds yourself,
+  or hand it to the author model. The cheap second opinion (`agent-usage --route second-review`,
+  OpenCode Go first) only on (1) and (2), on top of that review, never instead.
   **A cheap model's review is never the last one** (owner, 2026-12-08): after any review by
   DeepSeek, GLM, Qwen or another OpenCode model (as the second opinion, or because the stronger
   providers were full), one more review follows by a stronger model on a stronger provider
   (`agent-usage --route review`: Claude, Codex or Antigravity, high effort, fresh context; the
   author's own family only when no other has usage).
+  **Testing is not a review and always stays** (owner, 2026-12-09): once everything is
+  implemented, run the project's tests against real data wherever the project has it (never only
+  mocks); while building, run only the tests for what you changed.
 - **Subagents are not watched by the limit watchdog** (it sees only main threads): the agent that
   started a subagent continues it. When one ends failed or stopped (`delegate_task` reports the
   status; a native subagent returns the error), never drop its part. **Continue the same subagent
@@ -871,7 +877,7 @@ Cut tokens without hurting the work:
   owns, tests to write, one command that checks its part) and its own worktree
   (`isolation: "worktree"`) or files no other helper touches. The main agent plans the split,
   merges one part at a time and runs the tests after each merge (renames across parts pass git
-  silently), and has every part reviewed by another family.
+  silently), and has the merged milestone reviewed once by another family when it is all done, not each part.
 
 ## T3 Code setup
 The T3-Setup repository (`~/Projects/T3-Setup`, `github.com/klxpt/T3-Setup`) rebuilds the
@@ -929,22 +935,22 @@ agent checks it again itself as soon as it can, before the owner sees it.
 
 ## Taking over from another agent
 When a continuation prompt hands you work from another agent or model, before anything else:
-1. Review what the previous agent changed (the commit range the prompt names, or the branch's
-   commits since its last handover note) with ponytail's review: `/ponytail-review` (Claude:
-   the `ponytail:ponytail-review` skill; Codex: `$ponytail:ponytail-review`). Check it against
-   the spec, the mockups and the project's rules: bugs, security, missing tests, needless code.
-2. Fix what it finds, with tests where the project asks for them, and commit that as its own
+1. Skim what the previous agent changed (the commit range the prompt names, or the branch's
+   commits since its last handover note): read the diff and run the tests for it. Do not start a
+   full review for every handoff. Do ponytail's review (`/ponytail-review`; Codex:
+   `$ponytail:ponytail-review`) only when that range finished a big implementation, or the code
+   touches security, money or data.
+2. Fix what is broken, with tests where the project asks for them, and commit that as its own
    commit ("Review of <previous agent>'s work: ...").
-3. Note the review in the handover notes, then go on with the task.
-A second pair of eyes from a different model is the point: don't skip it, even when the work
-looks fine.
+3. Note it in the handover notes, then go on with the task. The review at the end of the
+   milestone covers the rest.
 
 ## Deep review
 Do a **deep review** in two cases:
 - **Before every pull request**, whoever wrote the work: of the whole branch, every commit since
   it left its base branch (`git log <base>..HEAD`), your own included.
 - **When taking over work done in {deep}** (its commits' co-author lines name it, and its
-  continuation prompt says so), instead of the normal review: its model is the weakest in the
+  continuation prompt says so), instead of the skim: its model is the weakest in the
   rotation. Here the range is that agent's commits.
 
 Trust nothing that was written or claimed, by you or anyone else:
@@ -1056,7 +1062,8 @@ def self_test():
     assert handoff_text("claude", 0.99, "claude-api").startswith("OK")
     t = handoff_text("codex", 0.99, "claude-api")
     assert '"claude-sonnet-5-5"' in t and FABLE in t and "commit range" in t
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "Hy4 Flash for docs" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model\n  family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "only when it pays" in RULE and "Testing is not a review" in RULE and "real data" in RULE and "Skim what the previous agent" in RULE
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "Hy4 Flash for docs" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "Best use of the other small agents" in RULE and "strong-model subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "Gemini 4 Carbon (Antigravity)" in RULE and "**Always** run work that can go in parallel" in RULE and "still\n  have usage" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "Use subagents as much as you can" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different model family" in RULE and "GPT-6.2 Sol" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
