@@ -200,6 +200,8 @@ agy
 find it, set **Settings → Providers → Pi → Binary path** to the absolute path from `command -v pi`
 and refresh the provider. A Pi installed with this guide's npm prefix lives under
 `~/.npm-global/bin/pi`; expand `~` in the setting. The service can have a different PATH from SSH.
+When Pi is ready with the pinned free OpenRouter model, `agent-usage --route small-public`
+can select it for shareable helper tasks.
 
 ```bash
 opencode auth login

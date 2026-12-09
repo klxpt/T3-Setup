@@ -1,6 +1,6 @@
 # T3-Setup specification
 
-Version 3 · 2026-12-09
+Version 4 · 2026-12-09
 
 T3-Setup rebuilds the owner’s T3 Code environment on a Linux development account.
 [README](../README.md) defines the tooling and quota handoff behavior. The [VPS
@@ -26,3 +26,5 @@ and per-provider authentication.
 - Default new Codex main threads and quota continuations to GPT-6 Luna at low effort and
   Standard speed. Route scoped work and advice to suitable worker models. The prompt can
   request a different main-thread model.
+- An available Pi instance can handle public or synthetic small helper tasks on a pinned
+  free OpenRouter model. This route falls back to the standard small-task route.

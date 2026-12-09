@@ -11,6 +11,8 @@ OpenCode is 2.x (T3 needs >= 2.0.18) and OpenCode Go is connected (Global hostin
 
 CPU priority: `user.slice` should run at CPUWeight=10 so live sites (Docker, system.slice) win CPU over agents; `install.sh` prints the sudo command and `check.sh` fails until the owner runs it from an admin account (`dev` has no sudo on this VPS). Applied on this VPS 2026-12-08.
 
+2026-12-09 (19:08, GPT-6.2 Sol in Codex): enabled Pi on `small-public` with the pinned free OpenRouter Muse Ember 1.1 model. Verified a T3 Pi helper end to end. Private work keeps the normal small route and main-thread rotation excludes Pi.
+
 2026-12-09 (17:59, GPT-6.2 Sol in Codex): rechecked Luna defaults, Pi and the cleanup pilot. Fixed routing around recently hard-limited providers and protected scratch artifacts from detached task workers and other managed runs. The pilot remains opt-in.
 
 2026-12-09 (17:53, GPT-6.2 Sol in Codex): aligned Codex CLI, new T3 threads and quota handoffs on GPT-6 Luna low at Standard speed. Sol stays available for scoped implementation and advice. Existing T3 threads keep their selected model until a switch; the startup rule covers substantive work on Sol or Astra unless the prompt requests that model.

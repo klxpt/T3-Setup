@@ -26,7 +26,7 @@ a usage limit nears, and pick the best-fitting model for every helper.
 |---|---|---|
 | 🔄 | **Handoffs between providers** | Near a usage limit, the agent commits, pushes, writes a continuation prompt and switches **the same T3 thread** to the next free provider. |
 | 🏊 | **One pool of Claude accounts** | [teamclaude](https://github.com/KarpelesLab/teamclaude) puts every Claude Max/Pro account behind one local proxy and moves on at 98 %; the Anthropic API credit comes last. |
-| 🧭 | **Task routing** | `agent-usage --route <task>` picks the model for each helper (plan, build, build-simple, debug, review, second-review, ui, spec, tests, research, visual, small, docs) and takes turns so every subscription gets used. |
+| 🧭 | **Task routing** | `agent-usage --route <task>` picks a fitting helper and takes turns across subscriptions. The `small-public` route can use free Pi/OpenRouter. |
 | 🔍 | **Cross-family review** | A model from another family (Claude ↔ GPT ↔ Gemini) reviews only when it pays: after a big implementation, before a pull request (deep review), on security/money/data code or when stuck, not after every part. Tests with real data always run at the end. |
 | 🐕 | **Limit watchdog** | Every 2 min it finds threads that stopped on a usage limit nobody caught and moves them to the next free provider. |
 | 📜 | **One rulebook for every agent** | `agent-usage --install` writes the same global rules into each agent's rule file from one template. |
@@ -79,11 +79,14 @@ prompt or a quota handoff needs them. [Advisor workflow](docs/MODEL-ROUTES.md#bo
 | `research` | DeepSeek V4.1 Flash · Qwen3.7 Plus | Gemini 4 Hydrogen · GPT-6 Luna, then Haiku 5.5 |
 | `visual` | Gemini 4 Hydrogen · GPT-6.1 Terra | Sonnet 5.5 |
 | `small` | DeepSeek V4.1 Flash · Qwen3.8 Flash | Haiku 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
+| `small-public` | Pi · OpenRouter Muse Ember 1.1 free | Normal `small` route |
 | `docs` | Hy4 Flash | Gemini 4 Hydrogen · GPT-6 Luna, then Haiku 5.5 |
 | `second-review` | DeepSeek V4.1 Flash · GLM-5.3 Flash | Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen |
 | `build-simple` | GLM-5.3 · GPT-6.2 Sol · Gemini 4 Neon | Sonnet 5.5 |
 
 Why each model, plus limits and sources: [MODEL-ROUTES](docs/MODEL-ROUTES.md).
+Use `agent-usage --route small-public` for small tasks whose inputs and workspace can be shared.
+Pi must be ready in T3. Private work uses the normal `small` route.
 
 ### 📜 The shared rulebook
 

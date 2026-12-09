@@ -12,6 +12,7 @@
                                the task, skipping full providers (tasks: ROUTES below; --not
                                claude|gpt|gemini for a review by another family; --skip for a provider
                                a subagent just stopped on)
+  agent-usage --route small-public   Pi on OpenRouter for shareable small tasks, then the small route
   agent-usage --watchdog [--dry-run]
                                finds T3 Code threads that stopped on a usage limit nobody caught
                                and switches them to the next free provider (systemd timer)
@@ -501,6 +502,22 @@ def go_model(model, used):
     return DS if (used or 0) >= GO_SAVER.get(model, 2) else model
 
 
+PI_FREE_MODEL = "openrouter/meta/muse-ember-1.1:free"
+
+
+def pi_ready():
+    # shortcut: T3 reports readiness, add a quota check when OpenRouter exposes free requests remaining.
+    home = os.path.expanduser(os.environ.get("T3CODE_HOME") or "~/.t3")
+    try:
+        with open(os.path.join(home, "caches", "pi.json")) as file:
+            snapshot = json.load(file)
+        return (snapshot.get("enabled") is True and snapshot.get("status") == "ready"
+                and snapshot.get("auth", {}).get("status") == "authenticated"
+                and any(model.get("slug") == PI_FREE_MODEL for model in snapshot.get("models", [])))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+
 ROUTES = {
     "plan":     [[(C, "claude-opus-5-5", {"effort": "high"}), (X, "gpt-6.2-astra", {"reasoningEffort": "medium"})],
                  [(G, "gemini-4-carbon", {"thought_level": "high"})]],
@@ -541,6 +558,10 @@ def family(model):
 def route(task, used, me=None, avoid=None, turn=0):
     """(provider, instanceId, model, options) for `task`, or None when every candidate is full. In the first
     tier with a free candidate, the `turn`-th one (round robin), the caller's own provider only as a last pick."""
+    if task == "small-public":
+        if me != "pi" and avoid != "other" and used.get("pi") == 0:
+            return "pi", "pi", PI_FREE_MODEL, {"thinking": "low"}
+        task = "small"
     for tier in ROUTES[task]:
         # a route's model needs the provider's own plan: no opencode-go/... picks on a free-only OpenCode
         free = [(n, T3[n][0], go_model(m or T3[n][1], used.get(n)), o) for n, m, o in tier
@@ -827,7 +848,7 @@ Cut tokens without hurting the work:
   other fitting one is free. This includes your app's built-in subagents (Claude's Explore or
   general-purpose `Agent`, Codex's own): route first, and when the route names another provider,
   use `delegate_task` instead of the built-in one. Routes: `plan`, `build`, `advisor`, `debug`, `review`,
-  `ui`, `spec`, `tests`, `research`, `visual`, `small`, `docs`, `second-review`, `build-simple`.
+  `ui`, `spec`, `tests`, `research`, `visual`, `small`, `small-public`, `docs`, `second-review`, `build-simple`.
   The candidate list lives in T3-Setup's `bin/agent-usage`, with sources in `docs/MODEL-ROUTES.md`.
   Main threads keep the provider the owner started them on; use Claude Fable 5.2 (Claude Max
   only) when you are stuck or unsure, and GPT-6.2 Astra for the hardest cross-service work.
@@ -896,6 +917,10 @@ Cut tokens without hurting the work:
   its limit reached. Main-thread takeovers are the reverse: OpenCode free first until its daily
   cap, then OpenCode Go on GLM-5.3 (owner, 2026-12-08; `agent-usage` tracks Go's shared allowance).
 - Keep secrets out of helper briefs, and give overlapping files to one helper only.
+- For a small helper task with public or synthetic inputs and a shareable workspace, use
+  `agent-usage --route small-public --me {me}`. Pi uses the pinned free OpenRouter model.
+  Give it only the files and context needed. If Pi fails or hits its free limit, use the normal
+  `small` route for the rest of that task. Use `small` for private or mixed workspaces.
 - Building with strong helpers: when a milestone has parts that can be built side by side (for
   example the API, a page and the worker job), the main agent hands each real coding part to a
   **strong-model subagent** chosen with `agent-usage --route build` (or `ui` for pages;
@@ -1234,6 +1259,11 @@ def self_test():
     assert route("docs", {})[2] == "gemini-4-hydrogen" and pick_helper("opencode-free", full) == ("opencode", "opencode/x-free", [])
     configure(SAMPLE)
     assert route("ui", {n: 1.0 for n in ORDER}) is None
+    assert route("small-public", {"pi": 0}, me="codex") == ("pi", "pi", PI_FREE_MODEL, {"thinking": "low"})
+    assert route("small-public", {"pi": 1}, me="codex") == route("small", {}, me="codex")
+    assert route("small-public", {"pi": 0}, me="pi") == route("small", {}, me="pi")
+    assert route("small", {"pi": 0}, me="codex")[0] != "pi"
+    assert "pi" not in ORDER + LAST
     assert family("gpt-6.2-sol") == "gpt" and family("claude-haiku-5-5") == "claude" and family("x") == "other"
     print("self-test passed")
 
@@ -1249,10 +1279,14 @@ if __name__ == "__main__":
         sys.exit(f"agent-usage: can't read {CONFIG}: {e}")
     if a[:1] == ["--model"] and len(a) == 2 and a[1] in PROV:
         print(model_of(a[1]))
-    elif a[:1] == ["--route"] and len(a) >= 2 and a[1] in ROUTES:
+    elif a[:1] == ["--route"] and len(a) >= 2 and (a[1] in ROUTES or a[1] == "small-public"):
         opt = dict(zip(a[2::2], a[3::2]))
         now = time.time()
-        used = routing_usage(now, read_watch_state().get("failed", {}), opt.get("--skip", "").split(","))
+        failed = read_watch_state().get("failed", {})
+        skipped = opt.get("--skip", "").split(",")
+        used = routing_usage(now, failed, skipped)
+        if a[1] == "small-public" and "pi" not in skipped and not recently_failed("pi", failed, now) and pi_ready():
+            used["pi"] = 0.0
         r = route(a[1], used, opt.get("--me"), opt.get("--not"), next_turn(a[1]))
         if not r:
             sys.exit("agent-usage: every provider for this task is full")

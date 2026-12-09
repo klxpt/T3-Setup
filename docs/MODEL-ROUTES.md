@@ -40,9 +40,14 @@ source.
 | research | DeepSeek V4.1 Flash · Qwen3.7 Plus (OpenCode Go) | Gemini 4 Hydrogen · GPT-6 Luna low, then Haiku 5.5 | DeepSeek is strong on long context (AA 82.7-84.0 %); Qwen3.7 Plus leads MRCR-v2 91.7 % and AA-LCR 73.0 %, but is weak at terminal work (Terminal-Bench 4.1 1.0 %). Hydrogen is fast and multimodal; Luna is the cheapest OpenAI model |
 | visual | Gemini 4 Hydrogen · GPT-6.1 Terra | Sonnet 5.5 | Native multimodal. Terra is OpenAI's visual and computer-use model |
 | small | DeepSeek V4.1 Flash · Qwen3.8 Flash (OpenCode Go, in turns) | Haiku 5.5 low · GPT-6 Luna low · Gemini 4 Hydrogen low | Cheap and fast (206 tok/s), though very verbose, so it gets small, precise fixes; Haiku is weak at agentic work (Terminal-Bench 39 %) |
+| small-public | Pi · OpenRouter Muse Ember 1.1 free, low thinking | Normal `small` route | Low-cost helper for public or synthetic inputs in a shareable workspace |
 | docs | Hy4 Flash (OpenCode Go) | Gemini 4 Hydrogen · GPT-6 Luna low, then Haiku 5.5 | Concise (73.9M tokens on AA's run) and cheapest ($0.056/task), but weak at terminal work (Terminal-Bench 4.1 11.8 %) and low AA non-hallucination rate (7.6 %), so the main agent checks its docs |
 | second-review | DeepSeek V4.1 Flash · GLM-5.3 Flash (OpenCode Go, in turns) | Sonnet 5.5 · GPT-6 Luna · Gemini 4 Hydrogen | Cheap extra opinions: DeepSeek finds many bugs (Bug Hunt 42.7 fixes); GLM-5.3 Flash is good all-round (SWE-bench 92.0 %, Vals) but slow to first token (64.8 s). A fourth-family opinion on top of the main review |
 | build-simple | GLM-5.3 (OpenCode Go) · GPT-6.2 Sol medium · Gemini 4 Neon high | Sonnet 5.5 | Small, well-specified parts; GLM-5.3 suits long sessions (SWE-bench Verified 95.4 %, Vals; Terminal-Bench 4.1 41.2 %). Turns spread them over Go, Codex and Antigravity |
+
+The `small-public` route checks Pi's T3 readiness, authentication and free model listing.
+Pi is a helper only. The router has no free-quota meter for OpenRouter. On a Pi error or
+rate limit, reroute the remaining small task without Pi (`--route small` or `--skip pi`).
 
 ## Bounded advisor calls
 
