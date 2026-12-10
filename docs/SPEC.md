@@ -1,6 +1,6 @@
 # T3-Setup specification
 
-Version 7 · 2026-12-09
+Version 8 · 2026-12-10
 
 T3-Setup rebuilds the owner’s T3 Code environment on a Linux development account.
 [README](../README.md) defines the tooling and quota handoff behavior. The [VPS
@@ -34,8 +34,7 @@ and per-provider authentication.
   route is empty, the review remains pending.
 - An available Pi instance can handle public or synthetic small helper tasks on a pinned
   free OpenRouter model. This route falls back to the standard small-task route.
-- Main threads plan, assign, integrate, and verify implementation. They inspect the plan and current checkout before routing. Each worker owns
-  one verifiable outcome. Launch independent outcomes together and sequence dependent work. The owner can request inline
-  coding explicitly.
+- A Sonnet 5.5 main thread implements and tests a small, single-outcome fix directly when both steps share context. Include its provider and family among the authors excluded from final review. Other main models, including GPT-5.6 Luna, delegate implementation unless the owner explicitly requests inline coding.
+- Every coordinator delegates independent milestone outcomes in parallel and sequences dependent work. Each worker owns one outcome and its corrections. A cheap nested helper is appropriate for separable work off the critical path or when stronger-model allowance is worth the added latency.
 - Report delegation frequency and observed outcomes on demand from existing T3 metadata. The
   report supports local aggregate snapshots and adds no work to agent turns.

@@ -30,3 +30,9 @@ The checkout also tracks a generated Python bytecode file under `bin/__pycache__
 ## How to tell whether this saves anything
 
 Use the existing on-demand report for comparable windows. Pair similar completed changes and record their acceptance checks, elapsed time, repeat attempts, and total observed input, cached input and output across available roles. Compare provider allowance separately from raw tokens. A lower unit price can still lose if the worker has to redo the job. The local snapshot during this review had complete turn coverage for 270 of 358 direct children (75.4%). Nested-helper frequency by itself cannot establish savings or code quality. This review adds no per-turn instrumentation.
+
+## Matched installer trial · 10 December 2026
+
+On the same installer bug, including one correction, Sonnet alone used 800,357 gross tokens in 102 seconds. Sonnet with a Haiku worker used 2,436,136 in 182 seconds. Estimated API list cost was about $0.294 solo and $0.266 with Haiku. Both candidates passed their own tests and failed independent compatibility checks. The experiment measured neither subscription allowance nor the cost of a release-ready fix.
+
+This supports a narrow default for Sonnet on small, shared-context fixes. The trial did not measure parallel milestone work. Keep independent review for both paths and reuse the assigned worker for corrections.

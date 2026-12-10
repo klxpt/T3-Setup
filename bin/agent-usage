@@ -835,8 +835,12 @@ Main thread only. Before the first source or test edit of an implementation requ
    current state. Keep the checklist and ownership across turns.
 2. Split into bounded outcomes, each independently verifiable. One worker gets one outcome with
    only its relevant context, the files it owns, its dependencies and one acceptance check; tests
-   go with the feature where sensible. A small cohesive fix is one worker. For a milestone with
-   several deliverables never forward the umbrella request to one worker; the worker count
+   go with the feature where sensible. A small cohesive fix (one outcome, shared context) is one
+   worker, except that a Sonnet 5.5 main thread implements and tests it itself by default and then
+   counts, with its provider and family, as a code author for the final review. Every other main
+   model, GPT-5.6 Luna included, stays a coordinator unless the owner overrides explicitly. For a
+   milestone with several independent deliverables never forward the umbrella request to one
+   worker, Sonnet included; they still run in parallel, and the worker count
    follows the work, not a number. When several workers write code, keep one provider and model
    family outside the author list for the final review (plan the split around it, not a route
    call per worker).
@@ -862,11 +866,13 @@ which outstanding outcome still has no owner and is ready to delegate? While wor
 plan dependencies, launch ready work as capacity allows, and verify and integrate results.
 When only active workers remain, follow the runtime's wake instructions (no polling, no duplicate assignments).
 Repeat until the acceptance checks pass or all remaining work has a concrete blocker.
-Code inline only when the owner explicitly asks. Reviewing or advising never replaces a worker.
+Other main models code inline only when the owner explicitly asks. Reviewing or advising never replaces a worker.
 Nested help must be authorized in the brief. Include this in every eligible worker brief:
 "You may delegate a separable subtask to a cheap routed helper. Keep ownership and verify it."
 Workers: use that permission when a fresh helper can save material work on research, fixtures,
-or log/test triage. Run `agent-usage --route <task> --me <your own provider>`. Send only the
+or log/test triage, selectively: Haiku or another cheap helper for independent work off the
+critical path, or when saving stronger allowance is worth the latency. Correct a helper through the
+same worker. Run `agent-usage --route <task> --me <your own provider>`. Send only the
 subtask, relevant paths and check. Use `small-public` only for public or synthetic inputs in
 a shareable workspace. Keep the helper's brief scoped to direct execution. Advisor consults
 and explicit no-delegation assignments do their work directly.
@@ -980,7 +986,7 @@ Cut tokens without hurting the work:
   never re-read a file you just edited.
 - Hand non-coding work to subagents freely when it saves material work, context, or elapsed time.
   Keep genuinely trivial non-coding tasks inline when a helper costs more than the work; coding
-  follows "Implementation goes to routed helpers" below.
+  follows the Implementation gate and "Implementation goes to routed helpers" below.
 - Set reasoning effort yourself, dynamically: lower for routine questions and small fixes, higher
   for building and reviews. Never ask the owner about it.
 - Keep the prompt cache warm: avoid mid-session rule edits and model switches. Start helpers
@@ -1118,15 +1124,16 @@ Cut tokens without hurting the work:
   private or mixed workspaces.
 - **Implementation goes to routed helpers** (owner, 2026-12-09): the main thread plans, routes,
   integrates and verifies; helpers write the code, each a **routed subagent** on the tier the
-  Implementation gate picks (routine by default, stronger only on evidence), before any source or test edit. Inline only for genuinely trivial
-  non-coding work or when the owner explicitly asks. Slices that can be built side by side go to
+  Implementation gate picks (routine by default, stronger only on evidence), before any source or
+  test edit. Exceptions: the Sonnet 5.5 small cohesive fix in the gate, genuinely trivial
+  non-coding work, or an explicit owner request. Slices that can be built side by side go to
   different helpers, each with a brief (spec sections, mockups, files it owns, tests, one check
   command) and its own worktree (`isolation: "worktree"`) or files no other helper touches. The
   parent merges one part at a time, runs the tests after each merge (renames across parts pass git
   silently), and has the finished milestone reviewed once by another family, not each part. If a
   helper fails or is unavailable, retry or reroute it; if none can run, report the missing
   capability instead of
-  silently implementing inline.
+  silently implementing inline (the Sonnet small-fix default is not silent).
 
 ## T3 Code setup
 The T3-Setup repository (`~/Projects/T3-Setup`, `github.com/klxpt/T3-Setup`) rebuilds the
@@ -1356,6 +1363,9 @@ def self_test():
     assert "omitting `--me` for `review` and `second-review`" in RULE and "hand it back to\n  the worker that wrote that code" in RULE and "`--skip <every author>,<its provider> --not <every author family>" in RULE and "failed\n  reviewer is not an author" in RULE
     assert "A deep review recorded for\n  exactly that range or SHA may be reused" in RULE and "see ROUTES in `agent-usage`" in RULE
     assert "Implementation goes to routed helpers" in RULE and "never forward the umbrella request" in RULE and "dispatch the ready corrected scope in the same turn" in RULE and "instead of\n  silently implementing inline" in RULE
+    assert "a Sonnet 5.5 main thread implements and tests it itself by default" in RULE.replace("\n   ", " ") and "counts, with its provider and family, as a code author" in RULE.replace("\n   ", " ")
+    assert "stays a coordinator unless the owner overrides explicitly" in RULE.replace("\n   ", " ") and "Other main models code inline only when" in RULE and "Code inline only when" not in RULE.replace("Other main models code inline only when", "")
+    assert "independent deliverables never forward the umbrella request" in RULE.replace("\n   ", " ") and "Haiku or another cheap helper" in RULE and "same worker" in RULE and "Exceptions: the Sonnet 5.5 small cohesive fix" in RULE.replace("\n  ", " ")
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
     assert "first fallback Codex" in RULE and "never move a healthy session" in RULE and "is that consult, so skip the route" in RULE
