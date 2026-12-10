@@ -176,9 +176,9 @@ def helper_kind(argv):
         return None
     base = lambda s: os.path.basename(s)
     args = argv
-    if base(args[0].split()[0]) in ("node", "bun") and len(args) > 1:
+    if base((args[0].split() or [""])[0]) in ("node", "bun") and len(args) > 1:
         args = args[1:]  # node-shebang form: the script is the program
-    prog, rest = base(args[0].split()[0]), args[1:]
+    prog, rest = base((args[0].split() or [""])[0]), args[1:]
     if prog == "claude" and ("--output-format=stream-json" in rest or any(
             a == "--output-format" and b == "stream-json" for a, b in zip(rest, rest[1:]))):
         return "claude"
@@ -432,8 +432,9 @@ def self_test():
             for cmd in ["claude --output-format json", "claude stream-json --output-format text", "codex exec x",
                         "/x/codex app-server daemon pid-update-loop", "/x/codex app-server --listen x --managed-daemon",
                         "opencode run x", "uvx --from git+https://x/serena serena --help", "vim serena",
-                        "teamclaude run claude --output-format stream-json", "bash -c claude --output-format stream-json"]:
-                self.assertIsNone(helper_kind(cmd.split()), cmd)
+                        "teamclaude run claude --output-format stream-json", "bash -c claude --output-format stream-json",
+                        " ", ""]:
+                self.assertIsNone(helper_kind([cmd] if cmd.isspace() else cmd.split()), cmd)
 
         def test_victims(self):
             M = 500  # systemd --user, the subreaper orphans land under
@@ -454,6 +455,16 @@ def self_test():
                      P(34, M, "vim notes"), P(os.getpid(), 1, "opencode serve")]
             self.assertEqual(sorted(v["pid"] for v in select_victims(procs, uid, os.getpid())), [10, 11, 12, 13])
             self.assertEqual(select_victims(procs, uid, os.getpid())[0]["reapers"], {1, M})
+
+        def test_exited_on_real_pidfd(self):
+            child = subprocess.Popen(["sleep", "0.3"])                 # exits on its own; no signals sent
+            fd = os.pidfd_open(child.pid)
+            try:
+                self.assertFalse(_exited(fd))
+                child.wait()
+                self.assertTrue(_exited(fd))
+            finally:
+                os.close(fd)
 
         def test_recheck_detects_pid_reuse(self):
             with tempfile.TemporaryDirectory() as d:
