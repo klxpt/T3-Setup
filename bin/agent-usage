@@ -844,7 +844,7 @@ Main thread only. Before the first source or test edit of an implementation requ
    follows the work, not a number. When several workers write code, keep one provider and model
    family outside the author list for the final review (plan the split around it, not a route
    call per worker).
-3. Route via `agent-usage --route build-simple --me {me}` for straightforward bounded implementation.
+3. When you delegate, route via `agent-usage --route build-simple --me {me}` for straightforward bounded implementation.
    Use `build` for normal complex implementation and `ui` for page design and visual implementation
    (routine tiers: GLM-5.3 on OpenCode Go, GPT-5.6 Luna, Gemini 4 Hydrogen for build-simple;
    Sonnet 5.5, GPT-5.6 Luna, Gemini 4 Hydrogen for build). Escalate builds only on evidence,
@@ -1077,7 +1077,8 @@ Cut tokens without hurting the work:
   do other work or wait for a slot, never review with an author. When the milestone review already
   covered the commit the pull request is at, reuse it; note the reviewed SHA in the handover and PR,
   and review again only the commits added since. For a finding that needs a code fix, hand it back to
-  the worker that wrote that code. The cheap second opinion (`agent-usage --route second-review`, OpenCode Go first)
+  the original author (the inline Sonnet main thread or the assigned worker), who fixes and
+  retests; the revised range then gets a new independent review with every author excluded. The cheap second opinion (`agent-usage --route second-review`, OpenCode Go first)
   is optional, only on top of the strong review of the same revision, and never triggers another
   strong review of it. **A cheap model's review alone is not the final one** (owner, 2026-12-08):
   when only DeepSeek, GLM, Qwen or another OpenCode model was free, one strong review
@@ -1102,7 +1103,8 @@ Cut tokens without hurting the work:
   brief, partial result and changed files go to a new `delegate_task`. Tell the owner only after two
   failed continuations.
 - Low-effort work (research, data gathering, scraping, GitHub and web lookups, summarising,
-  classification, log triage, simple tests and small fixes): a cheap model as a subagent, in
+  classification, log triage, and simple tests and small fixes you are not implementing yourself
+  under the Implementation gate): a cheap model as a subagent, in
   parallel where useful (`--route research|tests|small|visual`). By hand: the one that fits the task best **among the providers that still
   have usage** (`agent-usage` shows it; skip any at or near its threshold), cheapest first:
   OpenCode Go (`opencode-go/<model>`; the most headroom), then
@@ -1125,15 +1127,15 @@ Cut tokens without hurting the work:
 - **Implementation goes to routed helpers** (owner, 2026-12-09): the main thread plans, routes,
   integrates and verifies; helpers write the code, each a **routed subagent** on the tier the
   Implementation gate picks (routine by default, stronger only on evidence), before any source or
-  test edit. Exceptions: the Sonnet 5.5 small cohesive fix in the gate, genuinely trivial
-  non-coding work, or an explicit owner request. Slices that can be built side by side go to
+  test edit. Exceptions: the gate's Sonnet small fix, trivial non-coding work, an explicit
+  owner request. Slices that can be built side by side go to
   different helpers, each with a brief (spec sections, mockups, files it owns, tests, one check
   command) and its own worktree (`isolation: "worktree"`) or files no other helper touches. The
   parent merges one part at a time, runs the tests after each merge (renames across parts pass git
   silently), and has the finished milestone reviewed once by another family, not each part. If a
   helper fails or is unavailable, retry or reroute it; if none can run, report the missing
   capability instead of
-  silently implementing inline (the Sonnet small-fix default is not silent).
+  implementing inline outside those exceptions.
 
 ## T3 Code setup
 The T3-Setup repository (`~/Projects/T3-Setup`, `github.com/klxpt/T3-Setup`) rebuilds the
@@ -1360,12 +1362,16 @@ def self_test():
     assert "stays eligible on the specialist `debug`,\n   `spec` and `ui` routes" in RULE
     assert "`build-hard` (Opus, Sol, Neon)" in RULE and "`build-hardest` (Astra high) only" in RULE and "never by reflex" in RULE and "Antigravity Carbon or Neon to Hydrogen" in RULE
     assert "`advisor-hard`, which can\n  pick Neon, only for a hard decision" in RULE and "--skip <author provider,...> --not <author" in RULE and "aggregate implementation once per revision" in RULE and "not an author" in RULE and "a coordinator that also wrote code is, so list it with the" in RULE and "strong-model" not in RULE
-    assert "omitting `--me` for `review` and `second-review`" in RULE and "hand it back to\n  the worker that wrote that code" in RULE and "`--skip <every author>,<its provider> --not <every author family>" in RULE and "failed\n  reviewer is not an author" in RULE
+    assert "omitting `--me` for `review` and `second-review`" in RULE and "the original author (the inline Sonnet main thread or the assigned worker), who fixes and\n  retests" in RULE and "new independent review with every author excluded" in RULE and "`--skip <every author>,<its provider> --not <every author family>" in RULE and "failed\n  reviewer is not an author" in RULE
     assert "A deep review recorded for\n  exactly that range or SHA may be reused" in RULE and "see ROUTES in `agent-usage`" in RULE
-    assert "Implementation goes to routed helpers" in RULE and "never forward the umbrella request" in RULE and "dispatch the ready corrected scope in the same turn" in RULE and "instead of\n  silently implementing inline" in RULE
+    assert "Implementation goes to routed helpers" in RULE and "never forward the umbrella request" in RULE and "dispatch the ready corrected scope in the same turn" in RULE and "instead of\n  implementing inline outside those exceptions" in RULE
     assert "a Sonnet 5.5 main thread implements and tests it itself by default" in RULE.replace("\n   ", " ") and "counts, with its provider and family, as a code author" in RULE.replace("\n   ", " ")
     assert "stays a coordinator unless the owner overrides explicitly" in RULE.replace("\n   ", " ") and "Other main models code inline only when" in RULE and "Code inline only when" not in RULE.replace("Other main models code inline only when", "")
-    assert "independent deliverables never forward the umbrella request" in RULE.replace("\n   ", " ") and "Haiku or another cheap helper" in RULE and "same worker" in RULE and "Exceptions: the Sonnet 5.5 small cohesive fix" in RULE.replace("\n  ", " ")
+    assert "independent deliverables never forward the umbrella request" in RULE.replace("\n   ", " ") and "Haiku or another cheap helper" in RULE and "same worker" in RULE and "Exceptions: the gate's Sonnet small fix" in RULE.replace("\n  ", " ")
+    flat = " ".join(RULE.split())
+    assert "3. When you delegate, route via" in flat and "3. Route via" not in flat and "you are not implementing yourself under the Implementation gate" in flat
+    assert "silently implementing" not in flat and "is not silent" not in flat and "Code inline only when" not in flat and "the worker that wrote that code" not in flat
+    assert flat.count("a Sonnet 5.5 main thread implements and tests it itself") == 1 and "Sonnet 5.5 small cohesive fix" not in flat
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
     assert "first fallback Codex" in RULE and "never move a healthy session" in RULE and "is that consult, so skip the route" in RULE
