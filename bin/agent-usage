@@ -518,6 +518,7 @@ def go_model(model, used):
 # Free OpenCode models, public or synthetic inputs only; a last tier of small and research (2026-12-10).
 OCF = "opencode-free"
 NEMOTRON_FREE = [(OCF, f"opencode/nemotron-3.5-{m}-free", {}) for m in ("lightning", "super-vl")]
+NEMOTRON_MODELS = {model for _, model, _ in NEMOTRON_FREE}
 
 PI_FREE_MODEL = "openrouter/meta/muse-ember-1.1:free"
 
@@ -1112,7 +1113,9 @@ Cut tokens without hurting the work:
 - For a small helper task with public or synthetic inputs and a shareable workspace, use
   `agent-usage --route small-public --me {me}`. Pi uses the pinned free OpenRouter model.
   Give it only the files and context needed. If Pi fails or hits its free limit, use the normal
-  `small` route for the rest of that task. Use `small` for private or mixed workspaces.
+  `small` route for the rest of that task. Use `small` for private or mixed workspaces. If route output
+  includes `publicOnly`, use that pick only for public or synthetic inputs and choose another route for
+  private or mixed workspaces.
 - **Implementation goes to routed helpers** (owner, 2026-12-09): the main thread plans, routes,
   integrates and verifies; helpers write the code, each a **routed subagent** on the tier the
   Implementation gate picks (routine by default, stronger only on evidence), before any source or test edit. Inline only for genuinely trivial
@@ -1337,7 +1340,7 @@ def self_test():
     assert "Omit `runtimeMode` on every `delegate_task`" in RULE and "inherits\nthe immediate parent's actual mode" in RULE and "even `auto`, picks a different mode" in RULE
     assert "narrower supervision mode only when the owner or a higher rule" in RULE and "unless the owner asks for supervised work" not in RULE
     assert "which outstanding outcome still has no owner" in RULE and "no polling, no duplicate assignments" in RULE
-    assert "Nested help must be authorized in the brief" in RULE and "every eligible worker brief" in RULE and "--me <your own provider>" in RULE and "explicit no-delegation assignments do their work directly" in RULE and "`small-public` only for public or synthetic" in RULE
+    assert "Nested help must be authorized in the brief" in RULE and "every eligible worker brief" in RULE and "--me <your own provider>" in RULE and "explicit no-delegation assignments do their work directly" in RULE and "`small-public` only for public or synthetic" in RULE and "publicOnly" in RULE
     assert "--route build-simple --me" in RULE and "for straightforward bounded implementation" in RULE and "`build` for normal complex implementation" in RULE
     assert "GLM-5.3 on OpenCode Go" in RULE and "Sonnet 5.5, GPT-5.6 Luna, Gemini 4 Hydrogen for build" in RULE and "specialized\n   routes, never a build" in RULE
     assert "keep one provider and model\n   family outside the author list" in RULE and "not a route\n   call per worker" in RULE
@@ -1481,6 +1484,7 @@ def self_test():
     configure({**SAMPLE, "providers": SAMPLE["providers"] + [{"name": OCF, "app": "OpenCode", "last_resort": True,
                "usage": {"type": "none"}, "t3": {"instanceId": "opencode", "model": "opencode/x-free"}}]})
     nem = {"opencode/nemotron-3.5-lightning-free", "opencode/nemotron-3.5-super-vl-free"}
+    assert NEMOTRON_MODELS == nem
     every = {n: 1.0 for n in ORDER}  # every paid provider full; opencode-free unknown counts as free
     for task in ("small", "research"):
         assert {route(task, every, turn=t)[2] for t in range(2)} == nem and route(task, every)[0] == OCF
@@ -1587,7 +1591,8 @@ if __name__ == "__main__":
             r = None
         if not r:
             sys.exit("agent-usage: no provider left for this task (full, or only the author's)")
-        print(json.dumps({"provider": r[0], "providerInstanceId": r[1], "model": r[2], "options": r[3]}))
+        print(json.dumps({"provider": r[0], "providerInstanceId": r[1], "model": r[2], "options": r[3],
+                          **({"publicOnly": True} if r[2] in NEMOTRON_MODELS else {})}))
     elif a[:1] == ["--install"]:
         install()
     elif a[:1] in (["--check"], ["--hook"]) and len(a) == 2 and a[1] in PROV:

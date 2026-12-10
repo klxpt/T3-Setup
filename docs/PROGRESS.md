@@ -36,7 +36,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
-- 2026-12-10 · Added Nemotron Zen free fallbacks to `small` and `research`, documented Go Plus pricing and the current 94% weekly usage, and integrated worker commit `e9172e8` as `dd6d597`.
+- 2026-12-10 · Added Nemotron Zen free fallbacks to `small` and `research`, documented Go Plus pricing and the current 94% weekly usage, and marked route output as public-only when those models are selected.
 - 2026-12-09 · Split routine, hard and exceptional build routes, moved normal Gemini handoffs to Hydrogen, and required author-provider and family exclusions for review. See [workflow findings](WORKFLOW-REVIEW.md).
 - 2026-12-09 · Added an on-demand delegation report and aggregate JSON export using existing T3 history. The workflow adds no per-turn instrumentation.
 - 2026-12-09 · Put nested delegation permission in eligible worker briefs and clarified the build-simple route. Verified a Sonnet-to-DeepSeek delegation end to end.
