@@ -104,6 +104,19 @@ if selected agent-usage; then
   install -m 755 "$HERE/bin/agent-usage" "$BIN/agent-usage"
   "$BIN/agent-usage" --self-test
   install -m 755 "$HERE/bin/agent-workflow-stats" "$BIN/agent-workflow-stats"
+  say "Install the /tmp cleaner and memory watchdog"
+  "$HERE/bin/mem-watchdog" --self-test
+  install -m 755 "$HERE/bin/mem-watchdog" "$BIN/mem-watchdog"
+  mkdir -p "$UNITS"
+  # These units belong to the watchdog, so updates replace them. The old tmpfiles rule ran via systemd-tmpfiles.
+  for unit in t3-tmp-clean.service t3-tmp-clean.timer mem-watchdog.service mem-watchdog.timer; do
+    install -m 644 "$HERE/systemd/$unit" "$UNITS/$unit"
+  done
+  old_rule="$CFG/user-tmpfiles.d/t3-tmp-clean.conf"
+  if grep -q '^# Age-clean agent temp files in /tmp' "$old_rule" 2>/dev/null; then rm -f "$old_rule"; fi
+  systemctl --user daemon-reload
+  systemctl --user enable t3-tmp-clean.timer mem-watchdog.timer
+  systemctl --user restart t3-tmp-clean.timer mem-watchdog.timer
   # The live provider config stays yours. Generate only rule files that are still missing.
   settings providers "$tmp/rules.json" "${parts[@]}"
   AGENT_USAGE_CONFIG="$tmp/rules.json" "$BIN/agent-usage" --install
