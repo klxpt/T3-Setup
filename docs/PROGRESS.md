@@ -6,6 +6,7 @@
 - [x] Add an optional-component installer, installed-component checks and VPS walkthrough.
 - [ ] Verify on a freshly provisioned OCI host.
 - [x] Add an opt-in scratch cleanup pilot and verify it against temporary task fixtures.
+- [~] Add the /tmp cleaner and memory watchdog (hardened; awaiting independent re-review and reinstall).
 
 ## Decisions
 - 2026-12-09 · Prefer routine build models, explicitly escalate hard work (including Astra), reserve Neon for hard builds and advice, and require an independent final review of integrated code. Supersedes earlier build and review defaults (owner, 2026-12-09).

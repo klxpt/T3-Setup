@@ -61,7 +61,7 @@ df -h /
 swapon --show
 ```
 
-Give `/tmp` 6 GiB of RAM-backed space (memory watchdog thresholds assume it). Now: `sudo mount -o remount,size=6G /tmp`. Persistently: add `tmpfs /tmp tmpfs rw,nosuid,nodev,size=6G,mode=1777 0 0` to `/etc/fstab`, or `sudo systemctl edit tmp.mount` with `[Mount]` and `Options=mode=1777,strictatime,nosuid,nodev,size=6G`.
+Optional: cap the RAM-backed `/tmp` at 6 GiB so agent temp files cannot crowd out memory (the watchdog warns at 70% of whatever size `/tmp` has). Now: `sudo mount -o remount,size=6G /tmp` (a remount keeps the other options). To keep it, check `findmnt /tmp`, then add `size=6G` to the existing `/tmp` line in `/etc/fstab` or to the `Options=` of the existing `tmp.mount` drop-in (`sudo systemctl edit tmp.mount`), keeping every option already there.
 
 If the root filesystem is smaller than the boot disk, follow [OCI’s boot volume expansion guide](https://docs.oracle.com/en-us/iaas/Content/Block/Tasks/resizingavolume.htm) for your partition layout. If there is no swap, add the 4 GiB swapfile used on the current server.
 

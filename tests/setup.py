@@ -7,9 +7,6 @@ import subprocess
 import sys
 import tempfile
 import tomllib
-import re
-import shutil
-import time
 import unittest
 
 SETUP = Path(__file__).resolve().parents[1] / "config/setup.py"
@@ -231,29 +228,21 @@ class SetupTest(unittest.TestCase):
 
 
 class TmpCleanTest(unittest.TestCase):
-    CONF = Path(__file__).resolve().parents[1] / "config/t3-tmp-clean.conf"
+    ROOT = Path(__file__).resolve().parents[1]
 
-    def test_rules_and_cleaning_in_temporary_root(self):
-        rules = [l.split() for l in self.CONF.read_text().splitlines() if l and not l.startswith("#")]
-        self.assertEqual({r[1]: r[5] for r in rules}, {
-            "/tmp/node-compile-cache": "1d", "/tmp/tsx-*": "1d", "/tmp/opencode": "3d",
-            "/tmp/.pnpm-store": "3d", "/tmp/claude-*/": "3d"})
-        self.assertTrue(all(r[0] == "e" for r in rules))
-        if not shutil.which("systemd-tmpfiles"):
-            self.skipTest("systemd-tmpfiles missing")
-        with tempfile.TemporaryDirectory() as root:
-            tmp = Path(root) / "tmp"
-            old = ["node-compile-cache/f", "tsx-1/f", "opencode/f", ".pnpm-store/f", "claude-a/s/f", "rr-1/f"]
-            for rel in old:
-                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
-                (tmp / rel).touch()
-            time.sleep(2)
-            (tmp / "tsx-1/new").touch()
-            conf = Path(root) / "t.conf"  # copy of the real rules with ages shortened to seconds
-            conf.write_text(re.sub(r"\b\d+d$", "2s", self.CONF.read_text(), flags=re.M))
-            subprocess.run(["systemd-tmpfiles", "--clean", f"--root={root}", conf], check=True)
-            left = sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*") if p.is_file())
-            self.assertEqual(left, ["rr-1/f", "tsx-1/new"])
+    def test_units_use_own_cleaner_hourly_with_catch_up(self):
+        timer = (self.ROOT / "systemd/t3-tmp-clean.timer").read_text()
+        service = (self.ROOT / "systemd/t3-tmp-clean.service").read_text()
+        self.assertIn("OnCalendar=hourly\n", timer)
+        self.assertIn("Persistent=true\n", timer)
+        self.assertNotIn("OnUnitActiveSec", timer)
+        self.assertIn("ExecStart=%h/.local/bin/mem-watchdog --clean-tmp\n", service)
+        self.assertNotIn("tmpfiles", service)
+
+    def test_watchdog_self_test(self):
+        run = subprocess.run([sys.executable, "-I", self.ROOT / "bin/mem-watchdog", "--self-test"],
+                             capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
 
 
 if __name__ == "__main__":

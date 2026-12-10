@@ -1,6 +1,6 @@
 # Handover
 
-Last updated: 2026-12-10 · Branch: t3/tmp-cleanup · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
+Last updated: 2026-12-10 · Branch: t3/harden-memory-watchdog · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
 
 Routine builds now use Luna 5.6, Hydrogen or Sonnet, with Go eligible for small changes.
 The [workflow review](WORKFLOW-REVIEW.md) covers escalation, independent reviews and the
@@ -14,7 +14,7 @@ and five generated rule files were refreshed on this host. A pre-PR review of th
 branch also includes the earlier Codex commits. Its independent Gemini pool was at 98%
 against a 95% threshold when checked. Resume that review before opening the PR.
 
-2026-12-10: /tmp cleaner (`config/t3-tmp-clean.conf`, hourly `t3-tmp-clean.timer`) and `bin/mem-watchdog` (60s user timer; WARN starts the cleaner, CRITICAL deletes >1h old temp files, EMERGENCY stops own orphan helpers) are installed by the agent-usage component. tmpfiles `e` only cleans directories, so `claude-plugin-*.zip` and `.bun-*.so` are aged out by a `find` line in `t3-tmp-clean.service`. `/tmp` is still 12 GB tmpfs here; the owner runs the VPS guide's remount for 6G.
+2026-12-10: `bin/mem-watchdog` (60s user timer) watches memory: WARN starts `t3-tmp-clean.service`, CRITICAL also deletes agent temp files idle >1h, EMERGENCY also stops own leaked helpers (`claude --output-format[=]stream-json`, `codex app-server` except the daemon, `opencode serve|acp`, `serena start-mcp-server`) reparented to init or `systemd --user`, via pidfd with start-time rechecks. The hourly `t3-tmp-clean.timer` (`OnCalendar=hourly`, `Persistent=true`) runs `mem-watchdog --clean-tmp` instead of systemd-tmpfiles: own regular files only, idle by atime and mtime (node-compile-cache, tsx-* 1d; opencode, .pnpm-store, claude-* 3d; claude-plugin-*.zip, .bun-*.so 1d), no symlink following, never rr-*. Hardened after an independent review on branch t3/harden-memory-watchdog; this host still runs the 9fbdd7f install until `./install.sh agent-usage` is rerun, which replaces the four units and removes the old tmpfiles rule. The 6G `/tmp` cap is optional (VPS guide).
 
 Memory cgroup limits (`MemoryHigh=`/`OOMPolicy=`) were intentionally skipped; consider them as a later hardening follow-up after observing the watchdog.
 

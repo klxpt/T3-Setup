@@ -2,8 +2,7 @@
 Description=Clean old agent temp files hourly
 
 [Timer]
-OnBootSec=10min
-OnUnitActiveSec=1h
+OnCalendar=hourly
 Persistent=true
 
 [Install]

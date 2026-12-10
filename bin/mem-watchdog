@@ -1,24 +1,32 @@
 #!/usr/bin/env python3
-"""Tiered memory watchdog: WARN cleans /tmp, CRITICAL deletes old temp files, EMERGENCY stops orphan helpers."""
-import json, os, re, signal, subprocess, sys, time
+"""Tiered memory watchdog and /tmp cleaner.
+
+WARN starts the cleaner unit, CRITICAL also deletes old agent temp files, EMERGENCY also stops
+orphaned helpers. `--clean-tmp` is the hourly cleaner: own regular files of the agent patterns only.
+"""
+import fnmatch, json, os, re, select, signal, stat, subprocess, sys, time
 from pathlib import Path
 
 GIB = 1 << 30
 MIB = 1 << 20
+DAY = 86400
 WARN_AVAIL = 3 * GIB            # MemAvailable below this -> WARN
 WARN_SWAP_USED = 0.90           # swap used fraction above this -> WARN
-WARN_TMP_USED = 0.70            # /tmp tmpfs used fraction above this -> WARN
+WARN_TMP_USED = 0.70            # /tmp used fraction above this -> WARN
 CRITICAL_AVAIL = 1.5 * GIB
 EMERGENCY_AVAIL = 600 * MIB
 CLEAN_UNIT = "t3-tmp-clean.service"
 CLEAN_RATE_SECONDS = 600
-HARSH_AGE = 3600                # harsh pass only touches files older than this
-HARSH_GLOBS = ["node-compile-cache", "tsx-*", "opencode", ".pnpm-store", "claude-*"]  # under /tmp; contents only
+HARSH_AGE = 3600                # CRITICAL pass: same patterns, files older than this
+DIR_RULES = [("node-compile-cache", DAY), ("tsx-*", DAY), ("opencode", 3 * DAY), (".pnpm-store", 3 * DAY),
+             ("claude-*", 3 * DAY)]  # top-level /tmp dirs; contents only
+FILE_RULES = [("claude-plugin-*.zip", DAY), (".bun-*.so", DAY)]  # top-level /tmp files
 NEVER_PREFIX = "rr-"
 KILL_AGE = 3600
 KILL_GRACE = 10
-HELPER_RE = re.compile(r"codex app-server|serena|uvx|opencode|claude .*--output-format stream-json")
-PROTECTED_RE = re.compile(r"t3code|teamclaude|mem-watchdog|agent-usage|sshd|dockerd|systemd")
+PROTECTED = {"t3", "t3code", "teamclaude", "mem-watchdog", "agent-usage", "sshd", "dockerd", "docker",
+             "docker-compose", "containerd", "containerd-shim", "postgres", "postmaster", "next-server",
+             "systemd"}
 TMP = Path("/tmp")
 STATE_DIR = Path.home() / ".local/state/mem-watchdog"
 
@@ -50,94 +58,235 @@ def tmp_used_fraction(path=TMP):
     return (s.f_blocks - s.f_bfree) / s.f_blocks if s.f_blocks else 0.0
 
 
-def harsh_clean(tmp, now, uid, age=HARSH_AGE):
-    """Delete own files older than age inside the HARSH_GLOBS dirs of tmp; return removed paths."""
-    removed = []
-    tops = sorted({p for g in HARSH_GLOBS for p in tmp.glob(g)})
-    for top in tops:
-        if top.name.startswith(NEVER_PREFIX) or top.is_symlink() or not top.is_dir():
+# ---- /tmp cleaning: dir-fd relative, no symlink following, own regular files only ----
+
+def _open_dir(name, dir_fd, entry, uid):
+    """Open a directory entry we may descend into, or return None (symlink, swapped, foreign, o+w)."""
+    try:
+        fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=dir_fd)
+    except OSError:
+        return None
+    st = os.fstat(fd)
+    if (st.st_dev, st.st_ino) != (entry.st_dev, entry.st_ino) or st.st_uid != uid or st.st_mode & stat.S_IWOTH:
+        os.close(fd)
+        return None
+    return fd
+
+
+def _clean_dir(fd, now, uid, age, removed, lstat):
+    """Delete own regular files idle for age (atime and mtime) below fd; remove own dirs that end up empty."""
+    try:
+        names = os.listdir(fd)
+    except OSError:
+        return
+    for name in names:
+        try:
+            st = lstat(name, dir_fd=fd, follow_symlinks=False)
+        except OSError:
+            continue  # vanished
+        if st.st_uid != uid:
             continue
-        for root, dirs, files in os.walk(top, topdown=False):
-            for name in files + [d for d in dirs if os.path.islink(os.path.join(root, d))]:
-                p = os.path.join(root, name)
-                st = os.lstat(p)
-                if st.st_uid == uid and now - st.st_mtime > age:
+        if stat.S_ISREG(st.st_mode):
+            if now - max(st.st_atime, st.st_mtime) > age:
+                try:
+                    os.unlink(name, dir_fd=fd)
+                    removed.append(name)
+                except OSError:
+                    pass
+        elif stat.S_ISDIR(st.st_mode):
+            sub = _open_dir(name, fd, st, uid)
+            if sub is None:
+                continue
+            try:
+                _clean_dir(sub, now, uid, age, removed, lstat)
+            finally:
+                os.close(sub)
+            if now - st.st_mtime > age:  # mtime from before listing: listing bumps atime, deleting bumps mtime
+                try:
+                    os.rmdir(name, dir_fd=fd)  # only succeeds when empty
+                except OSError:
+                    pass
+
+
+def clean_tmp(tmp, now, uid, age=None, lstat=os.stat):
+    """Clean the agent patterns in tmp (rule ages, or `age` for all); return removed names."""
+    removed = []
+    tfd = os.open(tmp, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        for name in os.listdir(tfd):
+            if name.startswith(NEVER_PREFIX):
+                continue
+            try:
+                st = lstat(name, dir_fd=tfd, follow_symlinks=False)
+            except OSError:
+                continue
+            if st.st_uid != uid:
+                continue
+            rules = DIR_RULES if stat.S_ISDIR(st.st_mode) else FILE_RULES if stat.S_ISREG(st.st_mode) else []
+            limit = next((a for pat, a in rules if fnmatch.fnmatchcase(name, pat)), None)
+            if limit is None:
+                continue
+            limit = age or limit
+            if stat.S_ISREG(st.st_mode):
+                if now - max(st.st_atime, st.st_mtime) > limit:
                     try:
-                        os.unlink(p)
-                        removed.append(p)
+                        os.unlink(name, dir_fd=tfd)  # sticky /tmp: the kernel refuses other users' files
+                        removed.append(name)
                     except OSError:
                         pass
-            for d in dirs:
-                p = os.path.join(root, d)
-                if os.path.islink(p):
-                    continue
-                st = os.lstat(p)
-                if st.st_uid == uid and now - st.st_mtime > age:
-                    try:
-                        os.rmdir(p)  # only succeeds when empty
-                    except OSError:
-                        pass
+                continue
+            sub = _open_dir(name, tfd, st, uid)
+            if sub is not None:
+                try:
+                    _clean_dir(sub, now, uid, limit, removed, lstat)
+                finally:
+                    os.close(sub)
+    finally:
+        os.close(tfd)
     return removed
 
 
+# ---- processes ----
+
+def read_proc(pid, proc="/proc", uptime=None):
+    """One process record, or None if gone: pid, ppid, uid, start (clock ticks), age, rss, comm, argv."""
+    try:
+        base = Path(proc, str(pid))
+        st = (base / "stat").read_text()
+        f = st[st.rindex(")") + 2:].split()
+        argv = [a.decode(errors="replace") for a in (base / "cmdline").read_bytes().split(b"\0") if a]
+        uid = int(re.search(r"^Uid:\s+(\d+)", (base / "status").read_text(), re.M).group(1))
+        if uptime is None:
+            uptime = float(Path(proc, "uptime").read_text().split()[0])
+        return {"pid": int(pid), "ppid": int(f[1]), "uid": uid, "start": int(f[19]),
+                "age": uptime - int(f[19]) / os.sysconf("SC_CLK_TCK"), "rss": int(f[21]) * os.sysconf("SC_PAGE_SIZE"),
+                "comm": st[st.index("(") + 1:st.rindex(")")], "argv": argv}
+    except (OSError, ValueError, AttributeError, IndexError):
+        return None
+
+
 def read_procs(proc="/proc"):
-    """Process table: list of {pid, ppid, uid, age, rss, cmd}."""
-    hz = os.sysconf("SC_CLK_TCK")
     uptime = float(Path(proc, "uptime").read_text().split()[0])
-    out = []
-    for d in os.listdir(proc):
-        if not d.isdigit():
-            continue
-        try:
-            base = Path(proc, d)
-            stat = (base / "stat").read_text()
-            f = stat[stat.rindex(")") + 2:].split()
-            cmd = (base / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip()
-            out.append({"pid": int(d), "ppid": int(f[1]), "uid": base.stat().st_uid,
-                        "age": uptime - int(f[19]) / hz, "rss": int(f[21]) * os.sysconf("SC_PAGE_SIZE"),
-                        "cmd": cmd or stat[stat.index("(") + 1:stat.rindex(")")]})
-        except (OSError, ValueError):
-            continue
-    return out
+    return [p for d in os.listdir(proc) if d.isdigit() and (p := read_proc(d, proc, uptime))]
+
+
+def helper_kind(argv):
+    """Name of the leaked-helper form argv is, or None. Matches argv tokens only, never the joined text."""
+    if not argv:
+        return None
+    base = lambda s: os.path.basename(s)
+    args = argv
+    if base(args[0].split()[0]) in ("node", "bun") and len(args) > 1:
+        args = args[1:]  # node-shebang form: the script is the program
+    prog, rest = base(args[0].split()[0]), args[1:]
+    if prog == "claude" and ("--output-format=stream-json" in rest or any(
+            a == "--output-format" and b == "stream-json" for a, b in zip(rest, rest[1:]))):
+        return "claude"
+    if prog == "codex" and rest[:1] == ["app-server"] and "daemon" not in rest and "--managed-daemon" not in rest:
+        return "codex"
+    if prog == "opencode" and rest[:1] in (["serve"], ["acp"]):
+        return "opencode"
+    if any(base(a) == "serena" and b == "start-mcp-server" for a, b in zip(args, args[1:])):
+        return "serena"
+    return None
+
+
+def protected(p):
+    names = {p["comm"]} | {os.path.basename(t).rstrip(":") for a in p["argv"] for t in a.split()}
+    return bool(names & PROTECTED)
+
+
+def reapers(procs, uid):
+    """PIDs that orphans get reparented to: init and our systemd --user subreaper."""
+    return {1} | {p["pid"] for p in procs if p["uid"] == uid and p["argv"][:1] and
+                  os.path.basename(p["argv"][0]) == "systemd" and "--user" in p["argv"]}
+
+
+def eligible(p, uid, reaper_pids, self_pid):
+    return (p["uid"] == uid and p["pid"] not in reaper_pids | {self_pid} and p["age"] > KILL_AGE
+            and p["ppid"] in reaper_pids and helper_kind(p["argv"]) is not None and not protected(p))
 
 
 def select_victims(procs, uid, self_pid):
-    """Own helper processes reparented to PID 1 and older than KILL_AGE."""
-    return [p for p in procs if p["uid"] == uid and p["pid"] not in (1, self_pid) and p["age"] > KILL_AGE
-            and p["ppid"] == 1 and HELPER_RE.search(p["cmd"]) and not PROTECTED_RE.search(p["cmd"])]
+    """Own leaked helpers: reparented to a reaper and older than KILL_AGE."""
+    r = reapers(procs, uid)
+    return [dict(p, reapers=r) for p in procs if eligible(p, uid, r, self_pid)]
 
 
-def stop(victims, kill=os.kill, sleep=time.sleep, alive=lambda pid: Path(f"/proc/{pid}").exists()):
+def recheck(v, uid, proc="/proc"):
+    """Same process (start time) and still eligible, from a fresh /proc read."""
+    cur = read_proc(v["pid"], proc)
+    return cur is not None and cur["start"] == v["start"] and eligible(cur, uid, v["reapers"], os.getpid())
+
+
+def _exited(fd):
+    return bool(select.select([fd], [], [], 0)[0])
+
+
+def stop(victims, still_ok, pidfd_open=getattr(os, "pidfd_open", None),
+         send=getattr(signal, "pidfd_send_signal", None), kill=os.kill, sleep=time.sleep, exited=_exited,
+         close=os.close):
+    """SIGTERM, wait, SIGKILL. With pidfds a check after pidfd_open pins identity; else recheck before each kill."""
+    sent = []
     for v in victims:
-        log(f"SIGTERM pid {v['pid']}: {v['cmd'][:120]}")
-        try:
-            kill(v["pid"], signal.SIGTERM)
-        except OSError:
-            continue
-    for _ in range(KILL_GRACE):
-        if not any(alive(v["pid"]) for v in victims):
-            return
-        sleep(1)
-    for v in victims:
-        if alive(v["pid"]):
-            log(f"SIGKILL pid {v['pid']}: {v['cmd'][:120]}")
+        fd = None
+        if pidfd_open and send:
             try:
-                kill(v["pid"], signal.SIGKILL)
+                fd = pidfd_open(v["pid"])
+            except ProcessLookupError:
+                continue
             except OSError:
-                pass
+                fd = None  # no pidfd support: fall back to rechecking before each signal
+        if not still_ok(v):
+            if fd is not None:
+                close(fd)
+            continue
+        log(f"SIGTERM pid {v['pid']} ({v['comm']})")
+        try:
+            send(fd, signal.SIGTERM) if fd is not None else kill(v["pid"], signal.SIGTERM)
+        except OSError:
+            if fd is not None:
+                close(fd)
+            continue
+        sent.append((v, fd))
+    alive = lambda v, fd: not exited(fd) if fd is not None else still_ok(v)
+    for _ in range(KILL_GRACE):
+        if not any(alive(v, fd) for v, fd in sent):
+            break
+        sleep(1)
+    for v, fd in sent:
+        try:
+            if alive(v, fd):
+                log(f"SIGKILL pid {v['pid']} ({v['comm']})")
+                send(fd, signal.SIGKILL) if fd is not None else kill(v["pid"], signal.SIGKILL)
+        except OSError:
+            pass
+        finally:
+            if fd is not None:
+                close(fd)
 
+
+# ---- tiers ----
 
 def start_clean(state_dir, now, run=subprocess.run):
+    """Start the cleaner unit at most every CLEAN_RATE_SECONDS; a failed start does not use up the slot."""
     stamp = state_dir / "last-clean"
     if stamp.exists() and now - stamp.stat().st_mtime < CLEAN_RATE_SECONDS:
         return False
-    run(["systemctl", "--user", "start", "--no-block", CLEAN_UNIT], check=False)
+    try:
+        rc = run(["systemctl", "--user", "start", "--no-block", CLEAN_UNIT], check=False).returncode
+    except OSError as e:
+        rc = e
+    if rc != 0:
+        log(f"starting {CLEAN_UNIT} failed: {rc}")
+        return False
     stamp.touch()
     os.utime(stamp, (now, now))
     return True
 
 
-def check(meminfo_text, tmp_used, procs, now, uid, tmp=TMP, state_dir=STATE_DIR, run=subprocess.run, **stop_kw):
+def check(meminfo_text, tmp_used, procs, now, uid, tmp=TMP, state_dir=STATE_DIR, run=subprocess.run,
+          clean=clean_tmp, still_ok=None, **stop_kw):
     mem = parse_meminfo(meminfo_text)
     level = classify(mem, tmp_used)
     state_dir.mkdir(parents=True, exist_ok=True)
@@ -149,21 +298,38 @@ def check(meminfo_text, tmp_used, procs, now, uid, tmp=TMP, state_dir=STATE_DIR,
     log(json.dumps(state))
     start_clean(state_dir, now, run)
     if level in ("CRITICAL", "EMERGENCY"):
-        removed = harsh_clean(tmp, now, uid)
+        try:
+            log(f"harsh clean removed {len(clean(tmp, now, uid, HARSH_AGE))} files")
+        except Exception as e:  # keep going: EMERGENCY must still stop helpers
+            log(f"harsh clean failed: {e!r}")
         top = sorted(procs, key=lambda p: -p["rss"])[:5]
-        log(f"harsh clean removed {len(removed)} files; top RSS: " +
-            "; ".join(f"{p['pid']} {p['rss'] // MIB}MiB {p['cmd'][:60]}" for p in top))
+        log("top RSS: " + "; ".join(f"{p['pid']} {p['rss'] // MIB}MiB {p['comm']}" for p in top))
     if level == "EMERGENCY":
-        stop(select_victims(procs, uid, os.getpid()), **stop_kw)
+        stop(select_victims(procs, uid, os.getpid()), still_ok or (lambda v: recheck(v, uid)), **stop_kw)
     return level
 
 
 def self_test():
-    import tempfile, unittest
-    from unittest import mock
+    import socket, tempfile, types, unittest
     MI = lambda avail_mib, swap_total=1000, swap_free=1000: (
         f"MemAvailable: {avail_mib * 1024} kB\nSwapTotal: {swap_total * 1024} kB\nSwapFree: {swap_free * 1024} kB\n")
     uid = os.getuid()
+    OLD = 1_000_000
+
+    def tree(tmp, rels, t=OLD):
+        for rel in rels:
+            p = tmp / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("x")
+            os.utime(p, (t, t))
+
+    def left(tmp):
+        return sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*"))
+
+    def P(pid, ppid, argv, age=7200, u=uid, comm=None):
+        argv = argv.split() if isinstance(argv, str) else argv
+        return {"pid": pid, "ppid": ppid, "uid": u, "age": age, "rss": pid, "start": pid * 10,
+                "comm": comm or os.path.basename(argv[0])[:15], "argv": argv}
 
     class T(unittest.TestCase):
         def test_tiers(self):
@@ -177,79 +343,202 @@ def self_test():
             self.assertEqual(classify(parse_meminfo(MI(8000)), 0.71), "WARN")
             self.assertEqual(classify(parse_meminfo(MI(8000)), 0.69), "OK")
 
-        def test_harsh_clean_scoped(self):
+        def test_rule_ages_and_patterns(self):
+            with tempfile.TemporaryDirectory() as d:
+                tmp, now = Path(d), time.time()
+                tree(tmp, ["claude-x/a/f", "tsx-1/f", "opencode/f", "node-compile-cache/f", ".pnpm-store/v/f",
+                           "rr-1/f", "rr-2.zip", "other/f", "claude-plugin-a.zip", ".bun-1.so", "claude-note.txt"])
+                tree(tmp, ["tsx-2/f", "claude-plugin-b.zip", "opencode/g"], now - 2 * DAY)   # 1d rules: old; 3d: fresh
+                tree(tmp, ["tsx-3/read", "opencode/sub/f"])
+                (tmp / "claude-x/emptyold").mkdir()
+                for sub in ("opencode/sub", "claude-x/emptyold"):                             # old dirs go once empty
+                    os.utime(tmp / sub, (OLD, OLD))
+                os.utime(tmp / "tsx-3/read", (now, OLD))                                       # recently read
+                os.mkdir(tmp / "claude-y")
+                os.utime(tmp / "claude-y", (OLD, OLD))
+                os.symlink("/etc/passwd", tmp / "claude-x/link")
+                os.symlink(tmp / "other", tmp / "tsx-link")
+                os.utime(tmp / "claude-x/link", (OLD, OLD), follow_symlinks=False)
+                clean_tmp(tmp, now, uid)
+                self.assertEqual(left(tmp), sorted([
+                    "claude-note.txt", "claude-x", "claude-x/a", "claude-x/link", "claude-y", "node-compile-cache",
+                    "opencode", "opencode/g", "other", "other/f", ".pnpm-store", ".pnpm-store/v", "rr-1", "rr-1/f",
+                    "rr-2.zip", "tsx-1", "tsx-2", "tsx-3", "tsx-3/read", "tsx-link"]))
+                self.assertTrue(Path("/etc/passwd").exists())
+
+        def test_mixed_ownership(self):
             with tempfile.TemporaryDirectory() as d:
                 tmp = Path(d)
-                old = 1_000_000
-                for rel in ["claude-x/a/f", "tsx-1/f", "opencode/f", "rr-1/f", "other/f", "claude-y/new"]:
-                    p = tmp / rel
-                    p.parent.mkdir(parents=True, exist_ok=True)
-                    p.write_text("x")
-                    os.utime(p, (old, old))
-                new = tmp / "claude-y/new"
-                os.utime(new, None)
-                os.utime(tmp / "claude-y", (old, old))
-                os.symlink("/etc/passwd", tmp / "claude-x/link")
-                os.utime(tmp / "claude-x/link", (old, old), follow_symlinks=False)
-                removed = harsh_clean(tmp, time.time(), uid)
-                left = sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*"))
-                self.assertIn("rr-1/f", left)
-                self.assertIn("other/f", left)
-                self.assertIn("claude-y/new", left)
-                for gone in ("claude-x/a/f", "tsx-1/f", "opencode/f", "claude-x/link"):
-                    self.assertNotIn(gone, left)
-                self.assertTrue(Path("/etc/passwd").exists())
-                self.assertEqual(harsh_clean(tmp, time.time(), uid + 1), [])  # not ours -> untouched
-                self.assertTrue(len(removed) >= 4)
+                tree(tmp, ["claude-x/foreign-f", "claude-x/own", "claude-x/foreign-d/own", "foreign-claude-plugin-a.zip",
+                           "tsx-foreign/own"])
+                os.rename(tmp / "foreign-claude-plugin-a.zip", tmp / "claude-plugin-foreign.zip")
+                os.utime(tmp / "claude-x/foreign-d", (OLD, OLD))
+                def lstat(name, **kw):  # report names containing "foreign" as another user's
+                    st = os.stat(name, **kw)
+                    if "foreign" not in name:
+                        return st
+                    return types.SimpleNamespace(**{k: getattr(st, k) for k in dir(st) if k.startswith("st_")}
+                                                 | {"st_uid": uid + 1})
+                removed = clean_tmp(tmp, time.time(), uid, lstat=lstat)
+                self.assertEqual(removed, ["own"])
+                self.assertEqual(left(tmp), sorted(["claude-plugin-foreign.zip", "claude-x", "claude-x/foreign-d",
+                                                    "claude-x/foreign-d/own", "claude-x/foreign-f", "tsx-foreign",
+                                                    "tsx-foreign/own"]))
+                self.assertEqual(clean_tmp(tmp, time.time(), uid + 1), [])  # nothing is the other uid's to delete
+
+        def test_harsh_race_safety(self):
+            with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as outside:
+                tmp, out = Path(d), Path(outside)
+                tree(out, ["keep"])
+                tree(tmp, ["claude-x/swap/f", "claude-x/vanish", "claude-x/f", "tsx-ww/f"])
+                os.chmod(tmp / "tsx-ww", 0o777)                       # world-writable: not descended
+                os.mkfifo(tmp / "claude-x/fifo")
+                cwd = os.getcwd()
+                os.chdir(tmp / "claude-x")
+                sock = socket.socket(socket.AF_UNIX)
+                try:
+                    sock.bind("sock")                                 # relative: AF_UNIX path length limit
+                finally:
+                    os.chdir(cwd)
+                for n in ("fifo", "sock"):
+                    os.utime(tmp / "claude-x" / n, (OLD, OLD))
+                def lstat(name, dir_fd=None, follow_symlinks=True):
+                    st = os.stat(name, dir_fd=dir_fd, follow_symlinks=follow_symlinks)
+                    if name == "vanish":
+                        os.unlink(name, dir_fd=dir_fd)
+                        raise FileNotFoundError(name)
+                    if name == "swap":                                # replaced by a symlink after the stat
+                        os.rename("swap", "swap.old", src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+                        os.symlink(out, "swap", dir_fd=dir_fd)
+                    return st
+                try:
+                    removed = clean_tmp(tmp, time.time(), uid, HARSH_AGE, lstat=lstat)
+                finally:
+                    sock.close()
+                self.assertTrue((out / "keep").exists())
+                self.assertTrue((tmp / "claude-x/fifo").exists() and (tmp / "claude-x/sock").exists())
+                self.assertTrue((tmp / "tsx-ww/f").exists())
+                self.assertFalse((tmp / "claude-x/f").exists())
+                self.assertEqual(removed, ["f"])
+
+        def test_helper_forms(self):
+            yes = {"claude --output-format stream-json -p": "claude", "/x/claude --output-format=stream-json": "claude",
+                   "node /x/bin/claude --verbose --output-format stream-json": "claude",
+                   "/x/codex app-server -c thread_unload_delay_secs=0": "codex", "opencode serve --port 0": "opencode",
+                   "/y/opencode acp": "opencode", "/c/bin/python /c/bin/serena start-mcp-server --context ide": "serena",
+                   "/u/uv tool uvx --from git+https://github.com/oraios/serena serena start-mcp-server": "serena"}
+            for cmd, kind in yes.items():
+                self.assertEqual(helper_kind(cmd.split()), kind, cmd)
+            for cmd in ["claude --output-format json", "claude stream-json --output-format text", "codex exec x",
+                        "/x/codex app-server daemon pid-update-loop", "/x/codex app-server --listen x --managed-daemon",
+                        "opencode run x", "uvx --from git+https://x/serena serena --help", "vim serena",
+                        "teamclaude run claude --output-format stream-json", "bash -c claude --output-format stream-json"]:
+                self.assertIsNone(helper_kind(cmd.split()), cmd)
 
         def test_victims(self):
-            P = lambda pid, ppid, cmd, age=7200, u=uid: {"pid": pid, "ppid": ppid, "uid": u, "age": age, "rss": pid, "cmd": cmd}
-            procs = [P(1, 0, "systemd"), P(50, 1, "/lib/systemd/systemd --user"),
-                     P(10, 1, "codex app-server"), P(11, 50, "uvx serena start"), P(12, 1, "opencode serve"),
-                     P(13, 1, "claude -p --output-format stream-json"),
-                     P(20, 99, "serena"), P(99, 1, "bash"),                  # live parent
-                     P(21, 1, "serena", age=60),                             # too young
-                     P(22, 1, "serena", u=uid + 1),                          # not ours
-                     P(23, 1, "t3code serve --opencode"),                    # protected
-                     P(24, 1, "teamclaude run claude --output-format stream-json"),
-                     P(25, 1, "vim notes"),
-                     P(os.getpid(), 1, "opencode self")]
-            self.assertEqual(sorted(v["pid"] for v in select_victims(procs, uid, os.getpid())), [10, 12, 13])
+            M = 500  # systemd --user, the subreaper orphans land under
+            procs = [P(1, 0, "/sbin/init"), P(M, 1, "/usr/lib/systemd/systemd --user --deserialize=13"),
+                     P(10, 1, "codex app-server"), P(11, M, "/u/uv tool uvx --from g serena start-mcp-server"),
+                     P(12, M, "opencode serve"), P(13, M, "claude -p --output-format=stream-json"),
+                     P(20, 99, "serena start-mcp-server"), P(99, M, "bash"),          # live parent
+                     P(21, M, "serena start-mcp-server", age=60),                      # too young
+                     P(22, M, "serena start-mcp-server", u=uid + 1),                   # not ours
+                     P(23, 1, "/x/codex app-server daemon pid-update-loop"),           # persistent daemon
+                     P(24, 1, "/x/codex app-server --listen unix:// --managed-daemon"),
+                     P(25, M, "/usr/bin/node /n/bin/teamclaude server --headless"),
+                     P(26, M, "/t3/t3 __service-launcher"),
+                     P(27, M, "/p/bin/postgres -D /p/data"), P(28, 27, ["postgres: walwriter"]),
+                     P(29, M, ["next-server (v15.1.0)"], comm="next-server (v1"),
+                     P(30, M, "docker compose up"), P(31, M, "/usr/libexec/docker/cli-plugins/docker-compose compose up"),
+                     P(32, M, "t3code serve --opencode"), P(33, M, "claude --output-format stream-json postgres: x"),
+                     P(34, M, "vim notes"), P(os.getpid(), 1, "opencode serve")]
+            self.assertEqual(sorted(v["pid"] for v in select_victims(procs, uid, os.getpid())), [10, 11, 12, 13])
+            self.assertEqual(select_victims(procs, uid, os.getpid())[0]["reapers"], {1, M})
 
-        def test_stop_sequence(self):
-            sent, alive = [], {1: True, 2: True}
-            def kill(pid, sig):
-                sent.append((pid, sig))
-                if sig == signal.SIGKILL or pid == 1:
-                    alive[pid] = False
-            stop([{"pid": 1, "cmd": "a"}, {"pid": 2, "cmd": "b"}], kill=kill, sleep=lambda s: None, alive=lambda p: alive[p])
+        def test_recheck_detects_pid_reuse(self):
+            with tempfile.TemporaryDirectory() as d:
+                proc = Path(d)
+                def fake(pid, start, ppid=1, argv=b"opencode\0serve\0", u=uid):
+                    (proc / str(pid)).mkdir(exist_ok=True)
+                    rest = [ppid] + [0] * 17 + [start, 0, 7]          # fields 4..24: ppid .. starttime, vsize, rss
+                    (proc / str(pid) / "stat").write_text(f"{pid} (opencode) S " + " ".join(map(str, rest)) + "\n")
+                    (proc / str(pid) / "cmdline").write_bytes(argv)
+                    (proc / str(pid) / "status").write_text(f"Name:\topencode\nUid:\t{u}\t{u}\t{u}\t{u}\n")
+                (proc / "uptime").write_text("100000.0 1.0\n")
+                fake(42, 100)
+                v = dict(read_proc(42, proc), reapers={1})
+                self.assertTrue(recheck(v, uid, proc))
+                fake(42, 999)                                          # pid reused by a new process
+                self.assertFalse(recheck(v, uid, proc))
+                fake(42, 100, argv=b"vim\0x\0")                         # same start, no longer a helper
+                self.assertFalse(recheck(v, uid, proc))
+                fake(42, 100, u=uid + 1)
+                self.assertFalse(recheck(v, uid, proc))
+                (proc / "42/stat").unlink()
+                self.assertFalse(recheck(v, uid, proc))
+
+        def test_stop_pidfd(self):
+            sent, closed, gone = [], [], set()
+            def pidfd_open(pid):
+                if pid == 3:
+                    raise ProcessLookupError
+                return 100 + pid
+            def send(fd, sig):
+                sent.append((fd - 100, sig))
+                if fd == 101:
+                    gone.add(fd)                                       # exits on SIGTERM
+            ok = {1: True, 2: True, 4: False}                          # 4 was replaced before pidfd_open
+            V = lambda pid: {"pid": pid, "comm": "x"}
+            stop([V(1), V(2), V(3), V(4)], lambda v: ok[v["pid"]], pidfd_open=pidfd_open, send=send,
+                 kill=lambda *a: self.fail("os.kill used"), sleep=lambda s: None, exited=lambda fd: fd in gone,
+                 close=closed.append)
             self.assertEqual(sent, [(1, signal.SIGTERM), (2, signal.SIGTERM), (2, signal.SIGKILL)])
+            self.assertEqual(sorted(closed), [101, 102, 104])
+
+        def test_stop_fallback_rechecks_before_each_signal(self):
+            sent, seq2 = [], [True]                                    # 1 survives; 2 is replaced while we wait
+            def nopidfd(pid):
+                raise OSError(38, "ENOSYS")
+            still = lambda v: v["pid"] == 1 or bool(seq2 and seq2.pop())
+            stop([{"pid": 1, "comm": "a"}, {"pid": 2, "comm": "b"}], still, pidfd_open=nopidfd, send=lambda *a: None,
+                 kill=lambda pid, sig: sent.append((pid, sig)), sleep=lambda s: None)
+            self.assertEqual(sent, [(1, signal.SIGTERM), (2, signal.SIGTERM), (1, signal.SIGKILL)])
 
         def test_check_levels_and_rate_limit(self):
-            runs = []
+            runs, rc = [], [0]
+            def run(cmd, **k):
+                runs.append(cmd)
+                if rc[0] is None:
+                    raise FileNotFoundError("systemctl")
+                return types.SimpleNamespace(returncode=rc[0])
             with tempfile.TemporaryDirectory() as d:
                 tmp, st = Path(d) / "tmp", Path(d) / "state"
-                tmp.mkdir()
-                (tmp / "tsx-1").mkdir()
-                (tmp / "tsx-1/f").write_text("x")
-                os.utime(tmp / "tsx-1/f", (1, 1))
-                run = lambda *a, **k: runs.append(a[0])
+                tree(tmp, ["tsx-1/f"], 1)
                 kills = []
-                kw = dict(tmp=tmp, state_dir=st, run=run, kill=lambda p, s: kills.append(p), sleep=lambda s: None, alive=lambda p: False)
-                procs = [{"pid": 7, "ppid": 1, "uid": uid, "age": 9999, "rss": 1, "cmd": "serena"}]
+                kw = dict(tmp=tmp, state_dir=st, run=run, still_ok=lambda v: True, pidfd_open=None,
+                          kill=lambda p, s: kills.append(p), sleep=lambda s: None)
+                procs = [P(7, 1, "serena start-mcp-server", age=9999)]
                 self.assertEqual(check(MI(8000), 0.1, procs, 1e9, uid, **kw), "OK")
                 self.assertEqual((runs, kills), ([], []))
+                rc[0] = 1                                                          # failed start: no cooldown
                 self.assertEqual(check(MI(2000), 0.1, procs, 1e9, uid, **kw), "WARN")
-                self.assertEqual(len(runs), 1)
+                rc[0] = None
+                check(MI(2000), 0.1, procs, 1e9 + 1, uid, **kw)
+                rc[0] = 0
+                check(MI(2000), 0.1, procs, 1e9 + 2, uid, **kw)
+                self.assertEqual(len(runs), 3)
                 self.assertTrue((tmp / "tsx-1/f").exists() and not kills)          # WARN: no deletion
                 check(MI(2000), 0.1, procs, 1e9 + 599, uid, **kw)
-                self.assertEqual(len(runs), 1)                                     # rate limited
-                check(MI(2000), 0.1, procs, 1e9 + 601, uid, **kw)
-                self.assertEqual(len(runs), 2)
+                self.assertEqual(len(runs), 3)                                     # rate limited
+                check(MI(2000), 0.1, procs, 1e9 + 603, uid, **kw)
+                self.assertEqual(len(runs), 4)
                 self.assertEqual(check(MI(1000), 0.1, procs, time.time(), uid, **kw), "CRITICAL")
                 self.assertFalse((tmp / "tsx-1/f").exists() or kills)               # CRITICAL: delete, no kills
-                self.assertEqual(check(MI(300), 0.1, procs, time.time(), uid, **kw), "EMERGENCY")
-                self.assertEqual(kills, [7])
+                def boom(*a):
+                    raise RuntimeError("tree changed")
+                rc[0] = None                                                       # cleaner start fails too
+                self.assertEqual(check(MI(300), 0.1, procs, time.time(), uid, clean=boom, **kw), "EMERGENCY")
+                self.assertEqual(kills, [7, 7])                                    # TERM, then KILL (still_ok)
                 self.assertEqual(json.loads((st / "status.json").read_text())["level"], "EMERGENCY")
 
     result = unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromTestCase(T))
@@ -259,6 +548,9 @@ def self_test():
 def main():
     if "--self-test" in sys.argv:
         return self_test()
+    if "--clean-tmp" in sys.argv:
+        log(f"removed {len(clean_tmp(TMP, time.time(), os.getuid()))} old temp files")
+        return 0
     return 0 if check(Path("/proc/meminfo").read_text(), tmp_used_fraction(), read_procs(), time.time(), os.getuid()) else 1
 
 
