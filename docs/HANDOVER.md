@@ -1,6 +1,12 @@
 # Handover
 
-Last updated: 2026-12-10 · Branch: t3/tmp-cleanup · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
+Last updated: 2026-12-10 · Branch: t3/add-nemotron-free-helper-routes · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
+
+The `small` and `research` routes now use `opencode/nemotron-3.5-lightning-free` and
+`opencode/nemotron-3.5-super-vl-free` only as a final fallback tier through the
+`opencode-free` provider, for public or synthetic inputs. Go usage was about 94% on
+2026-12-10; stay on Go and reassess Go Plus if the weekly cap blocks work in 2 of the
+next 3 weeks. The acceptance checks for this routing change passed in the session.
 
 Routine builds now use Luna 5.6, Hydrogen or Sonnet, with Go eligible for small changes.
 The [workflow review](WORKFLOW-REVIEW.md) covers escalation, independent reviews and the

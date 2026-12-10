@@ -9,6 +9,7 @@
 - [~] Add the /tmp cleaner and memory watchdog (hardened; awaiting independent re-review and reinstall).
 
 ## Decisions
+- 2026-12-10 · Keep Go rather than upgrade to Go Plus for now; reassess if the weekly cap blocks work again in 2 of the next 3 weeks. Use Nemotron free only as the last `small`/`research` tier for public or synthetic inputs (owner, 2026-12-10).
 - 2026-12-09 · Prefer routine build models, explicitly escalate hard work (including Astra), reserve Neon for hard builds and advice, and require an independent final review of integrated code. Supersedes earlier build and review defaults (owner, 2026-12-09).
 - 2026-12-09 · Prefer Sonnet 5.5 with the native Opus advisor for main threads and GPT-5.6 Luna low as first fallback (owner, 2026-12-09).
 - 2026-12-09 · Assign all coding to implementation helpers before edits. The main thread briefs, integrates and verifies, including for small scripts. A review alone cannot satisfy delegation. Inline coding requires an explicit owner request (owner, 2026-12-09).
@@ -36,6 +37,7 @@
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
 
 ## Session log
+- 2026-12-10 · Added Nemotron Zen free fallbacks to `small` and `research`, documented Go Plus pricing and the current 94% weekly usage, and marked route output as public-only when those models are selected.
 - 2026-12-09 · Split routine, hard and exceptional build routes, moved normal Gemini handoffs to Hydrogen, and required author-provider and family exclusions for review. See [workflow findings](WORKFLOW-REVIEW.md).
 - 2026-12-09 · Added an on-demand delegation report and aggregate JSON export using existing T3 history. The workflow adds no per-turn instrumentation.
 - 2026-12-09 · Put nested delegation permission in eligible worker briefs and clarified the build-simple route. Verified a Sonnet-to-DeepSeek delegation end to end.
