@@ -8,6 +8,12 @@
 
 **Zen free models.** Zen is pay-as-you-go, but the models explicitly marked Free have $0 input/output/cache rates and do not require a positive balance. Paid Zen models require credits; Zen's auto-reload can buy $20 when balance drops below $5 unless disabled. This distinction is separate from Go’s allowance. [Zen docs and pricing](https://opencode.ai/docs/zen/), [Console free-model rates](https://opencode.ai/docs/console/models/).
 
+## Go Plus and the 2026-12-10 cap
+
+Go Plus exists alongside Go: Go is $10 + VAT ($12.10 including 21% VAT), while Go Plus is $40 + VAT ($48.40 including 21% VAT). The console usage page says Go Plus provides 2× the allowance on most models and 3×–4× on a few; no GLM-5.3 multiplier was observed (checked 2026-12-10).
+
+On 2026-12-10, Go weekly usage reached about 94%. GLM-5.3 accounted for $56.62 that week, about 57% of the weekly cap, so the earlier “<1% used” note from 2026-12-08 is stale. Decision (owner, 2026-12-10): stay on Go and reassess Go Plus if the weekly cap blocks work again in 2 of the next 3 weeks.
+
 ## Current Go catalog and estimated requests
 
 The model IDs below come from the current Go catalog. “Monthly limit” is how far the one shared allowance goes on that model alone; multiply by 0.2 for the 5-hour and 0.5 for the weekly limit. The Go page separately provides estimated request counts for typical usage. To keep the matrix readable, estimates are formatted `5h / week / month`; exact model requests differ with prompt/output sizes and reasoning. Estimates are shown only where the limit is unchanged from the 2026-12-07 check, so a "-" means they are stale.
@@ -143,3 +149,5 @@ The first choice is the cheap, high-headroom model that is credible for the task
 > **Owner, 2026-12-08:** all Go models share one allowance, so only five are used, each for what it does best: DeepSeek V4.1 Flash (tests, small fixes, bug-finding, research), Qwen3.7 Plus (research in long documents), Hy4 Flash (docs and notes), GLM-5.3 (simple build parts and main-thread takeovers on Go) and GLM-5.3 Flash (extra second-opinion reviews). Every other Go model stays off, including Qwen3.8 Flash. Main-thread takeovers go to OpenCode free first until its daily cap, then OpenCode Go on GLM-5.3; `agent-usage` tracks the shared allowance.
 
 > **Owner, 2026-12-08 (later):** Qwen3.8 Flash is allowed again, for classification and structured extraction (`small`, in turns with DeepSeek V4.1 Flash). On the 3-day traffic check it would use 15.5 % of the weekly cap.
+
+> **Owner, 2026-12-10:** `opencode/nemotron-3.5-lightning-free` and `opencode/nemotron-3.5-super-vl-free` are free fallbacks, the last tier of `small` and `research` only, for public or synthetic inputs only (not Go models; they use no Go allowance).
