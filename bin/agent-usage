@@ -1217,6 +1217,12 @@ Trust nothing that was written or claimed, by you or anyone else:
    for a pull request, in its description.
 Open the pull request only after the deep review and its fixes are committed.
 
+## Pull requests
+Opening the pull request is automatic (owner, 2026-12-10): when work on a branch is committed
+and pushed, and its checks and reviews are done, open the PR yourself with `pull_request_create`
+(then link it) without asking, for every project and every kind of change. Never merge it;
+the owner does that. Away mode and projects that say otherwise change nothing here.
+
 ## Claude models
 Claude work runs on Claude Sonnet 5.5 with Claude Opus 5.5 as its advisor (`advisorModel: opus`,
 set by T3-Setup): Sonnet does the work and consults Opus before committing to an approach, on an

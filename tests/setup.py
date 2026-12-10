@@ -227,5 +227,23 @@ class SetupTest(unittest.TestCase):
         self.run_setup("t3", "probe", str(base), "antigravity", "claude-pro", "serena")
 
 
+class TmpCleanTest(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def test_units_use_own_cleaner_hourly_with_catch_up(self):
+        timer = (self.ROOT / "systemd/t3-tmp-clean.timer").read_text()
+        service = (self.ROOT / "systemd/t3-tmp-clean.service").read_text()
+        self.assertIn("OnCalendar=hourly\n", timer)
+        self.assertIn("Persistent=true\n", timer)
+        self.assertNotIn("OnUnitActiveSec", timer)
+        self.assertIn("ExecStart=%h/.local/bin/mem-watchdog --clean-tmp\n", service)
+        self.assertNotIn("tmpfiles", service)
+
+    def test_watchdog_self_test(self):
+        run = subprocess.run([sys.executable, "-I", self.ROOT / "bin/mem-watchdog", "--self-test"],
+                             capture_output=True, text=True)
+        self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+
+
 if __name__ == "__main__":
     unittest.main()

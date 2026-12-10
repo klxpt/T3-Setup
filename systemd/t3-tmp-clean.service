@@ -1,0 +1,6 @@
+[Unit]
+Description=Clean old agent temp files in /tmp
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/mem-watchdog --clean-tmp

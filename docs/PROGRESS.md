@@ -6,6 +6,7 @@
 - [x] Add an optional-component installer, installed-component checks and VPS walkthrough.
 - [ ] Verify on a freshly provisioned OCI host.
 - [x] Add an opt-in scratch cleanup pilot and verify it against temporary task fixtures.
+- [~] Add the /tmp cleaner and memory watchdog (hardened; awaiting independent re-review and reinstall).
 
 ## Decisions
 - 2026-12-10 · Keep Go rather than upgrade to Go Plus for now; reassess if the weekly cap blocks work again in 2 of the next 3 weeks. Use Nemotron free only as the last `small`/`research` tier for public or synthetic inputs (owner, 2026-12-10).
