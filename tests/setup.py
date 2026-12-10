@@ -7,6 +7,9 @@ import subprocess
 import sys
 import tempfile
 import tomllib
+import re
+import shutil
+import time
 import unittest
 
 SETUP = Path(__file__).resolve().parents[1] / "config/setup.py"
@@ -225,6 +228,32 @@ class SetupTest(unittest.TestCase):
             "options": [{"id": "effort", "value": "medium"}],
         })
         self.run_setup("t3", "probe", str(base), "antigravity", "claude-pro", "serena")
+
+
+class TmpCleanTest(unittest.TestCase):
+    CONF = Path(__file__).resolve().parents[1] / "config/t3-tmp-clean.conf"
+
+    def test_rules_and_cleaning_in_temporary_root(self):
+        rules = [l.split() for l in self.CONF.read_text().splitlines() if l and not l.startswith("#")]
+        self.assertEqual({r[1]: r[5] for r in rules}, {
+            "/tmp/node-compile-cache": "1d", "/tmp/tsx-*": "1d", "/tmp/opencode": "3d",
+            "/tmp/.pnpm-store": "3d", "/tmp/claude-*/": "3d"})
+        self.assertTrue(all(r[0] == "e" for r in rules))
+        if not shutil.which("systemd-tmpfiles"):
+            self.skipTest("systemd-tmpfiles missing")
+        with tempfile.TemporaryDirectory() as root:
+            tmp = Path(root) / "tmp"
+            old = ["node-compile-cache/f", "tsx-1/f", "opencode/f", ".pnpm-store/f", "claude-a/s/f", "rr-1/f"]
+            for rel in old:
+                (tmp / rel).parent.mkdir(parents=True, exist_ok=True)
+                (tmp / rel).touch()
+            time.sleep(2)
+            (tmp / "tsx-1/new").touch()
+            conf = Path(root) / "t.conf"  # copy of the real rules with ages shortened to seconds
+            conf.write_text(re.sub(r"\b\d+d$", "2s", self.CONF.read_text(), flags=re.M))
+            subprocess.run(["systemd-tmpfiles", "--clean", f"--root={root}", conf], check=True)
+            left = sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*") if p.is_file())
+            self.assertEqual(left, ["rr-1/f", "tsx-1/new"])
 
 
 if __name__ == "__main__":

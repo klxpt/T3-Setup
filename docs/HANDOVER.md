@@ -1,6 +1,6 @@
 # Handover
 
-Last updated: 2026-12-09 · Branch: codex-remove-gpt6-luna · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
+Last updated: 2026-12-10 · Branch: t3/tmp-cleanup · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
 
 Routine builds now use Luna 5.6, Hydrogen or Sonnet, with Go eligible for small changes.
 The [workflow review](WORKFLOW-REVIEW.md) covers escalation, independent reviews and the
@@ -13,6 +13,10 @@ fixtures, 13 installer tests, seven report tests and the live setup check passed
 and five generated rule files were refreshed on this host. A pre-PR review of the entire
 branch also includes the earlier Codex commits. Its independent Gemini pool was at 98%
 against a 95% threshold when checked. Resume that review before opening the PR.
+
+2026-12-10: /tmp cleaner (`config/t3-tmp-clean.conf`, hourly `t3-tmp-clean.timer`) and `bin/mem-watchdog` (60s user timer; WARN starts the cleaner, CRITICAL deletes >1h old temp files, EMERGENCY stops own orphan helpers) are installed by the agent-usage component. tmpfiles `e` only cleans directories, so `claude-plugin-*.zip` and `.bun-*.so` are aged out by a `find` line in `t3-tmp-clean.service`. `/tmp` is still 12 GB tmpfs here; the owner runs the VPS guide's remount for 6G.
+
+Memory cgroup limits (`MemoryHigh=`/`OOMPolicy=`) were intentionally skipped; consider them as a later hardening follow-up after observing the watchdog.
 
 The T3 setup can be rebuilt with optional components and the [VPS guide](VPS-SETUP.md).
 T3 Connect with LAN disabled matches the live access method. Fresh account sign-ins and

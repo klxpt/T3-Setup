@@ -130,6 +130,11 @@ fi
 if installed agent-usage && installed t3code t3; then
   check "limit watchdog timer running" systemctl --user is-active agent-usage-watchdog.timer
 fi
+if installed agent-usage; then
+  check "tmp cleaner rules installed" test -f "$CFG/user-tmpfiles.d/t3-tmp-clean.conf"
+  check "tmp cleaner timer running" systemctl --user is-active t3-tmp-clean.timer
+  check "memory watchdog timer running" systemctl --user is-active mem-watchdog.timer
+fi
 if installed codex; then
   check "superpowers off in Codex" grep -Fq '[plugins."superpowers@openai-curated-remote"]' "${CODEX_HOME:-$HOME/.codex}/config.toml"
 fi

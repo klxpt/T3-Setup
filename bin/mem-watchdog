@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""Tiered memory watchdog: WARN cleans /tmp, CRITICAL deletes old temp files, EMERGENCY stops orphan helpers."""
+import json, os, re, signal, subprocess, sys, time
+from pathlib import Path
+
+GIB = 1 << 30
+MIB = 1 << 20
+WARN_AVAIL = 3 * GIB            # MemAvailable below this -> WARN
+WARN_SWAP_USED = 0.90           # swap used fraction above this -> WARN
+WARN_TMP_USED = 0.70            # /tmp tmpfs used fraction above this -> WARN
+CRITICAL_AVAIL = 1.5 * GIB
+EMERGENCY_AVAIL = 600 * MIB
+CLEAN_UNIT = "t3-tmp-clean.service"
+CLEAN_RATE_SECONDS = 600
+HARSH_AGE = 3600                # harsh pass only touches files older than this
+HARSH_GLOBS = ["node-compile-cache", "tsx-*", "opencode", ".pnpm-store", "claude-*"]  # under /tmp; contents only
+NEVER_PREFIX = "rr-"
+KILL_AGE = 3600
+KILL_GRACE = 10
+HELPER_RE = re.compile(r"codex app-server|serena|uvx|opencode|claude .*--output-format stream-json")
+PROTECTED_RE = re.compile(r"t3code|teamclaude|mem-watchdog|agent-usage|sshd|dockerd|systemd")
+TMP = Path("/tmp")
+STATE_DIR = Path.home() / ".local/state/mem-watchdog"
+
+
+def log(msg):
+    print(f"mem-watchdog: {msg}", flush=True)
+
+
+def parse_meminfo(text):
+    """Return {key: bytes} from /proc/meminfo text."""
+    return {k: int(v) * 1024 for k, v in re.findall(r"^(\w+):\s+(\d+) kB", text, re.M)}
+
+
+def classify(mem, tmp_used):
+    avail = mem["MemAvailable"]
+    swap_total, swap_free = mem.get("SwapTotal", 0), mem.get("SwapFree", 0)
+    swap_used = (swap_total - swap_free) / swap_total if swap_total else 0.0
+    if avail < EMERGENCY_AVAIL:
+        return "EMERGENCY"
+    if avail < CRITICAL_AVAIL:
+        return "CRITICAL"
+    if avail < WARN_AVAIL or swap_used > WARN_SWAP_USED or tmp_used > WARN_TMP_USED:
+        return "WARN"
+    return "OK"
+
+
+def tmp_used_fraction(path=TMP):
+    s = os.statvfs(path)
+    return (s.f_blocks - s.f_bfree) / s.f_blocks if s.f_blocks else 0.0
+
+
+def harsh_clean(tmp, now, uid, age=HARSH_AGE):
+    """Delete own files older than age inside the HARSH_GLOBS dirs of tmp; return removed paths."""
+    removed = []
+    tops = sorted({p for g in HARSH_GLOBS for p in tmp.glob(g)})
+    for top in tops:
+        if top.name.startswith(NEVER_PREFIX) or top.is_symlink() or not top.is_dir():
+            continue
+        for root, dirs, files in os.walk(top, topdown=False):
+            for name in files + [d for d in dirs if os.path.islink(os.path.join(root, d))]:
+                p = os.path.join(root, name)
+                st = os.lstat(p)
+                if st.st_uid == uid and now - st.st_mtime > age:
+                    try:
+                        os.unlink(p)
+                        removed.append(p)
+                    except OSError:
+                        pass
+            for d in dirs:
+                p = os.path.join(root, d)
+                if os.path.islink(p):
+                    continue
+                st = os.lstat(p)
+                if st.st_uid == uid and now - st.st_mtime > age:
+                    try:
+                        os.rmdir(p)  # only succeeds when empty
+                    except OSError:
+                        pass
+    return removed
+
+
+def read_procs(proc="/proc"):
+    """Process table: list of {pid, ppid, uid, age, rss, cmd}."""
+    hz = os.sysconf("SC_CLK_TCK")
+    uptime = float(Path(proc, "uptime").read_text().split()[0])
+    out = []
+    for d in os.listdir(proc):
+        if not d.isdigit():
+            continue
+        try:
+            base = Path(proc, d)
+            stat = (base / "stat").read_text()
+            f = stat[stat.rindex(")") + 2:].split()
+            cmd = (base / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace").strip()
+            out.append({"pid": int(d), "ppid": int(f[1]), "uid": base.stat().st_uid,
+                        "age": uptime - int(f[19]) / hz, "rss": int(f[21]) * os.sysconf("SC_PAGE_SIZE"),
+                        "cmd": cmd or stat[stat.index("(") + 1:stat.rindex(")")]})
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def select_victims(procs, uid, self_pid):
+    """Own helper processes reparented to PID 1 and older than KILL_AGE."""
+    return [p for p in procs if p["uid"] == uid and p["pid"] not in (1, self_pid) and p["age"] > KILL_AGE
+            and p["ppid"] == 1 and HELPER_RE.search(p["cmd"]) and not PROTECTED_RE.search(p["cmd"])]
+
+
+def stop(victims, kill=os.kill, sleep=time.sleep, alive=lambda pid: Path(f"/proc/{pid}").exists()):
+    for v in victims:
+        log(f"SIGTERM pid {v['pid']}: {v['cmd'][:120]}")
+        try:
+            kill(v["pid"], signal.SIGTERM)
+        except OSError:
+            continue
+    for _ in range(KILL_GRACE):
+        if not any(alive(v["pid"]) for v in victims):
+            return
+        sleep(1)
+    for v in victims:
+        if alive(v["pid"]):
+            log(f"SIGKILL pid {v['pid']}: {v['cmd'][:120]}")
+            try:
+                kill(v["pid"], signal.SIGKILL)
+            except OSError:
+                pass
+
+
+def start_clean(state_dir, now, run=subprocess.run):
+    stamp = state_dir / "last-clean"
+    if stamp.exists() and now - stamp.stat().st_mtime < CLEAN_RATE_SECONDS:
+        return False
+    run(["systemctl", "--user", "start", "--no-block", CLEAN_UNIT], check=False)
+    stamp.touch()
+    os.utime(stamp, (now, now))
+    return True
+
+
+def check(meminfo_text, tmp_used, procs, now, uid, tmp=TMP, state_dir=STATE_DIR, run=subprocess.run, **stop_kw):
+    mem = parse_meminfo(meminfo_text)
+    level = classify(mem, tmp_used)
+    state_dir.mkdir(parents=True, exist_ok=True)
+    state = {"level": level, "time": int(now), "mem_available_mib": mem["MemAvailable"] // MIB,
+             "swap_free_mib": mem.get("SwapFree", 0) // MIB, "tmp_used": round(tmp_used, 3)}
+    (state_dir / "status.json").write_text(json.dumps(state) + "\n")
+    if level == "OK":
+        return level
+    log(json.dumps(state))
+    start_clean(state_dir, now, run)
+    if level in ("CRITICAL", "EMERGENCY"):
+        removed = harsh_clean(tmp, now, uid)
+        top = sorted(procs, key=lambda p: -p["rss"])[:5]
+        log(f"harsh clean removed {len(removed)} files; top RSS: " +
+            "; ".join(f"{p['pid']} {p['rss'] // MIB}MiB {p['cmd'][:60]}" for p in top))
+    if level == "EMERGENCY":
+        stop(select_victims(procs, uid, os.getpid()), **stop_kw)
+    return level
+
+
+def self_test():
+    import tempfile, unittest
+    from unittest import mock
+    MI = lambda avail_mib, swap_total=1000, swap_free=1000: (
+        f"MemAvailable: {avail_mib * 1024} kB\nSwapTotal: {swap_total * 1024} kB\nSwapFree: {swap_free * 1024} kB\n")
+    uid = os.getuid()
+
+    class T(unittest.TestCase):
+        def test_tiers(self):
+            c = lambda *a: classify(parse_meminfo(MI(*a)), 0.0)
+            self.assertEqual(c(8000), "OK")
+            self.assertEqual(c(2900), "WARN")
+            self.assertEqual(c(1400), "CRITICAL")
+            self.assertEqual(c(500), "EMERGENCY")
+            self.assertEqual(classify(parse_meminfo(MI(8000, 1000, 50)), 0.0), "WARN")   # swap 95% used
+            self.assertEqual(classify(parse_meminfo(MI(8000, 0, 0)), 0.0), "OK")         # no swap at all
+            self.assertEqual(classify(parse_meminfo(MI(8000)), 0.71), "WARN")
+            self.assertEqual(classify(parse_meminfo(MI(8000)), 0.69), "OK")
+
+        def test_harsh_clean_scoped(self):
+            with tempfile.TemporaryDirectory() as d:
+                tmp = Path(d)
+                old = 1_000_000
+                for rel in ["claude-x/a/f", "tsx-1/f", "opencode/f", "rr-1/f", "other/f", "claude-y/new"]:
+                    p = tmp / rel
+                    p.parent.mkdir(parents=True, exist_ok=True)
+                    p.write_text("x")
+                    os.utime(p, (old, old))
+                new = tmp / "claude-y/new"
+                os.utime(new, None)
+                os.utime(tmp / "claude-y", (old, old))
+                os.symlink("/etc/passwd", tmp / "claude-x/link")
+                os.utime(tmp / "claude-x/link", (old, old), follow_symlinks=False)
+                removed = harsh_clean(tmp, time.time(), uid)
+                left = sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*"))
+                self.assertIn("rr-1/f", left)
+                self.assertIn("other/f", left)
+                self.assertIn("claude-y/new", left)
+                for gone in ("claude-x/a/f", "tsx-1/f", "opencode/f", "claude-x/link"):
+                    self.assertNotIn(gone, left)
+                self.assertTrue(Path("/etc/passwd").exists())
+                self.assertEqual(harsh_clean(tmp, time.time(), uid + 1), [])  # not ours -> untouched
+                self.assertTrue(len(removed) >= 4)
+
+        def test_victims(self):
+            P = lambda pid, ppid, cmd, age=7200, u=uid: {"pid": pid, "ppid": ppid, "uid": u, "age": age, "rss": pid, "cmd": cmd}
+            procs = [P(1, 0, "systemd"), P(50, 1, "/lib/systemd/systemd --user"),
+                     P(10, 1, "codex app-server"), P(11, 50, "uvx serena start"), P(12, 1, "opencode serve"),
+                     P(13, 1, "claude -p --output-format stream-json"),
+                     P(20, 99, "serena"), P(99, 1, "bash"),                  # live parent
+                     P(21, 1, "serena", age=60),                             # too young
+                     P(22, 1, "serena", u=uid + 1),                          # not ours
+                     P(23, 1, "t3code serve --opencode"),                    # protected
+                     P(24, 1, "teamclaude run claude --output-format stream-json"),
+                     P(25, 1, "vim notes"),
+                     P(os.getpid(), 1, "opencode self")]
+            self.assertEqual(sorted(v["pid"] for v in select_victims(procs, uid, os.getpid())), [10, 12, 13])
+
+        def test_stop_sequence(self):
+            sent, alive = [], {1: True, 2: True}
+            def kill(pid, sig):
+                sent.append((pid, sig))
+                if sig == signal.SIGKILL or pid == 1:
+                    alive[pid] = False
+            stop([{"pid": 1, "cmd": "a"}, {"pid": 2, "cmd": "b"}], kill=kill, sleep=lambda s: None, alive=lambda p: alive[p])
+            self.assertEqual(sent, [(1, signal.SIGTERM), (2, signal.SIGTERM), (2, signal.SIGKILL)])
+
+        def test_check_levels_and_rate_limit(self):
+            runs = []
+            with tempfile.TemporaryDirectory() as d:
+                tmp, st = Path(d) / "tmp", Path(d) / "state"
+                tmp.mkdir()
+                (tmp / "tsx-1").mkdir()
+                (tmp / "tsx-1/f").write_text("x")
+                os.utime(tmp / "tsx-1/f", (1, 1))
+                run = lambda *a, **k: runs.append(a[0])
+                kills = []
+                kw = dict(tmp=tmp, state_dir=st, run=run, kill=lambda p, s: kills.append(p), sleep=lambda s: None, alive=lambda p: False)
+                procs = [{"pid": 7, "ppid": 1, "uid": uid, "age": 9999, "rss": 1, "cmd": "serena"}]
+                self.assertEqual(check(MI(8000), 0.1, procs, 1e9, uid, **kw), "OK")
+                self.assertEqual((runs, kills), ([], []))
+                self.assertEqual(check(MI(2000), 0.1, procs, 1e9, uid, **kw), "WARN")
+                self.assertEqual(len(runs), 1)
+                self.assertTrue((tmp / "tsx-1/f").exists() and not kills)          # WARN: no deletion
+                check(MI(2000), 0.1, procs, 1e9 + 599, uid, **kw)
+                self.assertEqual(len(runs), 1)                                     # rate limited
+                check(MI(2000), 0.1, procs, 1e9 + 601, uid, **kw)
+                self.assertEqual(len(runs), 2)
+                self.assertEqual(check(MI(1000), 0.1, procs, time.time(), uid, **kw), "CRITICAL")
+                self.assertFalse((tmp / "tsx-1/f").exists() or kills)               # CRITICAL: delete, no kills
+                self.assertEqual(check(MI(300), 0.1, procs, time.time(), uid, **kw), "EMERGENCY")
+                self.assertEqual(kills, [7])
+                self.assertEqual(json.loads((st / "status.json").read_text())["level"], "EMERGENCY")
+
+    result = unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromTestCase(T))
+    return 0 if result.wasSuccessful() else 1
+
+
+def main():
+    if "--self-test" in sys.argv:
+        return self_test()
+    return 0 if check(Path("/proc/meminfo").read_text(), tmp_used_fraction(), read_procs(), time.time(), os.getuid()) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

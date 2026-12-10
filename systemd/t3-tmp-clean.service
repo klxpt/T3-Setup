@@ -1,0 +1,8 @@
+[Unit]
+Description=Clean old agent temp files in /tmp
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemd-tmpfiles --user --clean
+# tmpfiles "e" only cleans directories, so single-file leftovers are aged out here (own files only).
+ExecStart=/usr/bin/find /tmp -maxdepth 1 -type f -user %U ( -name 'claude-plugin-*.zip' -o -name '.bun-*.so' ) -mmin +1440 -delete
