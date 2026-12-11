@@ -554,7 +554,7 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
       <div class="card k1" style="margin-bottom:10px">
         <div class="t">Routed workers own implementation</div>
-        <div class="m">Group related work under one owner. Give each helper a short, fresh brief. Delegate implementation before editing, even for one script. Built-in helpers route through <code>agent-usage</code> as well.</div>
+        <div class="m">Group related work under one owner. Give each helper a short, fresh brief. Sonnet implements and tests small, single-context fixes directly. Luna routes them to a worker. Built-in helpers route through <code>agent-usage</code> as well.</div>
       </div>
 
       <div class="card k2">
@@ -695,11 +695,11 @@ tr:first-child th:last-child { border-top-right-radius: 9px; }
 
     <section>
       <h2>5 · Parallel building with worktrees &amp; cross-family review</h2>
-      <p class="sub">Run independent implementation parts in parallel. Give related changes to one worker.</p>
+      <p class="sub">Run independent implementation parts in parallel. Keep each outcome and its corrections with one owner.</p>
       <div class="grid2">
         <div class="card k1">
           <div class="t">1. Split &amp; route across apps</div>
-          <div class="m">The main agent plans, routes, integrates and verifies. Launch implementation workers via <code>--route build</code>, <code>build-simple</code> or <code>ui</code>; escalate to <code>build-hard</code> / <code>build-hardest</code> only on evidence. Give each file one owner and omit secrets from briefs.</div>
+          <div class="m">Sonnet owns small cohesive fixes and counts as an author for review. All coordinators delegate independent outcomes. Launch implementation workers via <code>--route build</code>, <code>build-simple</code> or <code>ui</code>; escalate to <code>build-hard</code> / <code>build-hardest</code> only on evidence. Give each file one owner and omit secrets from briefs.</div>
         </div>
         <div class="card k3">
           <div class="t">2. Own worktree &amp; 1 check cmd</div>

@@ -1,8 +1,12 @@
 # Handover
 
-Last updated: 2026-12-10 · Branch: t3/add-nemotron-free-helper-routes · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
+Last updated: 2026-12-10 · Branch: selective-sonnet-delegation · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
 
-The `small` and `research` routes now use `opencode/nemotron-3.5-lightning-free` and
+Sonnet 5.5 now implements and tests a small single-context fix directly and counts as a code author for review. Luna coordinates, and both models still delegate independent milestone outcomes. The [matched trial](WORKFLOW-REVIEW.md#matched-installer-trial--10-december-2026) explains the trade-off behind the change.
+
+The independent review of `805218a` identified two conflicting instructions in the generated rules. The follow-up scopes build and test routing to delegated work and gives review corrections to the original author.
+
+Earlier: The `small` and `research` routes now use `opencode/nemotron-3.5-lightning-free` and
 `opencode/nemotron-3.5-super-vl-free` only as a final fallback tier through the
 `opencode-free` provider, for public or synthetic inputs. Go usage was about 94% on
 2026-12-10; stay on Go and reassess Go Plus if the weekly cap blocks work in 2 of the

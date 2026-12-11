@@ -81,10 +81,12 @@ Choose a build tier from the work and its acceptance check. A full routine pool 
 
 See the [complete route table](docs/MODEL-ROUTES.md#tasks) and the [workflow review and remaining issues](docs/WORKFLOW-REVIEW.md).
 
-The coordinator reads the relevant plan, keeps the milestone checklist, and assigns one
-verifiable outcome per worker. It launches independent work together and integrates each
-result before starting work that depends on it. A small script can use one worker.
-Worker briefs explicitly authorize a cheap nested helper for separable work. The worker keeps ownership and verifies the result.
+For a small fix where implementation and testing need the same context, a Sonnet 5.5 main
+thread does both directly. It counts as an author when routing the independent review.
+GPT-5.6 Luna coordinates by default. For milestones, each coordinator assigns one verifiable
+outcome per worker and runs independent work in parallel. Use a cheap nested helper when
+its work can run alongside the worker’s or when conserving stronger-model allowance is worth
+the delay. The original worker verifies the result and handles corrections.
 Use `agent-usage --route small-public` for small tasks whose inputs and workspace can be shared.
 Pi must be ready in T3. Private work uses the normal `small` route.
 
@@ -98,7 +100,7 @@ Written into every agent's rule file (`RULE` in `bin/agent-usage`):
 | New projects | Smallest stack, sketch first, SPEC and milestones, HTML mockup before UI, one milestone per branch and PR. |
 | Replies | Needs-you steps first, a tiny summary, heads-ups; a model-history table at the end. |
 | Token economy | No play-by-play, short output, narrow reads, warm prompt cache. |
-| Model tiers | Subagents by default (built-in ones route too), spread over Claude, Codex, Antigravity and OpenCode Go; cheap models for cheap work. |
+| Model tiers | Route delegated work, including built-in helpers, spread over Claude, Codex, Antigravity and OpenCode Go; cheap models for cheap work. |
 | Reviews | Skim the diff and run checks at handoff. Review the integrated code once per revision across providers and families. Record the SHA so the PR can reuse the result. |
 | Away mode | Keep building without questions, log each choice; never delete, merge to main, deploy or spend. |
 | Handoff | `agent-usage --check` before each commit; switch the same thread when it says HANDOFF. |
