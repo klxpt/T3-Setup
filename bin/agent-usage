@@ -547,19 +547,19 @@ ROUTES = {
     "build-hard": [[(C, "claude-opus-5-5", {"effort": "high"}), (X, "gpt-6.2-sol", {"reasoningEffort": "high"}),
                   (G, "gemini-4-neon", {"thought_level": "high"})]],
     # Astra only on an explicit pick: cross-service or high-risk work, or a blocker build-hard could not clear.
-    "build-hardest": [[(X, "gpt-6.2-astra", {"reasoningEffort": "high"})]],
+    "build-hardest": [[(X, "gpt-6.3-astra", {"reasoningEffort": "high"})]],
     "advisor":  [[(X, "gpt-6.2-sol", {"reasoningEffort": "medium"})], [(C, "claude-opus-5-5", {"effort": "medium"})]],
     # Neon is for hard decisions only, not the ordinary advisor or a routine retry.
     "advisor-hard": [[(G, "gemini-4-neon", {"thought_level": "high"}), (X, "gpt-6.2-sol", {"reasoningEffort": "high"})],
                   [(C, "claude-opus-5-5", {"effort": "high"})]],
-    "debug":    [[(X, "gpt-6.2-astra", {"reasoningEffort": "high"}), (C, "claude-opus-5-5", {"effort": "high"}),
+    "debug":    [[(X, "gpt-6.3-astra", {"reasoningEffort": "high"}), (C, "claude-opus-5-5", {"effort": "high"}),
                   (G, "gemini-4-carbon", {"thought_level": "high"})]],
     "review":   [[(X, "gpt-6.2-sol", {"reasoningEffort": "high"})],
                  [(C, "claude-opus-5-5", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"})]],
     "ui":       [[(C, "claude-opus-5-5", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"})],
-                 [(X, "gpt-6.2-astra", {"reasoningEffort": "medium"})]],
+                 [(X, "gpt-6.3-astra", {"reasoningEffort": "medium"})]],
     "spec":     [[(C, "claude-fable-5-2", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"}),
-                  (X, "gpt-6.2-astra", {"reasoningEffort": "high"})], [(C, "claude-opus-5-5", {"effort": "high"})]],
+                  (X, "gpt-6.3-astra", {"reasoningEffort": "high"})], [(C, "claude-opus-5-5", {"effort": "high"})]],
     "tests":    [[(O, DS, {})], [(G, "gemini-4-hydrogen", {"thought_level": "medium"}),
                   (C, "claude-sonnet-5-5", {"effort": "medium"}), (X, "gpt-5.6-luna", {"reasoningEffort": "low"})]],
     "research": [[(O, DS, {}), (O, QWEN, {})], [(G, "gemini-4-hydrogen", {"thought_level": "medium"}),
@@ -932,7 +932,7 @@ running on and the app running you, so the history shows who wrote what. Your ap
 none does, run `agent-usage --model {me}` to look it up; never guess:
 `Co-Authored-By: <model> (<provider>) <noreply address>`, for example
 - `Co-Authored-By: Claude Sonnet 5.5 (Claude Code) <noreply@anthropic.com>`
-- `Co-Authored-By: GPT-6.2 Astra (Codex) <noreply@openai.com>`
+- `Co-Authored-By: GPT-6.3 Astra (Codex) <noreply@openai.com>`
 - `Co-Authored-By: Gemini 4 Neon (Antigravity) <noreply@google.com>`
 - `Co-Authored-By: Claude Opus 5.5 (Antigravity) <noreply@anthropic.com>`
 Use your real model's name; the address is your model maker's (Anthropic, OpenAI, Google). This
@@ -1033,7 +1033,7 @@ Cut tokens without hurting the work:
   `small-public`, `docs`, `second-review`, `build-simple`.
   The candidate list lives in T3-Setup's `bin/agent-usage`, with sources in `docs/MODEL-ROUTES.md`.
   Normal work uses the routine models; the strong ones are chosen on evidence of need, not by habit.
-  Use Claude Fable 5.2 (Claude Max only) when you are stuck or unsure, and GPT-6.2 Astra
+  Use Claude Fable 5.2 (Claude Max only) when you are stuck or unsure, and GPT-6.3 Astra
   (`build-hardest`) for the hardest cross-service or high-risk work; Astra is never a routine build default.
 - Main threads: Claude Code Sonnet 5.5 (Opus advisor) while it has allowance; first fallback Codex
   GPT-5.6 Luna low, then Antigravity (Hydrogen by default), then OpenCode. Only a handoff (`agent-usage --check`) picks
@@ -1158,7 +1158,7 @@ The project's spec and its approved mockups are the source of truth: build what 
 check your pages against the mockups. If the spec, a mockup and the code disagree, or the spec is
 silent, ask the owner (with a recommendation); never guess product behaviour.
 Specs and mockups are written only on a high-end model: specs on the one `agent-usage --route
-spec` prints, mockups on `--route ui` (Claude Fable 5.2 or Opus 5.5, Gemini 4 Carbon, GPT-6.2
+spec` prints, mockups on `--route ui` (Claude Fable 5.2 or Opus 5.5, Gemini 4 Carbon, GPT-6.3
 Astra, in turns). Every mockup is made by **its own subagent
 that does only that mockup**: its brief names the spec sections, the project's existing mockups
 to match (layout, design tokens, components) and the file to write, and it returns only the path.
@@ -1292,7 +1292,7 @@ def install():
 SAMPLE = {"threshold": 0.95, "providers": [
     {"name": "claude", "app": "Claude Code", "threshold": 0.9, "usage": {"type": "teamclaude"}, "owner_choice_model": "claude-fable-5-2",
      "t3": {"instanceId": "claudeAgent", "model": "claude-sonnet-5-5", "options": {"effort": "high"}}},
-    {"name": "codex", "app": "Codex", "usage": {"type": "codex-log"}, "t3": {"instanceId": "codex", "model": "gpt-6.2-astra"}},
+    {"name": "codex", "app": "Codex", "usage": {"type": "codex-log"}, "t3": {"instanceId": "codex", "model": "gpt-6.3-astra"}},
     {"name": "antigravity", "app": "Antigravity", "usage": {"type": "agy"}, "t3": {"instanceId": "antigravity", "model": "gemini-4-neon"}},
     {"name": "antigravity-claude", "app": "Antigravity", "usage": {"type": "agy", "pool": "Claude"},
      "t3": {"instanceId": "antigravity", "model": "claude-opus-5-5"}},
@@ -1375,7 +1375,7 @@ def self_test():
     assert "OpenCode main\n  thread runs" in RULE and "only after the primary\n  subscriptions" in RULE
     assert "Group related checks and reads under one" in RULE and "freshContext: true" in switch_message("T", "claude", "codex", "quota")
     assert "first fallback Codex" in RULE and "never move a healthy session" in RULE and "is that consult, so skip the route" in RULE
-    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "routed subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different provider **and** model" in RULE and "GPT-6.2 Astra" in RULE and "GPT-5.6 Luna (`low`)" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
+    assert "Co-Authored-By" in RULE and "AskUserQuestion" in RULE and "ponytail-review" in RULE and "SPEC" in RULE and "BACKLOG.md" in RULE and "RESTART.md" in RULE and "Create" in RULE and "every missing one" in RULE and "Starting a new project" in RULE and "MCP server or plugin" in RULE and "milestones with their end checks" in RULE and "source of rules" in RULE and "Away mode" in RULE and "level **full**" in RULE and "Replies to the owner" in RULE and "Model history in the final message" in RULE and "Messages in the middle of work" in RULE and "Token economy" in RULE and "subagents freely" in RULE and "each for what it does best" in RULE and "OpenCode free first until its daily\n  cap, then OpenCode Go" in RULE and "route second-review" in RULE and "built-in subagents" in RULE and "routed subagent" in RULE and "its own subagent\nthat does only that mockup" in RULE and "## T3 Code setup" in RULE and "reasoning effort yourself" in RULE and "rule files short" in RULE and "Model tiers" in RULE and "agent-usage --route" in RULE and "--skip <its provider>" in RULE and "Continue the same subagent" in RULE and "different provider **and** model" in RULE and "GPT-6.3 Astra" in RULE and "GPT-5.6 Luna (`low`)" in RULE and "structured and concise" in RULE and "reasoning effort to **high**" in RULE and "Fable 5.2" in RULE and "stuck" in RULE and "away mode" in t
     assert "carry the model history" in t and "delegate_task" in t and "t3_thread_wait" in t and "t3_thread_configure" in t and "t3_thread_send" in t and "freshContext" in t
     assert "t3_thread_launch" in t and "(Current)" not in t and "(Handoff)" not in t and "t3_thread_update" not in t
     assert "t3_thread_configure" not in handoff_text("codex", 0.99, None)
@@ -1446,7 +1446,7 @@ def self_test():
     finally:
         for n, previous in with_usage.items():
             PROV[n]["usage"] = previous
-    assert route("ui", {**u, "claude": 0.95, "antigravity": 0.99})[2] == "gpt-6.2-astra"  # next tier when the first is full
+    assert route("ui", {**u, "claude": 0.95, "antigravity": 0.99})[2] == "gpt-6.3-astra"  # next tier when the first is full
     assert route("tests", u)[2] == "gemini-4-hydrogen"  # opencode is not in SAMPLE
     assert route("build-simple", u, me="claude")[0] in ("codex", "antigravity") and route("docs", u)[2] == "gemini-4-hydrogen"
     import sqlite3, tempfile  # OpenCode Go: one shared allowance, $X on a $Y-limit model uses X/Y of it
@@ -1519,17 +1519,17 @@ def self_test():
     models = lambda task, used={}, **kw: {route(task, used, turn=t, **kw)[2] for t in range(3)}
     assert models("build", me="claude") == {"gpt-5.6-luna", "gemini-4-hydrogen"} and models("build-simple") == {"gpt-5.6-luna", "gemini-4-hydrogen"}
     assert models("build") == {"claude-sonnet-5-5", "gpt-5.6-luna", "gemini-4-hydrogen"}
-    assert models("build-hard") == {"claude-opus-5-5", "gpt-6.2-sol", "gemini-4-neon"} and models("build-hardest") == {"gpt-6.2-astra"}
-    assert route("build-hardest", {"codex": 0.0})[2] == "gpt-6.2-astra" and route("build-hardest", {"codex": 1.0}) is None
+    assert models("build-hard") == {"claude-opus-5-5", "gpt-6.2-sol", "gemini-4-neon"} and models("build-hardest") == {"gpt-6.3-astra"}
+    assert route("build-hardest", {"codex": 0.0})[2] == "gpt-6.3-astra" and route("build-hardest", {"codex": 1.0}) is None
     assert models("advisor") == {"gpt-6.2-sol"} and "gemini-4-neon" not in models("advisor", {"codex": 1.0}) and models("advisor-hard") >= {"gemini-4-neon"}
-    assert not any(m in ("gemini-4-neon", "gpt-6.2-astra") for t in ("build", "build-simple", "advisor") for m in models(t))
+    assert not any(m in ("gemini-4-neon", "gpt-6.3-astra") for t in ("build", "build-simple", "advisor") for m in models(t))
     assert models("review", avoid={"claude", "gpt"}) == {"gemini-4-carbon"} and route("review", {}, avoid={"claude", "gpt", "gemini"}) is None
     assert route("review", {"antigravity": 1.0}, avoid="claude")[2] == "gpt-6.2-sol"
     # routine plan and review: Sol high on Codex; a review never falls back to the author's family
     assert models("plan") == {"gpt-6.2-sol"} and models("review") == {"gpt-6.2-sol"}
     assert route("review", {}, avoid="gpt")[2] in ("claude-opus-5-5", "gemini-4-carbon")
     assert route("review", {"codex": 1.0})[2] == "claude-opus-5-5"  # Codex full: an independent fallback
-    assert "gpt-6.2-astra" in models("debug") and "claude-fable-5-2" in models("spec")  # strongest deep tiers kept
+    assert "gpt-6.3-astra" in models("debug") and "claude-fable-5-2" in models("spec")  # strongest deep tiers kept
     # --skip on other routes: known providers and instance aliases only, Antigravity's two pools apart
     assert skip_args({}) == set() and skip_args({"--skip": "claudeAgent"}) == {"claude"}
     assert skip_args({"--skip": "antigravity"}) == {"antigravity"} and skip_args({"--skip": "antigravity,claudeAgent"}) == {"antigravity", "claude"}

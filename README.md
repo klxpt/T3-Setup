@@ -73,7 +73,7 @@ and check delegated work against its brief before calling it done. [Advisor work
 | Small, well-specified code change | `build-simple` | OpenCode Go, GPT-5.6 Luna, Gemini 4 Hydrogen |
 | Ordinary feature | `build` | Sonnet 5.5, GPT-5.6 Luna, Gemini 4 Hydrogen at medium effort |
 | Hard implementation | `build-hard` | Opus 5.5, GPT-6.2 Sol, Gemini 4 Neon at high effort |
-| Exceptional cross-service risk or unresolved hard blocker | `build-hardest` | GPT-6.2 Astra high, explicitly selected |
+| Exceptional cross-service risk or unresolved hard blocker | `build-hardest` | GPT-6.3 Astra high, explicitly selected |
 | One consequential decision | `advisor` | Sol medium, then Opus medium. Claude uses its native Opus advisor. |
 | Hard decision requiring a consult | `advisor-hard` | Neon or Sol high, then Opus high |
 
