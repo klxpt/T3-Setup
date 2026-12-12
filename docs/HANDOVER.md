@@ -2,13 +2,15 @@
 
 Last updated: 2026-12-12 21:37 · Branch: t3/codex-cloud-coordination · No implementation changes
 
-Current state: The requested feasibility investigation has not started beyond reading the project
-rules and Ponytail instructions. Codex reached its usage handoff threshold before the lightweight
-OpenAI/T3 capability check. Continue in the same thread with Claude Sonnet 5.5.
+Current state: The lightweight feasibility investigation is complete. Official OpenAI docs and the
+actual T3 capability probe show that OpenAI's Agents API can support durable hosted sessions, but
+T3 currently exposes only app-owned provider threads and has no supported bridge to Agents API.
+See [CODEX-CLOUD-FEASIBILITY.md](CODEX-CLOUD-FEASIBILITY.md). No cloud task, credential, external
+message or live service was touched.
 
-Next step: inspect related T3-Setup work, run one lightweight capability/docs check, and only then
-decide whether a smallest opt-in reversible integration is supported. Do not touch RailRiders or
-live services. Record proven, untested and blocked capabilities in the session notes.
+Next step: owner approval and an official T3/API bridge are required before any adapter work. If
+that becomes available, implement only the separately authenticated, opt-in, allowlisted session
+adapter described in the feasibility note; otherwise keep the current T3 child-thread workflow.
 
 Earlier: The branch is based on b35acd4 (origin/main); no files were changed in this handoff.
 
