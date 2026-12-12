@@ -104,7 +104,7 @@ class SetupTest(unittest.TestCase):
         path = self.home / "custom-codex/config.toml"
         self.env["CODEX_HOME"] = str(path.parent)
         path.parent.mkdir()
-        existing = '# Keep these settings\n"service_tier" = "fast"\nmodel = "gpt-6.2-astra"\n[features]\nfast_mode = true\n'
+        existing = '# Keep these settings\n"service_tier" = "fast"\nmodel = "gpt-6.3-astra"\n[features]\nfast_mode = true\n'
         path.write_text(existing)
         for _ in range(2):
             self.run_setup("codex-defaults", "write")
@@ -118,7 +118,7 @@ class SetupTest(unittest.TestCase):
         path.write_text(old)
         self.run_setup("codex-defaults", "write")
         self.assertEqual(path.read_text(), old.replace("gpt-6-luna", "gpt-5.6-luna"))
-        for model in ("gpt-6.2-sol", "gpt-6.2-astra"):  # explicit other choices stay
+        for model in ("gpt-6.2-sol", "gpt-6.3-astra"):  # explicit other choices stay
             path.write_text(old.replace("gpt-6-luna", model))
             self.run_setup("codex-defaults", "write")
             self.assertEqual(path.read_text(), old.replace("gpt-6-luna", model))
