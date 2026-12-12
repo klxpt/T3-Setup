@@ -1,5 +1,16 @@
 # Progress
 
+## 2026-12-12 handoff
+
+- [~] Investigate a supported, opt-in T3 coordinator integration for hosted OpenAI Codex Cloud workers.
+- [ ] Run the lightweight feasibility check and verify official docs against actual callable T3 tools.
+- [ ] Implement only the smallest supported reversible integration, or document the precise blocker and fallback.
+- [ ] Run focused checks, update handover, and commit/push the result.
+
+Decision made while owner was away: none. Codex stopped before investigation after a quota handoff.
+
+Session log: 2026-12-12 21:37 — read project rules and Ponytail instructions; no source or test edits.
+
 ## Milestones
 
 - [x] Inventory the active T3 components and capture portable defaults.

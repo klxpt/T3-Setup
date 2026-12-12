@@ -1,5 +1,17 @@
 # Handover
 
+Last updated: 2026-12-12 21:37 · Branch: t3/codex-cloud-coordination · No implementation changes
+
+Current state: The requested feasibility investigation has not started beyond reading the project
+rules and Ponytail instructions. Codex reached its usage handoff threshold before the lightweight
+OpenAI/T3 capability check. Continue in the same thread with Claude Sonnet 5.5.
+
+Next step: inspect related T3-Setup work, run one lightweight capability/docs check, and only then
+decide whether a smallest opt-in reversible integration is supported. Do not touch RailRiders or
+live services. Record proven, untested and blocked capabilities in the session notes.
+
+Earlier: The branch is based on b35acd4 (origin/main); no files were changed in this handoff.
+
 Last updated: 2026-12-10 · Branch: selective-sonnet-delegation · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
 
 Sonnet 5.5 now implements and tests a small single-context fix directly and counts as a code author for review. Luna coordinates, and both models still delegate independent milestone outcomes. The [matched trial](WORKFLOW-REVIEW.md#matched-installer-trial--10-december-2026) explains the trade-off behind the change.
