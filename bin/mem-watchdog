@@ -147,6 +147,14 @@ def _clean_dir(fd, now, uid, age, removed, lstat):
                     pass
 
 
+_REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+
+
+def _is_reparse(st):
+    """NTFS junctions are reparse points that is_symlink() misses; never descend into or delete them."""
+    return bool(getattr(st, "st_file_attributes", 0) & _REPARSE)
+
+
 def _clean_dir_win(path, now, age, removed, lstat):
     """Windows fallback: scandir without following symlinks."""
     try:
@@ -160,7 +168,7 @@ def _clean_dir_win(path, now, age, removed, lstat):
             st = lstat(entry.path, follow_symlinks=False)
         except OSError:
             continue
-        if stat.S_ISLNK(st.st_mode):
+        if stat.S_ISLNK(st.st_mode) or _is_reparse(st):
             continue
         if stat.S_ISREG(st.st_mode):
             if now - max(st.st_atime, st.st_mtime) > age:
@@ -194,7 +202,7 @@ def _clean_tmp_win(tmp, now, age=None, lstat=os.stat):
             st = lstat(entry.path, follow_symlinks=False)
         except OSError:
             continue
-        if stat.S_ISLNK(st.st_mode):
+        if stat.S_ISLNK(st.st_mode) or _is_reparse(st):
             continue
         rules = DIR_RULES if stat.S_ISDIR(st.st_mode) else FILE_RULES if stat.S_ISREG(st.st_mode) else []
         limit = next((a for pat, a in rules if fnmatch.fnmatchcase(name, pat)), None)
@@ -759,6 +767,22 @@ def self_test():
                 self.assertTrue((tmp / "other/f").exists())
                 if has_symlink:
                     self.assertTrue((tmp / "tsx-link").is_symlink())
+
+        def test_windows_clean_tmp_skips_reparse_points_mocked(self):
+            with tempfile.TemporaryDirectory() as d:
+                tmp, now = Path(d), time.time()
+                tree(tmp, ["claude-j/f", "tsx-1/j/f", "tsx-1/old"])
+                def lstat(path, follow_symlinks=True):   # Linux cannot make junctions: flag them by name
+                    st = os.stat(path)
+                    attrs = _REPARSE if Path(path).name in ("claude-j", "j") else 0
+                    return types.SimpleNamespace(st_mode=st.st_mode, st_atime=st.st_atime, st_mtime=st.st_mtime,
+                                                 st_file_attributes=attrs)
+                with mock.patch("os.name", "nt"):
+                    removed = clean_tmp(tmp, now, 0, lstat=lstat)
+                self.assertEqual(removed, ["old"])
+                self.assertTrue((tmp / "claude-j/f").exists())   # top-level junction not entered
+                self.assertTrue((tmp / "tsx-1/j/f").exists())    # nested junction not entered or removed
+                self.assertFalse((tmp / "tsx-1/old").exists())
 
         def test_windows_meminfo_and_tmp_fraction_mocked(self):
             class FakeKernel32:

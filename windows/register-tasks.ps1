@@ -60,8 +60,9 @@ $usageCmd = Join-Path $BinDir 'agent-usage'
 
 $pythonw = $null
 $exe = $null
-if (Get-Command py -ErrorAction SilentlyContinue) { $exe = & py -3 -c 'import sys;print(sys.executable)' 2>$null | Select-Object -First 1 }
-if (-not $exe -and (Get-Command python -ErrorAction SilentlyContinue)) { $exe = & python -c 'import sys;print(sys.executable)' 2>$null | Select-Object -First 1 }
+# PS 5.1 turns any native stderr under 2>$null into a terminating error with Stop, so catch it.
+if (Get-Command py -ErrorAction SilentlyContinue) { try { $exe = & py -3 -c 'import sys;print(sys.executable)' 2>$null | Select-Object -First 1 } catch { $exe = $null } }
+if (-not $exe -and (Get-Command python -ErrorAction SilentlyContinue)) { try { $exe = & python -c 'import sys;print(sys.executable)' 2>$null | Select-Object -First 1 } catch { $exe = $null } }
 if ($exe) {
     $candidate = Join-Path (Split-Path -Parent $exe) 'pythonw.exe'
     if (Test-Path -LiteralPath $candidate) { $pythonw = $candidate }

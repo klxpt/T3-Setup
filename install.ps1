@@ -97,10 +97,12 @@ function Test-Command {
 function Invoke-Timeout {
     # Run a non-interactive probe in a child job so a CLI waiting on input cannot hang the installer.
     param([scriptblock]$Block, [int]$Seconds = 90)
-    $job = Start-Job -ScriptBlock $Block
+    # The job starts in a different directory, so pass the caller's and rebuild the block from text (callers use no outer variables).
+    $job = Start-Job -ScriptBlock { param($dir, $code) Set-Location $dir; & ([scriptblock]::Create($code)) } -ArgumentList $PWD.Path, $Block.ToString()
     try {
         if (Wait-Job $job -Timeout $Seconds) { return Receive-Job $job }
         Write-Warning "Timed out after ${Seconds}s: $($Block.ToString().Trim())"
+        Stop-Job $job -ErrorAction SilentlyContinue
     }
     finally { Remove-Job $job -Force -ErrorAction SilentlyContinue }
 }
@@ -305,7 +307,8 @@ try {
         if (Test-Command 'npm') {
             Write-Say 'Install OpenCode'
             & npm install -g '@opencode/cli'
-            $npmBin = (& npm prefix -g 2>$null | Select-Object -First 1)
+            # PS 5.1 turns any native stderr under 2>$null into a terminating error with Stop.
+            try { $npmBin = (& npm prefix -g 2>$null | Select-Object -First 1) } catch { $npmBin = $null }
             if ($npmBin -and (($env:Path -split ';') -notcontains $npmBin)) { $env:Path = "$npmBin;$env:Path" }
         }
         if (-not (Test-Command 'opencode')) {
@@ -313,7 +316,7 @@ try {
         }
     }
     if ((Test-Selected 'opencode') -and (Test-Command 'opencode')) {
-        $ocVerOut = & opencode --version 2>$null
+        try { $ocVerOut = & opencode --version 2>$null } catch { $ocVerOut = $null }
         if ($LASTEXITCODE -eq 0 -and "$ocVerOut" -match '(\d+)') {
             $major = [int]$Matches[1]
             if ($major -lt 2) {

@@ -80,7 +80,9 @@ def defaults(config, additions):
 
 def hook(config, command, group):
     entries = config.setdefault("hooks", {}).setdefault("PostToolUse", [])
-    if not any(command in item.get("command", "") for entry in entries for item in entry["hooks"]):
+    # Windows writes agent-usage.cmd, possibly quoted; match that spelling too.
+    pattern = command.replace("agent-usage", r'agent-usage(?:\.cmd)?["\\]*')
+    if not any(re.search(pattern, item.get("command", "")) for entry in entries for item in entry["hooks"]):
         entries.append(group)
 
 

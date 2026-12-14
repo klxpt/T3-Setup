@@ -302,6 +302,30 @@ class WindowsPortTest(unittest.TestCase):
                 self.assertIn("statusLine", cfg)
                 self.assertNotIn("'", cfg["statusLine"]["command"])
 
+    def test_windows_hook_is_not_duplicated_on_reinstall(self):
+        with tempfile.TemporaryDirectory(prefix="t3 win ") as d:
+            home = Path(d)
+            setup = self._load("t3_setup_win_hook", "config/setup.py")
+            def fake_write(path, contents):
+                p = os.path.join(d, *path.relative_to(home).parts)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w") as fh:
+                    fh.write(contents)
+            with mock.patch.object(setup, "HOME", home), \
+                 mock.patch.object(setup, "AGENT", home / ".local/bin/agent-usage.cmd"), \
+                 mock.patch.object(setup, "Path", PosixPath), \
+                 mock.patch.object(setup, "write", side_effect=fake_write), \
+                 mock.patch("os.name", "nt"):
+                for _ in range(2):
+                    setup.claude(".claude-max", ["agent-usage"])
+                    setup.codex()
+                for rel, name in ((".claude-max/settings.json", "claude"), (".codex/hooks.json", "codex")):
+                    entries = json.loads((home / rel).read_text())["hooks"]["PostToolUse"]
+                    commands = [item["command"] for entry in entries for item in entry["hooks"]
+                                if "agent-usage" in item["command"]]
+                    self.assertEqual(len(commands), 1, rel)
+                    self.assertIn(f'agent-usage.cmd" --hook {name}', commands[0])
+
     def test_windows_agent_usage_t3_running_and_lock(self):
         au = self._load("t3_agent_usage_win", "bin/agent-usage")
         with mock.patch("os.name", "nt"):

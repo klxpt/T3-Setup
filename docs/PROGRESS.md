@@ -7,7 +7,7 @@
 - [ ] Verify on a freshly provisioned OCI host.
 - [x] Add an opt-in scratch cleanup pilot and verify it against temporary task fixtures.
 - [~] Add the /tmp cleaner and memory watchdog (hardened; awaiting independent re-review and reinstall).
-- [~] Add native Windows port (`install.ps1`, `check.ps1`, Task Scheduler, Python portability, `docs/WINDOWS-SETUP.md`; Linux CI/mocked tests pass, awaiting Windows host verification and independent review).
+- [x] Add native Windows port (`install.ps1`, `check.ps1`, Task Scheduler, Python portability, `docs/WINDOWS-SETUP.md`; owner-verified 2026-12-14 with the later fixes: pythonw windowless tasks, OpenCode via npm, hook/regex fixes).
 
 ## Decisions
 - 2026-12-14 · Build a full native Windows port with PowerShell 5.1+ (`install.ps1`, `check.ps1`, Task Scheduler) and stdlib Python portability; do not start T3 Code or watchdogs on Windows startup/logon, only run watchdogs while T3 Code is running (`--if-t3-running`) (owner, 2026-12-14).
@@ -38,6 +38,7 @@
 ## Open questions
 
 - Will the new tenancy have the larger 4 OCPU and 24 GB allocation?
+- Windows port: independent cross-family review pending; Opus review 2026-12-14 findings being fixed (hook dedupe, junction-safe temp cleaner, PS 5.1 stderr, docs).
 
 ## Session log
 - 2026-12-10 · Added the Sonnet small-fix exception to generated global rules, regression checks and routing guidance after the [matched installer trial](WORKFLOW-REVIEW.md#matched-installer-trial--10-december-2026).

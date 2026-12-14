@@ -1,6 +1,6 @@
 # Set up T3 Code on a Windows machine
 
-This is the Windows counterpart to [VPS-SETUP.md](VPS-SETUP.md): a local Windows 10/11 PC instead of an Ubuntu VM. It installs the same managed config in `config/` with PowerShell 5.1+ scripts. The parts that touch Windows Task Scheduler and `check.ps1` are still unverified on a real Windows PC — see [section 5](#5-status-not-yet-verified-on-windows).
+This is the Windows counterpart to [VPS-SETUP.md](VPS-SETUP.md): a local Windows 10/11 PC instead of an Ubuntu VM. It installs the same managed config in `config/` with PowerShell 5.1+ scripts. It was verified on the owner's Windows PC on 2026-12-14: `install.ps1` and `check.ps1` all pass — see [section 5](#5-status-verified-on-windows).
 
 ## 1. Prerequisites
 
@@ -50,17 +50,17 @@ The default install includes T3 Code, TeamClaude, the three Claude folders, Code
 
 `-NoLogin` skips any interactive sign-in so you can log in yourself in section 4. Re-running the installer preserves existing settings and login data. Finish any running T3 turn before re-running it, since a settings or PATH change may need T3 Code restarted.
 
-T3 Code generates its version-specific service config, and the installer adds the provider binaries to your user PATH. Open a new PowerShell window after the install so PATH takes effect.
+T3 Code generates its version-specific service config. The installer adds `%USERPROFILE%\.local\bin` to your user PATH permanently. Other binary folders, such as the npm global folder and `%USERPROFILE%\.opencode\bin`, are added for the installer's current process only. Open a new PowerShell window after the install, and again after installing npm tools, so PATH takes effect.
 
 ## 3. Watchdogs on Windows
 
-The three systemd timers from the Linux install become scheduled tasks in the `\T3-Setup\` folder in Windows Task Scheduler:
+The installer registers three scheduled tasks in the `\T3-Setup\` folder of Windows Task Scheduler, as the Windows counterparts of the Linux timers. Each runs on a repeating schedule with `--if-t3-running`, so it exits without acting unless T3 Code is currently running:
 
-- `mem-watchdog` — warns when temp space runs low
-- `t3-tmp-clean` — clears stale T3 temp files
-- `agent-usage-watchdog` — refreshes agent-usage data
+- `mem-watchdog` (every minute) watches memory and temp usage and cleans old agent temp files. At the EMERGENCY level it also terminates leftover agent helper processes. **This is the only task that can kill processes.**
+- `t3-tmp-clean` (hourly) removes old agent temp files only. It never kills processes.
+- `agent-usage-watchdog` (every 2 minutes) finds T3 threads that stopped on a usage limit and sends them a message or starts a replacement thread on the next provider.
 
-They run on a periodic schedule. There is **no Windows startup or logon trigger** — nothing runs them at boot or when you sign in — and each task is invoked with `--if-t3-running`, so it exits without acting unless T3 Code is currently running. Neither T3 Code nor TeamClaude is registered to start at boot; start T3 Code yourself when you want it.
+There is **no Windows startup or logon trigger** — nothing runs them at boot or when you sign in. Neither T3 Code nor TeamClaude is registered to start at boot; start T3 Code yourself when you want it.
 
 Inspect the tasks from PowerShell or open `taskschd.msc` and look under **Task Scheduler Library → T3-Setup**.
 
@@ -105,7 +105,7 @@ cd $env:USERPROFILE
 agy
 ```
 
-**OpenCode.** Free models need no paid subscription. For OpenCode Go, subscribe in the [OpenCode console](https://opencode.ai/console), copy the issued API key, select **OpenCode Go** in the login picker and paste it at the prompt.
+**OpenCode.** The installer installs OpenCode 2 with `npm install -g @opencode/cli` when it is missing, so Node.js must be installed first. It also calls the real `claude` binary, not the `teamclaude` alias from `$PROFILE`, because the alias refuses to run while the proxy is down. Free models need no paid subscription. For OpenCode Go, subscribe in the [OpenCode console](https://opencode.ai/console), copy the issued API key, select **OpenCode Go** in the login picker and paste it at the prompt.
 
 ```powershell
 opencode auth login
@@ -120,6 +120,6 @@ gh auth setup-git
 gh auth status
 ```
 
-## 5. Status: not yet verified on Windows
+## 5. Status: verified on Windows
 
-The Windows port was written on this Linux VPS, with no Windows host to test on. Task Scheduler registration and `check.ps1` in particular have **not** been run on a Windows PC yet. After the first install on your machine, run `.\check.ps1` and paste back its output, and confirm the three tasks under `\T3-Setup\` stay dormant while T3 Code is closed. Until then, treat the scheduled-task behaviour as provisional.
+Verified on the owner's Windows PC on 2026-12-14: `install.ps1` and `.\check.ps1` all pass. Fixes from that run are included: windowless watchdog tasks via `pythonw.exe`, OpenCode 2 installed via npm, hook regexes that accept `agent-usage.cmd`, the real `claude` binary, and SKIP for disabled providers.
