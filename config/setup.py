@@ -61,10 +61,14 @@ def write(path, contents):
         temporary = Path(file.name)
         try:
             file.write(contents)
-            file.flush()
-            temporary.replace(path)
-        finally:
+        except BaseException:
+            file.close()
             temporary.unlink(missing_ok=True)
+            raise
+    try:
+        temporary.replace(path)  # after close: Windows can't replace an open file
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def defaults(config, additions):
