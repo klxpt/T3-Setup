@@ -521,6 +521,7 @@ def self_test():
             self.assertEqual(classify(parse_meminfo(MI(8000)), 0.71), "WARN")
             self.assertEqual(classify(parse_meminfo(MI(8000)), 0.69), "OK")
 
+        @unittest.skipIf(os.name == "nt", "POSIX symlink/uid/dir_fd test")
         def test_rule_ages_and_patterns(self):
             with tempfile.TemporaryDirectory() as d:
                 tmp, now = Path(d), time.time()
@@ -544,6 +545,7 @@ def self_test():
                     "rr-2.zip", "tsx-1", "tsx-2", "tsx-3", "tsx-3/read", "tsx-link"]))
                 self.assertTrue(Path("/etc/passwd").exists())
 
+        @unittest.skipIf(os.name == "nt", "POSIX uid ownership test")
         def test_mixed_ownership(self):
             with tempfile.TemporaryDirectory() as d:
                 tmp = Path(d)
@@ -564,6 +566,7 @@ def self_test():
                                                     "tsx-foreign/own"]))
                 self.assertEqual(clean_tmp(tmp, time.time(), uid + 1), [])  # nothing is the other uid's to delete
 
+        @unittest.skipIf(os.name == "nt", "POSIX dir_fd/fifo/unix-socket test")
         def test_harsh_race_safety(self):
             with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as outside:
                 tmp, out = Path(d), Path(outside)
@@ -631,9 +634,11 @@ def self_test():
                      P(30, M, "docker compose up"), P(31, M, "/usr/libexec/docker/cli-plugins/docker-compose compose up"),
                      P(32, M, "t3code serve --opencode"), P(33, M, "claude --output-format stream-json postgres: x"),
                      P(34, M, "vim notes"), P(os.getpid(), 1, "opencode serve")]
-            self.assertEqual(sorted(v["pid"] for v in select_victims(procs, uid, os.getpid())), [10, 11, 12, 13])
-            self.assertEqual(select_victims(procs, uid, os.getpid())[0]["reapers"], {1, M})
+            with mock.patch("os.name", "posix"):
+                self.assertEqual(sorted(v["pid"] for v in select_victims(procs, uid, os.getpid())), [10, 11, 12, 13])
+                self.assertEqual(select_victims(procs, uid, os.getpid())[0]["reapers"], {1, M})
 
+        @unittest.skipIf(not hasattr(os, "pidfd_open"), "pidfd_open not available")
         def test_exited_on_real_pidfd(self):
             child = subprocess.Popen(["sleep", "0.3"])                 # exits on its own; no signals sent
             fd = os.pidfd_open(child.pid)
@@ -644,6 +649,7 @@ def self_test():
             finally:
                 os.close(fd)
 
+        @unittest.skipIf(not hasattr(os, "sysconf"), "POSIX /proc test")
         def test_recheck_detects_pid_reuse(self):
             with tempfile.TemporaryDirectory() as d:
                 proc = Path(d)
@@ -681,7 +687,7 @@ def self_test():
             stop([V(1), V(2), V(3), V(4)], lambda v: ok[v["pid"]], pidfd_open=pidfd_open, send=send,
                  kill=lambda *a: self.fail("os.kill used"), sleep=lambda s: None, exited=lambda fd: fd in gone,
                  close=closed.append)
-            self.assertEqual(sent, [(1, signal.SIGTERM), (2, signal.SIGTERM), (2, signal.SIGKILL)])
+            self.assertEqual(sent, [(1, _SIGTERM), (2, _SIGTERM), (2, _SIGKILL)])
             self.assertEqual(sorted(closed), [101, 102, 104])
 
         def test_stop_fallback_rechecks_before_each_signal(self):
@@ -691,7 +697,7 @@ def self_test():
             still = lambda v: v["pid"] == 1 or bool(seq2 and seq2.pop())
             stop([{"pid": 1, "comm": "a"}, {"pid": 2, "comm": "b"}], still, pidfd_open=nopidfd, send=lambda *a: None,
                  kill=lambda pid, sig: sent.append((pid, sig)), sleep=lambda s: None)
-            self.assertEqual(sent, [(1, signal.SIGTERM), (2, signal.SIGTERM), (1, signal.SIGKILL)])
+            self.assertEqual(sent, [(1, _SIGTERM), (2, _SIGTERM), (1, _SIGKILL)])
 
         def test_check_levels_and_rate_limit(self):
             runs, rc = [], [0]
@@ -734,13 +740,19 @@ def self_test():
             with tempfile.TemporaryDirectory() as d:
                 tmp, now = Path(d), time.time()
                 tree(tmp, ["claude-x/f", "tsx-1/f", "rr-1/f", "other/f"])
-                os.symlink(tmp / "other", tmp / "tsx-link")
+                has_symlink = False
+                try:
+                    os.symlink(tmp / "other", tmp / "tsx-link")
+                    has_symlink = True
+                except OSError:
+                    pass
                 with mock.patch("os.name", "nt"):
                     removed = clean_tmp(tmp, now, 0)
                 self.assertEqual(sorted(removed), ["f", "f"])
                 self.assertTrue((tmp / "rr-1/f").exists())
                 self.assertTrue((tmp / "other/f").exists())
-                self.assertTrue((tmp / "tsx-link").is_symlink())
+                if has_symlink:
+                    self.assertTrue((tmp / "tsx-link").is_symlink())
 
         def test_windows_meminfo_and_tmp_fraction_mocked(self):
             class FakeKernel32:
