@@ -302,7 +302,9 @@ try {
     }
     if ((Test-Selected 'serena') -and -not (Test-Command 'uvx')) {
         Write-Say 'Install uv / uvx'
-        Invoke-Expression (Invoke-RestMethod -Uri 'https://astral.sh/uv/install.ps1')
+        $uvInstaller = Join-Path $TmpDir 'uv-install.ps1'
+        Invoke-RestMethod -Uri 'https://astral.sh/uv/install.ps1' -OutFile $uvInstaller
+        & $uvInstaller
     }
 
     # Configure agent-usage and Task Scheduler watchdogs
