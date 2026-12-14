@@ -297,7 +297,16 @@ try {
         Write-Warning 'agy CLI not found on PATH. Install Antigravity CLI for Windows if needed.'
     }
     if ((Test-Selected 'opencode') -and -not (Test-Command 'opencode')) {
-        Write-Warning 'opencode CLI not found on PATH. Install OpenCode for Windows if needed.'
+        # OpenCode 2 has no Windows package-manager or installer-script path; npm is the supported one.
+        if (Test-Command 'npm') {
+            Write-Say 'Install OpenCode'
+            & npm install -g '@opencode/cli'
+            $npmBin = (& npm prefix -g 2>$null | Select-Object -First 1)
+            if ($npmBin -and (($env:Path -split ';') -notcontains $npmBin)) { $env:Path = "$npmBin;$env:Path" }
+        }
+        if (-not (Test-Command 'opencode')) {
+            Write-Warning 'opencode CLI not found. Install Node.js, then run: npm install -g @opencode/cli (open a new terminal afterwards)'
+        }
     }
     if ((Test-Selected 'opencode') -and (Test-Command 'opencode')) {
         $ocVerOut = & opencode --version 2>$null
