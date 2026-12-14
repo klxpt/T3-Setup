@@ -118,3 +118,5 @@ Global rules now carry a **Token economy** section: no play-by-play status messa
 At this point Codex changed from Astra to **GPT-6.2 Sol** at `medium` effort to slow weekly usage. The global Model tiers section assigned research, data and logs to cheaper helpers. `docs/MEMORY.md` records the cost and usage reasoning.
 
 Global rules now include a **Thinking** section (structured, concise reasoning; lowest token spend that still works) and default reasoning effort is one notch lower (Claude/Antigravity/Codex `medium`, OpenCode `t3:default`).
+
+2026-12-14 TeamClaude status check pending. Codex quota handoff before any service action. See docs/prompts/teamclaude-status-20261214.md.
