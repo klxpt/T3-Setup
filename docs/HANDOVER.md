@@ -1,6 +1,15 @@
 # Handover
 
-Last updated: 2026-12-10 · Branch: selective-sonnet-delegation · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
+Last updated: 2026-12-14 · Branch: t3/windows-local-workflow · Windows port ready for owner testing on Windows
+
+Added a native Windows port of T3-Setup:
+- `install.ps1`, `check.ps1`, and `windows/register-tasks.ps1` (PowerShell 5.1+ compatible) mirroring `install.sh`, `check.sh`, and the watchdog timers via Windows Task Scheduler (`\T3-Setup\mem-watchdog`, `\T3-Setup\t3-tmp-clean`, `\T3-Setup\agent-usage-watchdog`). Per owner request, nothing starts at Windows startup/logon: tasks use repeating time triggers without `AtStartup`/`AtLogon`/`StartWhenAvailable` and pass `--if-t3-running` so watchdogs exit immediately unless T3 Code is running.
+- Python portability (`os.name == "nt"`) in `bin/agent-usage` (`msvcrt.locking`, `t3_running()`, `--if-t3-running`), `bin/mem-watchdog` (`GlobalMemoryStatusEx`, `tempfile.gettempdir()`, `os.scandir` temp cleaning, `Win32_Process` listing, `--if-t3-running`), `bin/task-scratch` (Linux-only guard), and `config/setup.py` (`agent-usage.cmd` + `list2cmdline` quoting), with Windows-mocked tests in `tests/setup.py` and `bin/mem-watchdog`.
+- `docs/WINDOWS-SETUP.md`: Windows setup and login walkthrough.
+- **Unverified on Windows:** `install.ps1`, `check.ps1`, `windows/register-tasks.ps1`, and live Windows runtime behavior (Task Scheduler, `tasklist`, `GlobalMemoryStatusEx`) have not been run on a Windows host yet; ask the owner for `.\check.ps1` output.
+- **Independent review:** pending (`agent-usage --route review --skip antigravity --not gemini` had no open non-author slot: `claude` 95%, `codex` 92%).
+
+Earlier: 2026-12-10 · Branch: selective-sonnet-delegation · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
 
 Sonnet 5.5 now implements and tests a small single-context fix directly and counts as a code author for review. Luna coordinates, and both models still delegate independent milestone outcomes. The [matched trial](WORKFLOW-REVIEW.md#matched-installer-trial--10-december-2026) explains the trade-off behind the change.
 

@@ -7,8 +7,10 @@
 - [ ] Verify on a freshly provisioned OCI host.
 - [x] Add an opt-in scratch cleanup pilot and verify it against temporary task fixtures.
 - [~] Add the /tmp cleaner and memory watchdog (hardened; awaiting independent re-review and reinstall).
+- [~] Add native Windows port (`install.ps1`, `check.ps1`, Task Scheduler, Python portability, `docs/WINDOWS-SETUP.md`; Linux CI/mocked tests pass, awaiting Windows host verification and independent review).
 
 ## Decisions
+- 2026-12-14 · Build a full native Windows port with PowerShell 5.1+ (`install.ps1`, `check.ps1`, Task Scheduler) and stdlib Python portability; do not start T3 Code or watchdogs on Windows startup/logon, only run watchdogs while T3 Code is running (`--if-t3-running`) (owner, 2026-12-14).
 - 2026-12-10 · Supersede the blanket December 9 implementation rule for Sonnet 5.5 main threads. They own small single-context fixes through testing, followed by independent review. Other main models coordinate by default. Reuse workers for corrections and reserve nested helpers for separable work with a latency or allowance benefit (owner, 2026-12-10).
 - 2026-12-10 · Keep Go rather than upgrade to Go Plus for now; reassess if the weekly cap blocks work again in 2 of the next 3 weeks. Use Nemotron free only as the last `small`/`research` tier for public or synthetic inputs (owner, 2026-12-10).
 - 2026-12-09 · Prefer routine build models, explicitly escalate hard work (including Astra), reserve Neon for hard builds and advice, and require an independent final review of integrated code. Supersedes earlier build and review defaults (owner, 2026-12-09).
