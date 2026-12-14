@@ -317,7 +317,7 @@ foreach ($dir in @('.claude', '.claude-max', '.claude-pro')) {
         if ($hasUsage -and (Test-Integration "hook-$dir")) {
             Invoke-Check "~/$dir handoff hook" {
                 (Test-Path -LiteralPath $settingsPath) -and
-                ((Get-Content -LiteralPath $settingsPath -Raw) -match 'agent-usage --hook claude')
+                ((Get-Content -LiteralPath $settingsPath -Raw) -match 'agent-usage(\.cmd)?[\\"]*\s+--hook claude')
             }
         }
         if ((Test-Installed 'teamclaude' 'teamclaude') -and (Test-Integration "proxy-$dir")) {
@@ -346,10 +346,13 @@ foreach ($dir in @('.claude', '.claude-max', '.claude-pro')) {
         }
         Invoke-Check "~/$dir Ponytail installed once" { $pluginCount -eq 1 }
         if ($part -eq 'claude-max') {
-            Invoke-Check "~/$dir status line setting" {
-                (Test-Path -LiteralPath $settingsPath) -and
-                ((Get-Content -LiteralPath $settingsPath -Raw) -match 'ponytail-statusline\.sh')
+            if (Test-Command 'bash') {
+                Invoke-Check "~/$dir status line setting" {
+                    (Test-Path -LiteralPath $settingsPath) -and
+                    ((Get-Content -LiteralPath $settingsPath -Raw) -match 'ponytail-statusline\.sh')
+                }
             }
+            else { Write-Skip "~/$dir status line (needs bash)" }
             $slScript = Join-Path (Join-Path $HomeDir $dir) 'ponytail-statusline.sh'
             Invoke-Check "~/$dir status line script" { Test-Path -LiteralPath $slScript }
         }
@@ -368,7 +371,7 @@ if (Test-Installed 'codex' 'codex') {
         $hooksJson = Join-Path $CodexHome 'hooks.json'
         Invoke-Check 'Codex handoff hook' {
             (Test-Path -LiteralPath $hooksJson) -and
-            ((Get-Content -LiteralPath $hooksJson -Raw) -match 'agent-usage --hook codex')
+            ((Get-Content -LiteralPath $hooksJson -Raw) -match 'agent-usage(\.cmd)?[\\"]*\s+--hook codex')
         }
         $codexToml = Join-Path $CodexHome 'config.toml'
         $hookTrustDir = Join-Path $CodexHome '.hook-trust'
