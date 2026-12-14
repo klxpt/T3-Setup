@@ -17,6 +17,10 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# Bypass the teamclaude alias from $PROFILE: it refuses to run while the proxy is down.
+$script:RealClaude = Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($script:RealClaude) { function claude { & $script:RealClaude.Source @args } }
+
 $Here = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Definition }
 $HomeDir = $env:USERPROFILE
 $BinDir = Join-Path $HomeDir '.local\bin'
