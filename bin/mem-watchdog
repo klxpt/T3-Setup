@@ -34,6 +34,7 @@ KILL_GRACE = 10
 PROTECTED = {"t3", "t3code", "teamclaude", "mem-watchdog", "agent-usage", "sshd", "dockerd", "docker",
              "docker-compose", "containerd", "containerd-shim", "postgres", "postmaster", "next-server",
              "systemd"}
+T3_CGROUP_PATTERNS = ("t3code.service", "app-t3code*.slice", "t3code-*.scope")
 TMP = Path(tempfile.gettempdir()) if os.name == "nt" else Path("/tmp")
 STATE_DIR = Path.home() / ".local/state/mem-watchdog"
 _SIGTERM = signal.SIGTERM
@@ -271,11 +272,15 @@ def read_proc(pid, proc="/proc", uptime=None):
         f = st[st.rindex(")") + 2:].split()
         argv = [a.decode(errors="replace") for a in (base / "cmdline").read_bytes().split(b"\0") if a]
         uid = int(re.search(r"^Uid:\s+(\d+)", (base / "status").read_text(), re.M).group(1))
+        try:
+            cgroup = (base / "cgroup").read_text()
+        except (OSError, UnicodeError):
+            cgroup = None  # missing/unreadable: fail closed in protected()
         if uptime is None:
             uptime = float(Path(proc, "uptime").read_text().split()[0])
         return {"pid": int(pid), "ppid": int(f[1]), "uid": uid, "start": int(f[19]),
                 "age": uptime - int(f[19]) / os.sysconf("SC_CLK_TCK"), "rss": int(f[21]) * os.sysconf("SC_PAGE_SIZE"),
-                "comm": st[st.index("(") + 1:st.rindex(")")], "argv": argv}
+                "comm": st[st.index("(") + 1:st.rindex(")")], "argv": argv, "cgroup": cgroup}
     except (OSError, ValueError, AttributeError, IndexError):
         return None
 
@@ -373,9 +378,24 @@ def helper_kind(argv):
     return None
 
 
+def cgroup_protected(text):
+    """True for T3 service/slice/scope path components (including descendants), or missing/malformed cgroup."""
+    if not text:
+        return True
+    for line in text.splitlines():
+        parts = line.split(":", 2)
+        if len(parts) != 3:
+            return True
+        if any(fnmatch.fnmatchcase(c, pat)
+               for c in parts[2].strip("/").split("/") if c
+               for pat in T3_CGROUP_PATTERNS):
+            return True
+    return False
+
+
 def protected(p):
     names = {_prog_name(p["comm"])} | {_prog_name(t.rstrip(":")) for a in p["argv"] for t in a.split()}
-    return bool(names & PROTECTED)
+    return bool(names & PROTECTED) or (os.name != "nt" and cgroup_protected(p.get("cgroup")))
 
 
 def reapers(procs, uid):
@@ -444,7 +464,7 @@ def stop(victims, still_ok, pidfd_open=getattr(os, "pidfd_open", None),
         sleep(1)
     for v, fd in sent:
         try:
-            if alive(v, fd):
+            if alive(v, fd) and (fd is None or still_ok(v)):
                 log(f"SIGKILL pid {v['pid']} ({v['comm']})")
                 send(fd, _SIGKILL) if fd is not None else kill(v["pid"], _SIGKILL)
         except OSError:
@@ -518,10 +538,10 @@ def self_test():
     def left(tmp):
         return sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*"))
 
-    def P(pid, ppid, argv, age=7200, u=uid, comm=None):
+    def P(pid, ppid, argv, age=7200, u=uid, comm=None, cg="0::/user.slice/user-1000.slice/user@1000.service/app.slice/other.scope\n"):
         argv = argv.split() if isinstance(argv, str) else argv
         return {"pid": pid, "ppid": ppid, "uid": u, "age": age, "rss": pid, "start": pid * 10,
-                "comm": comm or os.path.basename(argv[0])[:15], "argv": argv}
+                "comm": comm or os.path.basename(argv[0])[:15], "argv": argv, "cgroup": cg}
 
     class T(unittest.TestCase):
         def test_tiers(self):
@@ -652,6 +672,32 @@ def self_test():
                 self.assertEqual(sorted(v["pid"] for v in select_victims(procs, uid, os.getpid())), [10, 11, 12, 13])
                 self.assertEqual(select_victims(procs, uid, os.getpid())[0]["reapers"], {1, M})
 
+        def test_cgroup_protection(self):
+            protected_cg = [
+                "0::/system.slice/t3code.service\n",
+                "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-t3code-abc.slice\n",
+                "0::/user.slice/user-1000.slice/user@1000.service/app.slice/app-t3code-abc.slice/descendant\n",
+                "0::/system.slice/t3code-123.scope\n",
+                "0::/system.slice/t3code-123.scope/child\n",
+                "5:memory:/user.slice/app-t3code.slice\n",
+            ]
+            safe_cg = ["0::/user.slice/user-1000.slice/user@1000.service/app.slice/other.scope\n",
+                       "0::/system.slice/foo.service\n", "0::/\n", "5:cpu:/x\n4:memory:/y\n"]
+            for text in protected_cg:
+                self.assertTrue(cgroup_protected(text), text)
+            for text in safe_cg:
+                self.assertFalse(cgroup_protected(text), text)
+            for text in (None, "", "garbage"):
+                self.assertTrue(cgroup_protected(text), repr(text))
+            M = 500
+            procs = [P(1, 0, "/sbin/init"), P(M, 1, "/usr/lib/systemd/systemd --user --deserialize=13"),
+                     P(10, 1, "codex app-server"), P(40, M, "opencode serve", cg=protected_cg[0]),
+                     P(41, M, "serena start-mcp-server", cg=protected_cg[2]),
+                     P(42, M, "claude -p --output-format=stream-json", cg=protected_cg[3]),
+                     P(43, M, "codex app-server", cg=None), P(44, M, "opencode serve", cg="")]
+            with mock.patch("os.name", "posix"):
+                self.assertEqual([v["pid"] for v in select_victims(procs, uid, os.getpid())], [10])
+
         @unittest.skipIf(not hasattr(os, "pidfd_open"), "pidfd_open not available")
         def test_exited_on_real_pidfd(self):
             child = subprocess.Popen(["sleep", "0.3"])                 # exits on its own; no signals sent
@@ -667,16 +713,28 @@ def self_test():
         def test_recheck_detects_pid_reuse(self):
             with tempfile.TemporaryDirectory() as d:
                 proc = Path(d)
-                def fake(pid, start, ppid=1, argv=b"opencode\0serve\0", u=uid):
+                safe = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/other.scope\n"
+                def fake(pid, start, ppid=1, argv=b"opencode\0serve\0", u=uid, cg=safe):
                     (proc / str(pid)).mkdir(exist_ok=True)
                     rest = [ppid] + [0] * 17 + [start, 0, 7]          # fields 4..24: ppid .. starttime, vsize, rss
                     (proc / str(pid) / "stat").write_text(f"{pid} (opencode) S " + " ".join(map(str, rest)) + "\n")
                     (proc / str(pid) / "cmdline").write_bytes(argv)
                     (proc / str(pid) / "status").write_text(f"Name:\topencode\nUid:\t{u}\t{u}\t{u}\t{u}\n")
+                    (proc / str(pid) / "cgroup").write_text(cg)
                 (proc / "uptime").write_text("100000.0 1.0\n")
                 fake(42, 100)
                 v = dict(read_proc(42, proc), reapers={1})
                 self.assertTrue(recheck(v, uid, proc))
+                fake(42, 100, cg="0::/system.slice/t3code.service\n")  # moved into protected cgroup
+                self.assertFalse(recheck(v, uid, proc))
+                fake(42, 100)                                           # moved back out
+                self.assertTrue(recheck(v, uid, proc))
+                (proc / "42/cgroup").unlink()                           # missing cgroup: fail closed
+                self.assertFalse(recheck(v, uid, proc))
+                (proc / "42/cgroup").mkdir()                            # unreadable cgroup: fail closed
+                self.assertFalse(recheck(v, uid, proc))
+                (proc / "42/cgroup").rmdir()
+                fake(42, 100)
                 fake(42, 999)                                          # pid reused by a new process
                 self.assertFalse(recheck(v, uid, proc))
                 fake(42, 100, argv=b"vim\0x\0")                         # same start, no longer a helper
@@ -712,6 +770,48 @@ def self_test():
             stop([{"pid": 1, "comm": "a"}, {"pid": 2, "comm": "b"}], still, pidfd_open=nopidfd, send=lambda *a: None,
                  kill=lambda pid, sig: sent.append((pid, sig)), sleep=lambda s: None)
             self.assertEqual(sent, [(1, _SIGTERM), (2, _SIGTERM), (1, _SIGKILL)])
+
+        @unittest.skipIf(not hasattr(os, "sysconf"), "POSIX /proc test")
+        def test_stop_rechecks_cgroup_movement_between_signals(self):
+            for use_pidfd in (True, False):
+                with tempfile.TemporaryDirectory() as d:
+                    proc = Path(d)
+                    safe = "0::/user.slice/user-1000.slice/user@1000.service/app.slice/other.scope\n"
+                    def fake(cg):
+                        (proc / "42").mkdir(exist_ok=True)
+                        rest = [1] + [0] * 17 + [100, 0, 7]
+                        (proc / "42/stat").write_text("42 (opencode) S " + " ".join(map(str, rest)) + "\n")
+                        (proc / "42/cmdline").write_bytes(b"opencode\0serve\0")
+                        (proc / "42/status").write_text(f"Name:\topencode\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")
+                        (proc / "42/cgroup").write_text(cg)
+                    (proc / "uptime").write_text("100000.0 1.0\n")
+                    fake(safe)
+                    v = dict(read_proc(42, proc), reapers={1})
+                    sent, closed = [], []
+                    def signal(pid_or_fd, sig):
+                        sent.append(sig)
+                        if sig == _SIGTERM:
+                            fake("0::/system.slice/t3code.service\n")   # moved after SIGTERM
+                    if use_pidfd:
+                        def pidfd_open(pid):
+                            return 142
+                        def send(fd, sig):
+                            signal(fd, sig)
+                        kill = lambda *a: self.fail("os.kill used with pidfd")
+                        sleep = lambda s: None
+                        exited = lambda fd: False
+                    else:
+                        def pidfd_open(pid):
+                            raise OSError(38, "ENOSYS")
+                        send = lambda *a: None
+                        kill = signal
+                        sleep = lambda s: None
+                        def exited(fd):
+                            return False
+                    stop([v], lambda victim: recheck(victim, uid, proc), pidfd_open=pidfd_open, send=send,
+                         kill=kill, sleep=sleep, exited=exited, close=closed.append)
+                    self.assertEqual(sent, [_SIGTERM])
+                    self.assertEqual(closed if use_pidfd else [], [142] if use_pidfd else [])
 
         def test_check_levels_and_rate_limit(self):
             runs, rc = [], [0]

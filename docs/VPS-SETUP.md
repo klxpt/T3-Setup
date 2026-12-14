@@ -155,7 +155,7 @@ bash install.sh --no-login t3code codex serena ponytail agent-usage
 bash install.sh --no-login t3code claude-pro ponytail agent-usage
 ```
 
-T3 Code generates its version-specific service and the installer adds its provider PATH. Re-running the installer preserves existing settings and login data. If a running T3 service needs a settings change or a new PATH drop-in, the installer restarts it. Finish any running turns first.
+T3 Code generates its version-specific service and the installer adds its provider PATH. A new PATH drop-in takes effect on the next start. If settings need updating while T3 is running, finish active turns first. Use an independent SSH session during planned downtime to stop T3 and rerun setup. Stopping T3 disconnects T3 Connect and interrupts the agents it hosts.
 
 ## 5. Sign in to the providers you installed
 

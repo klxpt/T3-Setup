@@ -1,6 +1,11 @@
 # Handover
 
-Last updated: 2026-12-14 · Branch: fix/opencode-binary-path · No migrations
+Last updated: 2026-12-14 · Branch: fix/protect-t3-watchdog · No migrations
+
+The VPS stopped serving T3 Connect during repeated installer checks. The installer treated a missing PATH drop-in as a reason to stop the server hosting the installer. The final external run created the drop-in at 21:41:29 CET and started T3 at 21:41:30. Replaying with a fake systemctl reproduced the stop even with a clean settings probe. A manual memory watchdog run left the same T3 invocation active.
+The installer now leaves live T3 settings alone and defers PATH changes until the next start. The patched watchdog is installed. Three timer runs finished at 21:51:39, 21:52:49 and 21:53:59 CET with the same T3 invocation. The isolated installer tests, 18 watchdog tests, 22 setup tests and check.sh passed. Independent review is pending because the route had no eligible provider.
+
+Earlier: 2026-12-14 · OpenCode repair
 
 The Windows check passed while T3 rejected OpenCode. Reproduced on Linux by installing with no OpenCode on PATH and reinstalling with the CLI available. The old installer kept `binaryPath: null`. Close T3 on Windows, run `.\install.ps1 -NoLogin -Parts t3code,opencode`, then `.\check.ps1` and confirm OpenCode loads in T3.
 

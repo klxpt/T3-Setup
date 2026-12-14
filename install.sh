@@ -56,11 +56,7 @@ mkdir -p "$BIN" "$CFG/t3-setup"
 exec 9>"$CFG/t3-setup/install.lock"
 flock 9
 tmp="$(mktemp -d)"
-resume_t3=0
-cleanup() {
-  if [ "$resume_t3" = 1 ]; then systemctl --user start t3code; fi
-  rm -rf "$tmp"
-}
+cleanup() { rm -rf "$tmp"; }
 trap cleanup EXIT
 from_script() {
   local shell="$1" url="$2"; shift 2
@@ -170,23 +166,24 @@ fi
 if selected t3code; then
   say "Configure T3 Code"
   dropin="$UNITS/t3code.service.d/10-t3-setup-path.conf"
-  changed=0
-  [ -e "$dropin" ] || changed=1
-  if settings t3 probe "$T3_HOME" "${parts[@]}"; then
-    :
-  else
-    [ "$?" = 3 ] || exit 1
-    changed=1
-  fi
-  if [ "$changed" = 1 ]; then
-    if systemctl --user -q is-active t3code; then
-      systemctl --user stop t3code
-      resume_t3=1
-    fi
-    settings t3 write "$T3_HOME" "${parts[@]}"
+  t3_probe=0
+  settings t3 probe "$T3_HOME" "${parts[@]}" || t3_probe=$?
+  case "$t3_probe" in
+    0) ;;
+    3)
+      if systemctl --user -q is-active t3code; then
+        echo "T3 Code settings need updating, but T3 Code is running. No settings were changed. Close T3 Code, then rerun this installer from a terminal outside T3 Code during downtime." >&2
+        exit 1
+      fi
+      settings t3 write "$T3_HOME" "${parts[@]}"
+      ;;
+    *) exit 1 ;;
+  esac
+  if [ ! -e "$dropin" ] && [ ! -L "$dropin" ]; then
     mkdir -p "$(dirname "$dropin")"
     copy_missing "$HERE/systemd/t3code-path.conf" "$dropin"
     systemctl --user daemon-reload
+    echo "T3 Code PATH drop-in installed; it takes effect the next time T3 Code starts."
   fi
   # Let T3 generate its unit. Its launcher is tied to the installed runtime version.
   if ! systemctl --user is-enabled t3code >/dev/null 2>&1; then
@@ -194,7 +191,6 @@ if selected t3code; then
   else
     systemctl --user start t3code
   fi
-  resume_t3=0
   for component in claude-max claude-pro codex antigravity opencode grok serena; do
     if selected "$component"; then integrations+=("t3-$component"); fi
   done

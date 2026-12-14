@@ -42,6 +42,9 @@
 
 ## Session log
 
+- 2026-12-14 · Traced the T3 Connect interruptions to the setup installer's explicit stop when its PATH drop-in was missing. The first two reported stops preceded the nearby watchdog runs by 17 and 4 seconds. The 21:40:14 timer overlap was coincidental.
+- 2026-12-14 · Removed the automatic T3 stop from setup and excluded T3 cgroups from emergency signals. Three scheduled runs passed with no T3 restart. Verified installer behavior with a temporary home and fake systemctl.
+
 - 2026-12-14 · Reproduced the Windows OpenCode failure with an isolated T3 home. The original installer retained a null binary path even after the executable became available. Reinstall now repairs invalid paths and the Windows checker flags them. All 22 setup tests, the targeted Linux install and check.sh passed. Windows and independent review remain pending.
 - 2026-12-10 · Added the Sonnet small-fix exception to generated global rules, regression checks and routing guidance after the [matched installer trial](WORKFLOW-REVIEW.md#matched-installer-trial--10-december-2026).
 - 2026-12-10 · Added Nemotron Zen free fallbacks to `small` and `research`, documented Go Plus pricing and the current 94% weekly usage, and marked route output as public-only when those models are selected.
