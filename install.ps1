@@ -90,6 +90,17 @@ function Test-Command {
     return [bool](Get-Command $Name -ErrorAction SilentlyContinue)
 }
 
+function Invoke-Timeout {
+    # Run a non-interactive probe in a child job so a CLI waiting on input cannot hang the installer.
+    param([scriptblock]$Block, [int]$Seconds = 90)
+    $job = Start-Job -ScriptBlock $Block
+    try {
+        if (Wait-Job $job -Timeout $Seconds) { return Receive-Job $job }
+        Write-Warning "Timed out after ${Seconds}s: $($Block.ToString().Trim())"
+    }
+    finally { Remove-Job $job -Force -ErrorAction SilentlyContinue }
+}
+
 function Write-Say {
     param([string]$Message)
     Write-Host "`n== $Message"
@@ -495,14 +506,14 @@ if %ERRORLEVEL%==0 (
 
         if ((Test-Selected 'codex') -and (Test-Command 'codex')) {
             $codexPlugins = ''
-            try { $codexPlugins = (& codex plugin list 2>$null) -join "`n" } catch { $codexPlugins = '' }
+            try { $codexPlugins = (Invoke-Timeout { & codex plugin list 2>$null }) -join "`n" } catch { $codexPlugins = '' }
             if ($codexPlugins -notmatch 'ponytail@ponytail') {
                 $codexMkt = ''
-                try { $codexMkt = (& codex plugin marketplace list 2>$null) -join "`n" } catch { $codexMkt = '' }
+                try { $codexMkt = (Invoke-Timeout { & codex plugin marketplace list 2>$null }) -join "`n" } catch { $codexMkt = '' }
                 if ($codexMkt -notmatch 'ponytail') {
-                    & codex plugin marketplace add DietrichGebert/ponytail
+                    Invoke-Timeout { & codex plugin marketplace add DietrichGebert/ponytail } | Out-Host
                 }
-                & codex plugin add ponytail@ponytail
+                Invoke-Timeout { & codex plugin add ponytail@ponytail } | Out-Host
             }
         }
 
@@ -519,9 +530,9 @@ if %ERRORLEVEL%==0 (
             Push-Location $HomeDir
             try {
                 $agyPlugins = ''
-                try { $agyPlugins = (& agy plugin list 2>$null) -join "`n" } catch { $agyPlugins = '' }
+                try { $agyPlugins = (Invoke-Timeout { & agy plugin list 2>$null }) -join "`n" } catch { $agyPlugins = '' }
                 if ($agyPlugins -notmatch 'ponytail \(enabled') {
-                    & agy plugin install https://github.com/DietrichGebert/ponytail
+                    Invoke-Timeout { & agy plugin install https://github.com/DietrichGebert/ponytail } | Out-Host
                 }
             }
             finally {
@@ -553,9 +564,9 @@ if %ERRORLEVEL%==0 (
             Push-Location $HomeDir
             try {
                 $agyPlugins = ''
-                try { $agyPlugins = (& agy plugin list 2>$null) -join "`n" } catch { $agyPlugins = '' }
+                try { $agyPlugins = (Invoke-Timeout { & agy plugin list 2>$null }) -join "`n" } catch { $agyPlugins = '' }
                 if ($agyPlugins -match 'superpowers \(enabled') {
-                    & agy plugin disable superpowers
+                    Invoke-Timeout { & agy plugin disable superpowers } | Out-Host
                 }
             }
             finally {

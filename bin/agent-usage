@@ -34,6 +34,12 @@ subscription is full.
 import csv, glob, json, os, re, shutil, subprocess, sys, time, urllib.request
 from datetime import datetime
 
+if os.name == "nt" and sys.stdout is None:  # pythonw (scheduled runs): keep child console programs windowless
+    class _Popen(subprocess.Popen):
+        def __init__(self, *a, creationflags=0, **k):
+            super().__init__(*a, creationflags=creationflags | subprocess.CREATE_NO_WINDOW, **k)
+    subprocess.Popen = _Popen
+
 try:
     import fcntl
 except ImportError:

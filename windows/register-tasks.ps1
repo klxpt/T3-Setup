@@ -32,7 +32,8 @@ function Register-WatchdogTask {
         throw "Watchdog command not found: $CommandPath"
     }
 
-    $action = New-ScheduledTaskAction -Execute $CommandPath -Argument $Arguments -WorkingDirectory $env:USERPROFILE
+    # pythonw.exe has no console, so the task never flashes a window.
+    $action = New-ScheduledTaskAction -Execute $pythonw -Argument "`"$CommandPath`" $Arguments" -WorkingDirectory $env:USERPROFILE
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval $Interval
     $settings = New-ScheduledTaskSettingsSet `
         -AllowStartIfOnBatteries `
@@ -54,8 +55,18 @@ function Register-WatchdogTask {
     Write-Host "  Registered $taskFolder$TaskName (every $($Interval.TotalMinutes) min, --if-t3-running)"
 }
 
-$memCmd = Join-Path $BinDir 'mem-watchdog.cmd'
-$usageCmd = Join-Path $BinDir 'agent-usage.cmd'
+$memCmd = Join-Path $BinDir 'mem-watchdog'
+$usageCmd = Join-Path $BinDir 'agent-usage'
+
+$pythonw = $null
+$exe = $null
+if (Get-Command py -ErrorAction SilentlyContinue) { $exe = & py -3 -c 'import sys;print(sys.executable)' 2>$null | Select-Object -First 1 }
+if (-not $exe -and (Get-Command python -ErrorAction SilentlyContinue)) { $exe = & python -c 'import sys;print(sys.executable)' 2>$null | Select-Object -First 1 }
+if ($exe) {
+    $candidate = Join-Path (Split-Path -Parent $exe) 'pythonw.exe'
+    if (Test-Path -LiteralPath $candidate) { $pythonw = $candidate }
+}
+if (-not $pythonw) { throw 'pythonw.exe not found next to the Python interpreter' }
 
 Register-WatchdogTask `
     -TaskName 'mem-watchdog' `

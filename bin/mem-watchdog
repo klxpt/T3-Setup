@@ -8,6 +8,12 @@ import csv, ctypes, fnmatch, json, os, re, select, shlex, shutil, signal, stat, 
 from datetime import datetime, timezone
 from pathlib import Path
 
+if os.name == "nt" and sys.stdout is None:  # pythonw (scheduled runs): keep child console programs windowless
+    class _Popen(subprocess.Popen):
+        def __init__(self, *a, creationflags=0, **k):
+            super().__init__(*a, creationflags=creationflags | subprocess.CREATE_NO_WINDOW, **k)
+    subprocess.Popen = _Popen
+
 GIB = 1 << 30
 MIB = 1 << 20
 DAY = 86400
