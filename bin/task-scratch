@@ -3,7 +3,10 @@
 
 import argparse
 from contextlib import contextmanager, ExitStack
-import fcntl
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
 import json
 import os
 from pathlib import Path
@@ -16,9 +19,9 @@ import subprocess
 import sys
 
 
-DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_NOATIME
-PROBE = os.O_PATH | os.O_NOFOLLOW
-BASE = f"t3-setup-scratch-{os.getuid()}"
+DIR = os.O_RDONLY | getattr(os, "O_DIRECTORY", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NOATIME", 0)
+PROBE = getattr(os, "O_PATH", 0) | getattr(os, "O_NOFOLLOW", 0)
+BASE = f"t3-setup-scratch-{os.getuid() if hasattr(os, 'getuid') else 0}"
 TASK_ID = "T3_TASK_SCRATCH_ID"
 
 
@@ -377,7 +380,7 @@ def run_task(command, auto):
     def interrupt(signum, _):
         raise Interrupted(signum)
 
-    for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+    for signum in (signal.SIGINT, signal.SIGTERM, *(s for s in (getattr(signal, "SIGHUP", None),) if s is not None)):
         signal.signal(signum, interrupt)
     lease, inherited = os.pipe2(os.O_NONBLOCK | os.O_CLOEXEC)
     try:
@@ -433,7 +436,11 @@ def main():
     for name in ("write", "mkdir", "keep"):
         commands.add_parser(name).add_argument("path")
     args = parser.parse_args()
-    signal.signal(signal.SIGIO, signal.SIG_IGN)
+    if os.name == "nt":
+        print("task-scratch: Linux-only pilot (not supported on Windows)", file=sys.stderr)
+        return 1
+    if hasattr(signal, "SIGIO"):
+        signal.signal(signal.SIGIO, signal.SIG_IGN)
     try:
         if args.action == "run":
             command = args.command[1:] if args.command[:1] == ["--"] else args.command

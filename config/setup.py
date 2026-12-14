@@ -16,7 +16,17 @@ import tomllib
 HOME = Path.home()
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or HOME / ".config")
 TEMPLATES = Path(__file__).parent
-AGENT = HOME / ".local/bin/agent-usage"
+AGENT = HOME / (".local/bin/agent-usage.cmd" if os.name == "nt" else ".local/bin/agent-usage")
+
+
+def _agent_path():
+    if os.name == "nt" and AGENT == HOME / ".local/bin/agent-usage":
+        return HOME / ".local/bin/agent-usage.cmd"
+    return AGENT
+
+
+def _quote_cmd(arg):
+    return subprocess.list2cmdline([str(arg)]) if os.name == "nt" else shlex.quote(str(arg))
 
 PROVIDERS = {
     "claudeAgent": "claude-max",
@@ -175,12 +185,12 @@ def claude(directory, parts):
         if "teamclaude" in parts:
             config.setdefault("env", {}).setdefault("ANTHROPIC_BASE_URL", "http://localhost:3456")
         if "agent-usage" in parts:
-            command = f"{shlex.quote(str(AGENT))} --hook claude"
+            command = f"{_quote_cmd(_agent_path())} --hook claude"
             hook(config, "agent-usage --hook claude", {"hooks": [
                 {"type": "command", "command": command, "timeout": 45}
             ]})
-    if directory == ".claude-max" and "ponytail" in parts:
-        status = shlex.quote(str(path.parent / "ponytail-statusline.sh"))
+    if directory == ".claude-max" and "ponytail" in parts and (os.name != "nt" or shutil.which("bash")):
+        status = _quote_cmd(path.parent / "ponytail-statusline.sh")
         config.setdefault("statusLine", {"type": "command", "command": f"bash {status}"})
     save(path, old, config)
 
@@ -210,7 +220,7 @@ def codex():
     old = read(path)
     config = deepcopy(old)
     group = template("codex-hooks.json")["hooks"]["PostToolUse"][0]
-    group["hooks"][0]["command"] = f"{shlex.quote(str(AGENT))} --hook codex"
+    group["hooks"][0]["command"] = f"{_quote_cmd(_agent_path())} --hook codex"
     hook(config, "agent-usage --hook codex", group)
     save(path, old, config)
 

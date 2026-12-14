@@ -4,7 +4,8 @@
 WARN starts the cleaner unit, CRITICAL also deletes old agent temp files, EMERGENCY also stops
 orphaned helpers. `--clean-tmp` is the hourly cleaner: own regular files of the agent patterns only.
 """
-import fnmatch, json, os, re, select, signal, stat, subprocess, sys, time
+import csv, ctypes, fnmatch, json, os, re, select, shlex, shutil, signal, stat, subprocess, sys, tempfile, time
+from datetime import datetime, timezone
 from pathlib import Path
 
 GIB = 1 << 30
@@ -27,8 +28,14 @@ KILL_GRACE = 10
 PROTECTED = {"t3", "t3code", "teamclaude", "mem-watchdog", "agent-usage", "sshd", "dockerd", "docker",
              "docker-compose", "containerd", "containerd-shim", "postgres", "postmaster", "next-server",
              "systemd"}
-TMP = Path("/tmp")
+TMP = Path(tempfile.gettempdir()) if os.name == "nt" else Path("/tmp")
 STATE_DIR = Path.home() / ".local/state/mem-watchdog"
+_SIGTERM = signal.SIGTERM
+_SIGKILL = getattr(signal, "SIGKILL", signal.SIGTERM)
+
+
+def _uid():
+    return os.getuid() if hasattr(os, "getuid") else 0
 
 
 def log(msg):
@@ -53,9 +60,35 @@ def classify(mem, tmp_used):
     return "OK"
 
 
+def _win_meminfo_text():
+    class MEMORYSTATUSEX(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", ctypes.c_uint32),
+            ("dwMemoryLoad", ctypes.c_uint32),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    ms = MEMORYSTATUSEX()
+    ms.dwLength = ctypes.sizeof(ms)
+    if not ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms)):
+        raise OSError("GlobalMemoryStatusEx failed")
+    return (f"MemAvailable: {ms.ullAvailPhys // 1024} kB\n"
+            f"SwapTotal: {ms.ullTotalPageFile // 1024} kB\n"
+            f"SwapFree: {ms.ullAvailPageFile // 1024} kB\n")
+
+
 def tmp_used_fraction(path=TMP):
-    s = os.statvfs(path)
-    return (s.f_blocks - s.f_bfree) / s.f_blocks if s.f_blocks else 0.0
+    if os.name != "nt" and hasattr(os, "statvfs"):
+        s = os.statvfs(path)
+        return (s.f_blocks - s.f_bfree) / s.f_blocks if s.f_blocks else 0.0
+    u = shutil.disk_usage(path)
+    return u.used / u.total if u.total else 0.0
 
 
 # ---- /tmp cleaning: dir-fd relative, no symlink following, own regular files only ----
@@ -108,8 +141,76 @@ def _clean_dir(fd, now, uid, age, removed, lstat):
                     pass
 
 
+def _clean_dir_win(path, now, age, removed, lstat):
+    """Windows fallback: scandir without following symlinks."""
+    try:
+        entries = list(os.scandir(path))
+    except OSError:
+        return
+    for entry in entries:
+        try:
+            if entry.is_symlink():
+                continue
+            st = lstat(entry.path, follow_symlinks=False)
+        except OSError:
+            continue
+        if stat.S_ISLNK(st.st_mode):
+            continue
+        if stat.S_ISREG(st.st_mode):
+            if now - max(st.st_atime, st.st_mtime) > age:
+                try:
+                    os.unlink(entry.path)
+                    removed.append(entry.name)
+                except OSError:
+                    pass
+        elif stat.S_ISDIR(st.st_mode):
+            _clean_dir_win(entry.path, now, age, removed, lstat)
+            if now - st.st_mtime > age:
+                try:
+                    os.rmdir(entry.path)
+                except OSError:
+                    pass
+
+
+def _clean_tmp_win(tmp, now, age=None, lstat=os.stat):
+    removed = []
+    try:
+        entries = list(os.scandir(tmp))
+    except OSError:
+        return removed
+    for entry in entries:
+        name = entry.name
+        if name.startswith(NEVER_PREFIX):
+            continue
+        try:
+            if entry.is_symlink():
+                continue
+            st = lstat(entry.path, follow_symlinks=False)
+        except OSError:
+            continue
+        if stat.S_ISLNK(st.st_mode):
+            continue
+        rules = DIR_RULES if stat.S_ISDIR(st.st_mode) else FILE_RULES if stat.S_ISREG(st.st_mode) else []
+        limit = next((a for pat, a in rules if fnmatch.fnmatchcase(name, pat)), None)
+        if limit is None:
+            continue
+        limit = age or limit
+        if stat.S_ISREG(st.st_mode):
+            if now - max(st.st_atime, st.st_mtime) > limit:
+                try:
+                    os.unlink(entry.path)
+                    removed.append(name)
+                except OSError:
+                    pass
+            continue
+        _clean_dir_win(entry.path, now, limit, removed, lstat)
+    return removed
+
+
 def clean_tmp(tmp, now, uid, age=None, lstat=os.stat):
     """Clean the agent patterns in tmp (rule ages, or `age` for all); return removed names."""
+    if os.name == "nt":
+        return _clean_tmp_win(tmp, now, age=age, lstat=lstat)
     removed = []
     tfd = os.open(tmp, os.O_RDONLY | os.O_DIRECTORY)
     try:
@@ -165,20 +266,87 @@ def read_proc(pid, proc="/proc", uptime=None):
         return None
 
 
+def _parse_win_creation_date(val, now):
+    if not val:
+        return 0.0
+    m = re.search(r"/Date\((\d+)\)/", str(val))
+    if m:
+        return max(0.0, now - int(m.group(1)) / 1000.0)
+    try:
+        dt = datetime.fromisoformat(str(val).replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return max(0.0, now - dt.timestamp())
+    except ValueError:
+        return 0.0
+
+
+def _read_procs_win():
+    ps_cmd = ("Get-CimInstance Win32_Process | "
+              "Select-Object ProcessId,ParentProcessId,Name,CommandLine,CreationDate,WorkingSetSize | "
+              "ConvertTo-Json -Compress")
+    try:
+        res = subprocess.run(["powershell", "-NoProfile", "-Command", ps_cmd],
+                             capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if res.returncode != 0 or not res.stdout.strip():
+        return []
+    try:
+        raw = json.loads(res.stdout)
+    except ValueError:
+        return []
+    if isinstance(raw, dict):
+        raw = [raw]
+    now = time.time()
+    procs = []
+    for item in raw:
+        pid = item.get("ProcessId")
+        if pid is None:
+            continue
+        cmd = item.get("CommandLine") or ""
+        try:
+            argv = shlex.split(cmd, posix=False) if cmd else []
+        except ValueError:
+            argv = cmd.split()
+        argv = [a.strip('"') for a in argv]
+        if not argv and item.get("Name"):
+            argv = [item["Name"]]
+        procs.append({
+            "pid": int(pid),
+            "ppid": int(item.get("ParentProcessId") or 0),
+            "uid": 0,
+            "start": str(item.get("CreationDate") or ""),
+            "age": _parse_win_creation_date(item.get("CreationDate"), now),
+            "rss": int(item.get("WorkingSetSize") or 0),
+            "comm": str(item.get("Name") or ""),
+            "argv": argv,
+        })
+    return procs
+
+
 def read_procs(proc="/proc"):
+    if os.name == "nt":
+        return _read_procs_win()
     uptime = float(Path(proc, "uptime").read_text().split()[0])
     return [p for d in os.listdir(proc) if d.isdigit() and (p := read_proc(d, proc, uptime))]
+
+
+def _prog_name(s):
+    name = s.replace("\\", "/").rsplit("/", 1)[-1] if os.name == "nt" else os.path.basename(s)
+    if os.name == "nt":
+        name = re.sub(r"\.(exe|cmd|bat)$", "", name, flags=re.I)
+    return name
 
 
 def helper_kind(argv):
     """Name of the leaked-helper form argv is, or None. Matches argv tokens only, never the joined text."""
     if not argv:
         return None
-    base = lambda s: os.path.basename(s)
     args = argv
-    if base((args[0].split() or [""])[0]) in ("node", "bun") and len(args) > 1:
+    if _prog_name((args[0].split() or [""])[0]) in ("node", "bun") and len(args) > 1:
         args = args[1:]  # node-shebang form: the script is the program
-    prog, rest = base((args[0].split() or [""])[0]), args[1:]
+    prog, rest = _prog_name((args[0].split() or [""])[0]), args[1:]
     if prog == "claude" and ("--output-format=stream-json" in rest or any(
             a == "--output-format" and b == "stream-json" for a, b in zip(rest, rest[1:]))):
         return "claude"
@@ -186,18 +354,21 @@ def helper_kind(argv):
         return "codex"
     if prog == "opencode" and rest[:1] in (["serve"], ["acp"]):
         return "opencode"
-    if any(base(a) == "serena" and b == "start-mcp-server" for a, b in zip(args, args[1:])):
+    if any(_prog_name(a) == "serena" and b == "start-mcp-server" for a, b in zip(args, args[1:])):
         return "serena"
     return None
 
 
 def protected(p):
-    names = {p["comm"]} | {os.path.basename(t).rstrip(":") for a in p["argv"] for t in a.split()}
+    names = {_prog_name(p["comm"])} | {_prog_name(t.rstrip(":")) for a in p["argv"] for t in a.split()}
     return bool(names & PROTECTED)
 
 
 def reapers(procs, uid):
-    """PIDs that orphans get reparented to: init and our systemd --user subreaper."""
+    """PIDs that orphans get reparented to: init and our systemd --user subreaper (or dead ppids on Windows)."""
+    if os.name == "nt":
+        live = {p["pid"] for p in procs}
+        return {p["ppid"] for p in procs} - live
     return {1} | {p["pid"] for p in procs if p["uid"] == uid and p["argv"][:1] and
                   os.path.basename(p["argv"][0]) == "systemd" and "--user" in p["argv"]}
 
@@ -214,8 +385,11 @@ def select_victims(procs, uid, self_pid):
 
 
 def recheck(v, uid, proc="/proc"):
-    """Same process (start time) and still eligible, from a fresh /proc read."""
-    cur = read_proc(v["pid"], proc)
+    """Same process (start time) and still eligible, from a fresh process read."""
+    if os.name == "nt":
+        cur = next((p for p in _read_procs_win() if p["pid"] == v["pid"]), None)
+    else:
+        cur = read_proc(v["pid"], proc)
     return cur is not None and cur["start"] == v["start"] and eligible(cur, uid, v["reapers"], os.getpid())
 
 
@@ -243,7 +417,7 @@ def stop(victims, still_ok, pidfd_open=getattr(os, "pidfd_open", None),
             continue
         log(f"SIGTERM pid {v['pid']} ({v['comm']})")
         try:
-            send(fd, signal.SIGTERM) if fd is not None else kill(v["pid"], signal.SIGTERM)
+            send(fd, _SIGTERM) if fd is not None else kill(v["pid"], _SIGTERM)
         except OSError:
             if fd is not None:
                 close(fd)
@@ -258,7 +432,7 @@ def stop(victims, still_ok, pidfd_open=getattr(os, "pidfd_open", None),
         try:
             if alive(v, fd):
                 log(f"SIGKILL pid {v['pid']} ({v['comm']})")
-                send(fd, signal.SIGKILL) if fd is not None else kill(v["pid"], signal.SIGKILL)
+                send(fd, _SIGKILL) if fd is not None else kill(v["pid"], _SIGKILL)
         except OSError:
             pass
         finally:
@@ -270,17 +444,20 @@ def stop(victims, still_ok, pidfd_open=getattr(os, "pidfd_open", None),
 
 def start_clean(state_dir, now, run=subprocess.run):
     """Start the cleaner unit at most every CLEAN_RATE_SECONDS; a failed start does not use up the slot."""
-    stamp = state_dir / "last-clean"
-    if stamp.exists() and now - stamp.stat().st_mtime < CLEAN_RATE_SECONDS:
+    stamp = os.path.join(str(state_dir), "last-clean")
+    if os.path.exists(stamp) and now - os.stat(stamp).st_mtime < CLEAN_RATE_SECONDS:
         return False
+    cmd = ([sys.executable, __file__, "--clean-tmp"] if os.name == "nt"
+           else ["systemctl", "--user", "start", "--no-block", CLEAN_UNIT])
     try:
-        rc = run(["systemctl", "--user", "start", "--no-block", CLEAN_UNIT], check=False).returncode
+        rc = run(cmd, check=False).returncode
     except OSError as e:
         rc = e
     if rc != 0:
         log(f"starting {CLEAN_UNIT} failed: {rc}")
         return False
-    stamp.touch()
+    with open(stamp, "a"):
+        pass
     os.utime(stamp, (now, now))
     return True
 
@@ -310,10 +487,11 @@ def check(meminfo_text, tmp_used, procs, now, uid, tmp=TMP, state_dir=STATE_DIR,
 
 
 def self_test():
-    import socket, tempfile, types, unittest
+    import socket, types, unittest
+    from unittest import mock
     MI = lambda avail_mib, swap_total=1000, swap_free=1000: (
         f"MemAvailable: {avail_mib * 1024} kB\nSwapTotal: {swap_total * 1024} kB\nSwapFree: {swap_free * 1024} kB\n")
-    uid = os.getuid()
+    uid = _uid()
     OLD = 1_000_000
 
     def tree(tmp, rels, t=OLD):
@@ -552,17 +730,105 @@ def self_test():
                 self.assertEqual(kills, [7, 7])                                    # TERM, then KILL (still_ok)
                 self.assertEqual(json.loads((st / "status.json").read_text())["level"], "EMERGENCY")
 
+        def test_windows_clean_tmp_mocked(self):
+            with tempfile.TemporaryDirectory() as d:
+                tmp, now = Path(d), time.time()
+                tree(tmp, ["claude-x/f", "tsx-1/f", "rr-1/f", "other/f"])
+                os.symlink(tmp / "other", tmp / "tsx-link")
+                with mock.patch("os.name", "nt"):
+                    removed = clean_tmp(tmp, now, 0)
+                self.assertEqual(sorted(removed), ["f", "f"])
+                self.assertTrue((tmp / "rr-1/f").exists())
+                self.assertTrue((tmp / "other/f").exists())
+                self.assertTrue((tmp / "tsx-link").is_symlink())
+
+        def test_windows_meminfo_and_tmp_fraction_mocked(self):
+            class FakeKernel32:
+                def GlobalMemoryStatusEx(self, ptr):
+                    ms = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_ulonglong * 9)).contents
+                    # ullAvailPhys is index 2? No, dwLength+dwMemoryLoad = 8 bytes (index 0)
+                    # Use ctypes.Structure field access via ctypes.windll mock:
+                    return 1
+            def fake_global_mem(ptr):
+                # MEMORYSTATUSEX layout: 2x c_ulong (8 bytes), then 7x c_ulonglong
+                buf = ctypes.cast(ptr, ctypes.POINTER(ctypes.c_uint64 * 8)).contents
+                buf[2] = 2048 * MIB   # ullAvailPhys
+                buf[3] = 4096 * MIB   # ullTotalPageFile
+                buf[4] = 1024 * MIB   # ullAvailPageFile
+                return 1
+            fake_windll = types.SimpleNamespace(kernel32=types.SimpleNamespace(GlobalMemoryStatusEx=fake_global_mem))
+            with mock.patch.object(ctypes, "windll", fake_windll, create=True):
+                mem = parse_meminfo(_win_meminfo_text())
+                self.assertEqual(mem["MemAvailable"], 2048 * MIB)
+                self.assertEqual(mem["SwapTotal"], 4096 * MIB)
+                self.assertEqual(mem["SwapFree"], 1024 * MIB)
+            with mock.patch("os.name", "nt"), \
+                 mock.patch.object(shutil, "disk_usage", return_value=types.SimpleNamespace(total=1000, used=250, free=750)):
+                self.assertAlmostEqual(tmp_used_fraction(Path(tempfile.gettempdir())), 0.25)
+
+        def test_windows_start_clean_and_t3_running_mocked(self):
+            runs = []
+            def fake_run(cmd, **kw):
+                runs.append(cmd)
+                return types.SimpleNamespace(returncode=0, stdout='"T3 Code.exe","1234","Console","1","100,000 K"\n')
+            with tempfile.TemporaryDirectory() as d, mock.patch("os.name", "nt"):
+                self.assertTrue(start_clean(d, 1e9, run=fake_run))
+                self.assertEqual(runs[0], [sys.executable, __file__, "--clean-tmp"])
+                with mock.patch.object(subprocess, "run", side_effect=fake_run):
+                    self.assertTrue(t3_running())
+                with mock.patch.object(subprocess, "run", return_value=types.SimpleNamespace(returncode=0, stdout='"explorer.exe","1","Console","1","10 K"\n')):
+                    self.assertFalse(t3_running())
+
+        def test_windows_read_procs_mocked(self):
+            payload = json.dumps([
+                {"ProcessId": 100, "ParentProcessId": 999, "Name": "codex.exe",
+                 "CommandLine": '"C:\\bin\\codex.exe" app-server', "CreationDate": "/Date(1000000000000)/",
+                 "WorkingSetSize": 50 * MIB},
+                {"ProcessId": 200, "ParentProcessId": 100, "Name": "t3.exe",
+                 "CommandLine": '"C:\\bin\\t3.exe" serve', "CreationDate": "/Date(1000000000000)/",
+                 "WorkingSetSize": 80 * MIB},
+            ])
+            with mock.patch("os.name", "nt"), \
+                 mock.patch.object(subprocess, "run", return_value=types.SimpleNamespace(returncode=0, stdout=payload)):
+                procs = read_procs()
+                self.assertEqual(len(procs), 2)
+                victims = select_victims(procs, 0, os.getpid())
+                self.assertEqual([v["pid"] for v in victims], [100])
+
     result = unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromTestCase(T))
     return 0 if result.wasSuccessful() else 1
+
+
+def t3_running():
+    """Return True if a T3 Code process appears to be running."""
+    if os.name == "nt":
+        try:
+            out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        if out.returncode != 0:
+            return False
+        names = {"t3.exe", "t3 code.exe", "t3"}
+        for row in csv.reader(out.stdout.splitlines()):
+            if row and row[0].strip().lower() in names:
+                return True
+        return False
+    try:
+        return subprocess.run(["pgrep", "-x", "t3"], capture_output=True, timeout=10).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def main():
     if "--self-test" in sys.argv:
         return self_test()
-    if "--clean-tmp" in sys.argv:
-        log(f"removed {len(clean_tmp(TMP, time.time(), os.getuid()))} old temp files")
+    if "--if-t3-running" in sys.argv and not t3_running():
         return 0
-    return 0 if check(Path("/proc/meminfo").read_text(), tmp_used_fraction(), read_procs(), time.time(), os.getuid()) else 1
+    if "--clean-tmp" in sys.argv:
+        log(f"removed {len(clean_tmp(TMP, time.time(), _uid()))} old temp files")
+        return 0
+    meminfo_text = _win_meminfo_text() if os.name == "nt" else Path("/proc/meminfo").read_text()
+    return 0 if check(meminfo_text, tmp_used_fraction(), read_procs(), time.time(), _uid()) else 1
 
 
 if __name__ == "__main__":

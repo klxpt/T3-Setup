@@ -1,13 +1,19 @@
 """Regression checks for partial setups and preserving existing config."""
 
+import importlib.machinery
+import importlib.util
+import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PosixPath
+import shutil
 import subprocess
 import sys
 import tempfile
 import tomllib
+import types
 import unittest
+from unittest import mock
 
 SETUP = Path(__file__).resolve().parents[1] / "config/setup.py"
 
@@ -243,6 +249,93 @@ class TmpCleanTest(unittest.TestCase):
         run = subprocess.run([sys.executable, "-I", self.ROOT / "bin/mem-watchdog", "--self-test"],
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, 0, run.stderr[-2000:])
+
+
+class WindowsPortTest(unittest.TestCase):
+    ROOT = Path(__file__).resolve().parents[1]
+
+    def _load(self, name, rel):
+        path = str(self.ROOT / rel)
+        loader = importlib.machinery.SourceFileLoader(name, path)
+        spec = importlib.util.spec_from_loader(name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+
+    def test_windows_setup_quoting_and_statusline_guard(self):
+        with tempfile.TemporaryDirectory(prefix="t3 win ") as d:
+            home = Path(d)
+            setup = self._load("t3_setup_win", "config/setup.py")
+            def fake_write(path, contents):
+                p = os.path.join(d, *path.relative_to(home).parts)
+                os.makedirs(os.path.dirname(p), exist_ok=True)
+                with open(p, "w") as fh:
+                    fh.write(contents)
+            with mock.patch.object(setup, "HOME", home), \
+                 mock.patch.object(setup, "AGENT", home / ".local/bin/agent-usage.cmd"), \
+                 mock.patch.object(setup, "Path", PosixPath), \
+                 mock.patch.object(setup, "write", side_effect=fake_write), \
+                 mock.patch("os.name", "nt"), \
+                 mock.patch.object(shutil, "which", return_value=None):
+                setup.claude(".claude-max", ["agent-usage", "ponytail"])
+                cfg = json.loads((home / ".claude-max/settings.json").read_text())
+                cmd = cfg["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
+                self.assertIn('agent-usage.cmd" --hook claude', cmd)
+                self.assertNotIn("'", cmd)
+                self.assertTrue(cmd.startswith('"'))
+                self.assertNotIn("statusLine", cfg)
+
+                setup.codex()
+                codex_cfg = json.loads((home / ".codex/hooks.json").read_text())
+                codex_cmd = codex_cfg["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
+                self.assertIn('agent-usage.cmd" --hook codex', codex_cmd)
+                self.assertNotIn("'", codex_cmd)
+
+            with mock.patch.object(setup, "HOME", home), \
+                 mock.patch.object(setup, "AGENT", home / ".local/bin/agent-usage.cmd"), \
+                 mock.patch.object(setup, "Path", PosixPath), \
+                 mock.patch.object(setup, "write", side_effect=fake_write), \
+                 mock.patch("os.name", "nt"), \
+                 mock.patch.object(shutil, "which", return_value="C:\\Git\\bin\\bash.exe"):
+                setup.claude(".claude-max", ["ponytail"])
+                cfg = json.loads((home / ".claude-max/settings.json").read_text())
+                self.assertIn("statusLine", cfg)
+                self.assertNotIn("'", cfg["statusLine"]["command"])
+
+    def test_windows_agent_usage_t3_running_and_lock(self):
+        au = self._load("t3_agent_usage_win", "bin/agent-usage")
+        with mock.patch("os.name", "nt"):
+            with mock.patch.object(subprocess, "run", return_value=types.SimpleNamespace(
+                    returncode=0, stdout='"T3 Code.exe","42","Console","1","50,000 K"\n')):
+                self.assertTrue(au.t3_running())
+            with mock.patch.object(subprocess, "run", return_value=types.SimpleNamespace(
+                    returncode=0, stdout='"notepad.exe","42","Console","1","5,000 K"\n')):
+                self.assertFalse(au.t3_running())
+                with mock.patch.object(au, "read_watch_state", side_effect=AssertionError("should exit early")):
+                    au.watchdog(if_t3_running=True)
+
+        locks = []
+        fake_msvcrt = types.SimpleNamespace(
+            LK_LOCK=1, LK_NBLCK=2,
+            locking=lambda fd, mode, nbytes: locks.append((fd, mode, nbytes)),
+        )
+        with tempfile.TemporaryFile("w+") as fh, \
+             mock.patch.object(au, "fcntl", None), \
+             mock.patch.object(au, "msvcrt", fake_msvcrt):
+            au._lock_file(fh, nonblocking=True)
+            self.assertEqual(locks, [(fh.fileno(), 2, 1)])
+
+    def test_windows_task_scratch_exits_cleanly(self):
+        with mock.patch.dict(sys.modules, {"fcntl": None}):
+            ts = self._load("t3_task_scratch_win", "bin/task-scratch")
+        self.assertIsNone(ts.fcntl)
+        err = io.StringIO()
+        with mock.patch("os.name", "nt"), \
+             mock.patch.object(sys, "argv", ["task-scratch", "clean", "abc"]), \
+             mock.patch.object(sys, "stderr", err):
+            rc = ts.main()
+        self.assertEqual(rc, 1)
+        self.assertIn("Linux-only", err.getvalue())
 
 
 if __name__ == "__main__":
