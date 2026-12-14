@@ -483,7 +483,13 @@ if (Test-Installed 't3code' 't3') {
             (($bin -ne 'claude') -or (Test-Path -LiteralPath $claudeSettings))
         )
         if ($shouldCheck) {
-            Invoke-Check "T3 provider $instance" { Get-T3Setting "providerInstances.$instance" }
+            $disabled = $false
+            try {
+                $cfg = (Get-Content -LiteralPath $T3SettingsPath -Raw | ConvertFrom-Json).providerInstances.$instance
+                $disabled = ($null -ne $cfg) -and ($cfg.enabled -eq $false)
+            } catch { }
+            if ($disabled) { Write-Skip "T3 provider $instance (disabled in T3 Code)" }
+            else { Invoke-Check "T3 provider $instance" { Get-T3Setting "providerInstances.$instance" } }
         }
     }
     if (Test-Recorded 't3-grok') {
