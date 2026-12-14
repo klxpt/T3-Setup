@@ -1,6 +1,10 @@
 # Handover
 
-Last updated: 2026-12-14 · Branch: t3/windows-local-workflow · Windows port ready for owner testing on Windows
+Last updated: 2026-12-14 · Branch: fix/opencode-binary-path · No migrations
+
+The Windows check passed while T3 rejected OpenCode. Reproduced on Linux by installing with no OpenCode on PATH and reinstalling with the CLI available. The old installer kept `binaryPath: null`. Close T3 on Windows, run `.\install.ps1 -NoLogin -Parts t3code,opencode`, then `.\check.ps1` and confirm OpenCode loads in T3.
+
+Earlier: 2026-12-14 · Initial Windows verification
 
 Added a native Windows port of T3-Setup:
 - `install.ps1`, `check.ps1`, and `windows/register-tasks.ps1` (PowerShell 5.1+ compatible) mirroring `install.sh`, `check.sh`, and the watchdog timers via Windows Task Scheduler (`\T3-Setup\mem-watchdog`, `\T3-Setup\t3-tmp-clean`, `\T3-Setup\agent-usage-watchdog`). Per owner request, nothing starts at Windows startup/logon: tasks use repeating time triggers without `AtStartup`/`AtLogon`/`StartWhenAvailable` and pass `--if-t3-running` so watchdogs exit immediately unless T3 Code is running.

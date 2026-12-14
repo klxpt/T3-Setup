@@ -41,6 +41,8 @@
 - Windows port: independent cross-family review pending; Opus review 2026-12-14 findings being fixed (hook dedupe, junction-safe temp cleaner, PS 5.1 stderr, docs).
 
 ## Session log
+
+- 2026-12-14 · Reproduced the Windows OpenCode failure with an isolated T3 home. The original installer retained a null binary path even after the executable became available. Reinstall now repairs invalid paths and the Windows checker flags them. All 22 setup tests, the targeted Linux install and check.sh passed. Windows and independent review remain pending.
 - 2026-12-10 · Added the Sonnet small-fix exception to generated global rules, regression checks and routing guidance after the [matched installer trial](WORKFLOW-REVIEW.md#matched-installer-trial--10-december-2026).
 - 2026-12-10 · Added Nemotron Zen free fallbacks to `small` and `research`, documented Go Plus pricing and the current 94% weekly usage, and marked route output as public-only when those models are selected.
 - 2026-12-09 · Split routine, hard and exceptional build routes, moved normal Gemini handoffs to Hydrogen, and required author-provider and family exclusions for review. See [workflow findings](WORKFLOW-REVIEW.md).

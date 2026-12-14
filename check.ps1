@@ -157,6 +157,26 @@ function Get-T3Setting {
     }
 }
 
+function Test-T3BinaryPath {
+    param([string]$Instance)
+    if (-not (Test-Path -LiteralPath $T3SettingsPath)) { return $true }
+    try {
+        $obj = Get-Content -LiteralPath $T3SettingsPath -Raw | ConvertFrom-Json
+        $instancesProp = $obj.PSObject.Properties['providerInstances']
+        if ($null -eq $instancesProp -or $null -eq $instancesProp.Value) { return $true }
+        $instanceProp = $instancesProp.Value.PSObject.Properties[$Instance]
+        if ($null -eq $instanceProp -or $null -eq $instanceProp.Value) { return $true }
+        $configProp = $instanceProp.Value.PSObject.Properties['config']
+        if ($null -eq $configProp -or $null -eq $configProp.Value) { return $true }
+        $binaryProp = $configProp.Value.PSObject.Properties['binaryPath']
+        if ($null -eq $binaryProp) { return $true }
+        return ($binaryProp.Value -is [string]) -and (-not [string]::IsNullOrWhiteSpace($binaryProp.Value))
+    }
+    catch {
+        return $false
+    }
+}
+
 function Test-ActiveProvider {
     param(
         [string]$ConfPath,
@@ -464,6 +484,11 @@ if ((Test-Installed 'grok' 'grok') -and (Test-Integration 'ponytail-grok')) {
 if (Test-Installed 't3code' 't3') {
     Write-Host 'T3 Code'
     Invoke-Check 'settings readable' { Test-JsonFile $T3SettingsPath }
+    if (Test-JsonFile $T3SettingsPath) {
+        foreach ($instance in @('opencode', 'cursor')) {
+            Invoke-Check "T3 provider $instance binaryPath" { Test-T3BinaryPath $instance }
+        }
+    }
     $providers = @(
         'claudeAgent:claude-max:claude',
         'claude_pro:claude-pro:claude',

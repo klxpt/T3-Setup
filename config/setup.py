@@ -96,11 +96,28 @@ def t3(action, base_dir, parts):
         config.setdefault("mcpGatewayEnabled", setup["mcpGatewayEnabled"])
         for name, server in setup["mcpServers"].items():
             config.setdefault("mcpServers", {}).setdefault(name, server)
+    config_instances = config.setdefault("providerInstances", {})
     for name, instance in setup["providerInstances"].items():
-        if PROVIDERS[name] in parts:
-            if name in ("opencode", "cursor"):
-                instance["config"]["binaryPath"] = shutil.which("opencode" if name == "opencode" else "grok")
-            config.setdefault("providerInstances", {}).setdefault(name, instance)
+        if PROVIDERS[name] not in parts:
+            continue
+        binary = {"opencode": "opencode", "cursor": "grok"}.get(name)
+        found = shutil.which(binary) if binary else None
+        if binary:
+            if found:
+                instance["config"]["binaryPath"] = found
+            else:
+                instance["config"].pop("binaryPath", None)
+        if name not in config_instances:
+            config_instances[name] = instance
+        elif binary and isinstance(config_instances[name], dict):
+            current = config_instances[name].get("config")
+            if isinstance(current, dict) and "binaryPath" in current:
+                existing_path = current["binaryPath"]
+                if not isinstance(existing_path, str) or not existing_path.strip():
+                    if found:
+                        current["binaryPath"] = found
+                    else:
+                        del current["binaryPath"]
     favorites = [f for f in setup["favorites"] if PROVIDERS[f["provider"]] in parts]
     if favorites:
         config.setdefault("favorites", favorites)

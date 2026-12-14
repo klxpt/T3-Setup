@@ -232,6 +232,120 @@ class SetupTest(unittest.TestCase):
         })
         self.run_setup("t3", "probe", str(base), "antigravity", "claude-pro", "serena")
 
+    def _t3_setup(self):
+        loader = importlib.machinery.SourceFileLoader("t3_setup_paths", str(SETUP))
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        setup = importlib.util.module_from_spec(spec)
+        loader.exec_module(setup)
+        setup.HOME = self.home
+        setup.CONFIG = self.home / ".config"
+        return setup
+
+    def _run_t3(self, setup, base, parts, found):
+        with mock.patch.object(setup.shutil, "which", side_effect=lambda name: found.get(name)):
+            setup.t3("write", str(base), parts)
+
+    def _probe_t3(self, setup, base, parts, found):
+        with mock.patch.object(setup.shutil, "which", side_effect=lambda name: found.get(name)):
+            with self.assertRaises(SystemExit) as raised:
+                setup.t3("probe", str(base), parts)
+        self.assertEqual(raised.exception.code, 0)
+
+    def test_t3_missing_binary_path_omitted_and_fresh_found(self):
+        setup = self._t3_setup()
+        base = self.home / ".t3"
+        path = base / "userdata/settings.json"
+        self._run_t3(setup, base, ["opencode", "grok"], {})
+        first = path.read_text()
+        self._run_t3(setup, base, ["opencode", "grok"], {})
+        self.assertEqual(path.read_text(), first)
+        self.assertNotIn('"binaryPath": null', first)
+        config = json.loads(first)
+        self.assertTrue(config["providerInstances"]["opencode"]["enabled"])
+        self.assertNotIn("binaryPath", config["providerInstances"]["opencode"]["config"])
+        self.assertFalse(config["providerInstances"]["cursor"]["enabled"])
+        self.assertNotIn("binaryPath", config["providerInstances"]["cursor"]["config"])
+        self._probe_t3(setup, base, ["opencode", "grok"], {})
+
+        path.unlink()
+        found = {"opencode": "/tools/opencode", "grok": "/tools/grok"}
+        self._run_t3(setup, base, ["opencode", "grok"], found)
+        config = json.loads(path.read_text())
+        self.assertEqual(config["providerInstances"]["opencode"]["config"],
+                         {"binaryPath": "/tools/opencode"})
+        self.assertEqual(config["providerInstances"]["cursor"]["config"],
+                         {"binaryPath": "/tools/grok"})
+
+    def test_t3_reinstall_repairs_null_and_when_missing_omits_key(self):
+        base = self.home / ".t3"
+        path = base / "userdata/settings.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({
+            "providerInstances": {
+                "opencode": {"driver": "opencode", "displayName": "Mine", "enabled": False,
+                             "config": {"binaryPath": None, "model": "custom"},
+                             "usageAccess": "blocked"},
+                "cursor": {"driver": "cursor", "enabled": False,
+                           "config": {"binaryPath": None}},
+                "claudeAgent": {"driver": "claudeAgent", "enabled": True},
+            },
+            "unrelated": {"keep": True},
+        }))
+        setup = self._t3_setup()
+        found = {"opencode": "/tools/opencode", "grok": "/tools/grok"}
+        for _ in range(2):
+            self._run_t3(setup, base, ["opencode", "grok"], found)
+        self._probe_t3(setup, base, ["opencode", "grok"], found)
+        config = json.loads(path.read_text())
+        self.assertEqual(config["providerInstances"]["opencode"], {
+            "driver": "opencode", "displayName": "Mine", "enabled": False,
+            "config": {"binaryPath": "/tools/opencode", "model": "custom"},
+            "usageAccess": "blocked",
+        })
+        self.assertEqual(config["providerInstances"]["cursor"], {
+            "driver": "cursor", "enabled": False,
+            "config": {"binaryPath": "/tools/grok"},
+        })
+        self.assertEqual(config["providerInstances"]["claudeAgent"],
+                         {"driver": "claudeAgent", "enabled": True})
+        self.assertEqual(config["unrelated"], {"keep": True})
+
+        config["providerInstances"]["opencode"]["config"]["binaryPath"] = None
+        path.write_text(json.dumps(config))
+        self._run_t3(setup, base, ["opencode"], {})
+        self._run_t3(setup, base, ["opencode"], {})
+        self._probe_t3(setup, base, ["opencode"], {})
+        config = json.loads(path.read_text())
+        self.assertEqual(config["providerInstances"]["opencode"]["config"], {"model": "custom"})
+        self.assertFalse(config["providerInstances"]["opencode"]["enabled"])
+        self.assertEqual(config["unrelated"], {"keep": True})
+
+    def test_t3_preserves_custom_binary_paths(self):
+        base = self.home / ".t3"
+        path = base / "userdata/settings.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({
+            "providerInstances": {
+                "opencode": {"driver": "opencode", "enabled": True,
+                             "config": {"binaryPath": "/custom/bin/opencode"}},
+                "cursor": {"driver": "cursor", "enabled": False,
+                           "config": {"binaryPath": "C:\\tools\\grok.exe"}},
+            },
+            "favorites": [{"provider": "codex", "model": "gpt-5.6-luna"}],
+        }))
+        setup = self._t3_setup()
+        found = {"opencode": "/tools/opencode", "grok": "/tools/grok"}
+        for _ in range(2):
+            self._run_t3(setup, base, ["opencode", "grok"], found)
+        self._probe_t3(setup, base, ["opencode", "grok"], found)
+        config = json.loads(path.read_text())
+        self.assertEqual(config["providerInstances"]["opencode"]["config"],
+                         {"binaryPath": "/custom/bin/opencode"})
+        self.assertEqual(config["providerInstances"]["cursor"]["config"],
+                         {"binaryPath": "C:\\tools\\grok.exe"})
+        self.assertFalse(config["providerInstances"]["cursor"]["enabled"])
+        self.assertEqual(config["favorites"], [{"provider": "codex", "model": "gpt-5.6-luna"}])
+
 
 class TmpCleanTest(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[1]
