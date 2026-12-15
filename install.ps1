@@ -393,7 +393,7 @@ if %ERRORLEVEL%==0 (
     if (Test-Selected 'teamclaude') {
         Write-Say 'Configure TeamClaude'
         Invoke-SetupPy -SetupArgs @('teamclaude') | Out-Null
-        Write-Host 'Note: TeamClaude is not registered at Windows startup/logon. Start it when needed with: teamclaude server --headless'
+        Write-Host 'Note: TeamClaude starts at logon through the \T3-Setup\teamclaude task (start it now with: Start-ScheduledTask -TaskPath \T3-Setup\ -TaskName teamclaude).'
     }
 
     $Integrations = New-Object System.Collections.Generic.List[string]
@@ -499,14 +499,14 @@ if %ERRORLEVEL%==0 (
                 try {
                     $env:CLAUDE_CONFIG_DIR = Join-Path $HomeDir $dir
                     $pluginList = ''
-                    try { $pluginList = (& claude plugin list 2>$null) -join "`n" } catch { $pluginList = '' }
+                    try { $pluginList = (Invoke-Timeout { & claude plugin list 2>$null }) -join "`n" } catch { $pluginList = '' }
                     if ($pluginList -notmatch 'ponytail@') {
                         $mktList = ''
-                        try { $mktList = (& claude plugin marketplace list 2>$null) -join "`n" } catch { $mktList = '' }
+                        try { $mktList = (Invoke-Timeout { & claude plugin marketplace list 2>$null }) -join "`n" } catch { $mktList = '' }
                         if ($mktList -notmatch 'ponytail') {
-                            & claude plugin marketplace add DietrichGebert/ponytail
+                            Invoke-Timeout { & claude plugin marketplace add DietrichGebert/ponytail } | Out-Host
                         }
-                        & claude plugin install ponytail@ponytail
+                        Invoke-Timeout { & claude plugin install ponytail@ponytail } | Out-Host
                     }
                 }
                 finally {
