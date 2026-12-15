@@ -522,7 +522,7 @@ if %ERRORLEVEL%==0 (
 
         if ((Test-Selected 'codex') -and (Test-Command 'codex')) {
             $codexPlugins = ''
-            try { $codexPlugins = (Invoke-Timeout { & codex plugin list 2>$null }) -join "`n" } catch { $codexPlugins = '' }
+            try { $codexPlugins = (Invoke-Timeout -Seconds 15 { & codex plugin list 2>$null }) -join "`n" } catch { $codexPlugins = '' }
             if ($codexPlugins -notmatch 'ponytail@ponytail') {
                 $codexMkt = ''
                 try { $codexMkt = (Invoke-Timeout { & codex plugin marketplace list 2>$null }) -join "`n" } catch { $codexMkt = '' }
