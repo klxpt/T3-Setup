@@ -5,12 +5,15 @@
 .DESCRIPTION
     Idempotently registers repeating time-triggered tasks for mem-watchdog,
     t3-tmp-clean, and optionally agent-usage-watchdog.
-    Uses NO AtStartup or AtLogon triggers and NO StartWhenAvailable setting;
-    all tasks pass --if-t3-running so they exit 0 immediately when T3 Code is not running.
+    The watchdog tasks use NO AtStartup or AtLogon triggers and NO StartWhenAvailable setting;
+    they pass --if-t3-running so they exit 0 immediately when T3 Code is not running.
+    The one exception (owner, 2026-12-15): \T3-Setup\teamclaude starts the TeamClaude proxy
+    (127.0.0.1:3456) at logon, when teamclaude is installed and -IncludeTeamClaude is passed.
 #>
 [CmdletBinding()]
 param(
     [switch]$IncludeT3Watchdog,
+    [switch]$IncludeTeamClaude,
     [string]$BinDir = (Join-Path $env:USERPROFILE ".local\bin")
 )
 
@@ -91,3 +94,17 @@ if ($IncludeT3Watchdog) {
         -Interval (New-TimeSpan -Minutes 2) `
         -Description 'Switch T3 Code threads stopped on a usage limit when T3 Code is running'
 }
+
+if ($IncludeTeamClaude) {
+    $tc = (Get-Command teamclaude -ErrorAction SilentlyContinue).Source
+    if (-not $tc) { throw 'teamclaude not found on PATH' }
+    # Logon, not a repeating task: the proxy stays up; IgnoreNew keeps a second copy from starting.
+    $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -WindowStyle Hidden -Command `"& '$tc' server --headless`""
+    $trigger = New-ScheduledTaskTrigger -AtLogOn -User $userId
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero)
+    $principal = New-ScheduledTaskPrincipal -UserId $userId -LogonType Interactive -RunLevel Limited
+    Register-ScheduledTask -TaskPath $taskFolder -TaskName 'teamclaude' -Action $action -Trigger $trigger -Settings $settings -Principal $principal `
+        -Description 'Start the TeamClaude proxy (127.0.0.1:3456) at logon' -Force | Out-Null
+    Write-Host "  Registered ${taskFolder}teamclaude (at logon)"
+}
+

@@ -364,7 +364,7 @@ if %ERRORLEVEL%==0 (
 
         $registerScript = Join-Path (Join-Path $Here 'windows') 'register-tasks.ps1'
         if ((Test-Selected 't3code')) {
-            & $registerScript -IncludeT3Watchdog -BinDir $BinDir
+            & $registerScript -IncludeT3Watchdog -BinDir $BinDir -IncludeTeamClaude:((Test-Selected 'teamclaude') -and (Test-Command 'teamclaude'))
         }
         else {
             & $registerScript -BinDir $BinDir
