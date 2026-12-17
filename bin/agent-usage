@@ -80,7 +80,7 @@ def _used(pairs, now):
 
 def _parse_claude_accounts(accounts, now):
     """(used of least-used usable subscription, API-key account usable) from teamclaude accounts."""
-    subs, api, has_oauth = [], False, False
+    subs, known, api, has_oauth = [], [], False, False
     for a in accounts:
         usable = (a.get("status") == "active" and not a.get("disabled")
                   and not a.get("cordoned") and not a.get("unavailable"))
@@ -95,8 +95,12 @@ def _parse_claude_accounts(accounts, now):
         q = a.get("quota") or {}
         ms = lambda k: (q.get(k) or 0) / 1000
         u = _used([(q.get("unified5h"), ms("unified5hReset")), (q.get("unified7d"), ms("unified7dReset"))], now)
-        subs.append(0.0 if u is None else u)
-    return (min(subs) if subs else (1.0 if has_oauth else None)), api
+        val = 0.0 if u is None else u
+        subs.append(val)
+        seen = [q.get(k) for k in ("unified5hSeenAt", "unified7dSeenAt") if q.get(k) is not None]
+        if not seen or now - max(seen) / 1000 <= 3600:
+            known.append(val)
+    return (min(known or subs) if subs else (1.0 if has_oauth else None)), api
 
 
 def claude_usage(now):
@@ -1393,6 +1397,14 @@ def self_test():
         {"type": "oauth", "status": "active", "disabled": True, "quota": {"unified5h": 0.1}},
         {"type": "apikey", "status": "active", "disabled": False, "unavailable": None},
     ], now=100) == (1.0, True)
+    assert _parse_claude_accounts([
+        {"type": "oauth", "status": "active", "quota": {"unified5h": 0.94, "unified5hSeenAt": 30000 * 1000}},
+        {"type": "oauth", "status": "active", "quota": {"unified7d": 0.13, "unified7dSeenAt": (30000 - 7 * 3600) * 1000}},
+    ], now=30000) == (0.94, False)
+    assert _parse_claude_accounts([
+        {"type": "oauth", "status": "active", "quota": {"unified7d": 0.13, "unified7dSeenAt": (30000 - 7 * 3600) * 1000}},
+        {"type": "oauth", "status": "active", "quota": {"unified7d": 0.05, "unified7dSeenAt": (30000 - 2 * 3600) * 1000}},
+    ], now=30000) == (0.05, False)
     rl = lambda p, r=10**10, lid="codex", s=None, sr=10**10: json.dumps({"timestamp": "t", "payload": {"rate_limits": {
         "limit_id": lid,
         "primary": p if p is None else {"used_percent": p, "resets_at": r},
