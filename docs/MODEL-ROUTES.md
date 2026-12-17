@@ -28,13 +28,13 @@ source.
 
 | Task | Tier 1 (in turns) | Then | Why |
 |---|---|---|---|
-| plan | GPT-6.2 Sol high | Opus 5.5 high · Gemini 4 Carbon high | Use for a separate, consequential planning decision |
+| plan | GPT-6.2 Sol medium | Opus 5.5 high · Gemini 4 Carbon high | Use for a separate, consequential planning decision |
 | build | Sonnet 5.5 medium · GPT-5.6 Luna medium · Gemini 4 Hydrogen medium | — | Normal implementation with a testable outcome |
-| build-hard | Opus 5.5 high · GPT-6.2 Sol high · Gemini 4 Neon high | — | Difficult multi-file logic, consequential failure modes or a demonstrated blocker |
+| build-hard | GPT-6.2 Sol high · Gemini 4 Neon high | — | Difficult multi-file logic, consequential failure modes or a demonstrated blocker |
 | build-hardest | GPT-6.2 Astra high | — | Explicit choice for exceptional cross-service risk or a hard blocker |
 | advisor | GPT-6.2 Sol medium | Opus 5.5 medium | One bounded decision. On Claude use native Opus once |
 | advisor-hard | Gemini 4 Neon high · GPT-6.2 Sol high | Opus 5.5 high | One difficult decision that merits stronger reasoning |
-| debug | GPT-6.2 Astra high · Opus 5.5 high · Gemini 4 Carbon high | - | The deepest reasoner of each family |
+| debug | GPT-6.2 Sol high · Gemini 4 Carbon high | GPT-6.3 Astra high | The deepest reasoner of each family; Astra is fallback only |
 | review | GPT-6.2 Sol high | Opus 5.5 high · Gemini 4 Carbon high | Exclude every author provider and model family |
 | ui | Opus 5.5 high · Gemini 4 Carbon high | GPT-6.2 Astra | WebDev Arena: Claude leads (Fable 1838, Opus tops design-to-site), Carbon 1768, Astra-class 1764 |
 | spec | Fable 5.2 high · Gemini 4 Carbon high · GPT-6.2 Astra high | Opus 5.5 | The strongest reasoner of each family; no direct spec benchmark found |

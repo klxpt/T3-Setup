@@ -16,8 +16,8 @@
                                they never return an author's provider or family, and fail when none is left;
                                reviews reject --me.
                                build: routine tier (Sonnet, Luna, Hydrogen); build-simple: GLM on
-                               OpenCode Go, Luna, Hydrogen; build-hard: Opus, Sol or Neon; build-hardest:
-                               Astra high (explicit only); plan and review: Sol high; advisor: Sol;
+                               OpenCode Go, Luna, Hydrogen; build-hard: Sol high or Neon high;
+                               build-hardest: Astra high (explicit only); plan: Sol medium; review: Sol high; advisor: Sol;
                                advisor-hard: Neon, Sol or Opus (hard decisions only)
   agent-usage --route small-public   Pi on OpenRouter for shareable small tasks, then the small route
   agent-usage --watchdog [--dry-run]
@@ -541,23 +541,24 @@ def pi_ready():
 
 
 ROUTES = {
-    # Routine planning and review: Sol high on Codex. Opus and Carbon stay as fallbacks when Codex is full or
-    # is an author; Astra is only for the explicit build-hardest route.
-    "plan":     [[(X, "gpt-6.2-sol", {"reasoningEffort": "high"})],
+    # Routine planning: Sol medium on Codex (review stays Sol high). Opus and Carbon stay as fallbacks when Codex
+    # is full or is an author; Astra is only for the explicit build-hardest route.
+    "plan":     [[(X, "gpt-6.2-sol", {"reasoningEffort": "medium"})],
                  [(C, "claude-opus-5-5", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"})]],
     # Routine builds: GPT-5.6 Luna or Gemini 4 Hydrogen (never GPT-6 Luna). Harder tiers are explicit routes, never a default.
     "build":    [[(C, "claude-sonnet-5-5", {"effort": "medium"}), (X, "gpt-5.6-luna", {"reasoningEffort": "medium"}),
                   (G, "gemini-4-hydrogen", {"thought_level": "medium"})]],
-    "build-hard": [[(C, "claude-opus-5-5", {"effort": "high"}), (X, "gpt-6.2-sol", {"reasoningEffort": "high"}),
-                  (G, "gemini-4-neon", {"thought_level": "high"})]],
+    # Sol high or Neon high; Opus is not on this route (only the built-in advisor keeps it).
+    "build-hard": [[(X, "gpt-6.2-sol", {"reasoningEffort": "high"}), (G, "gemini-4-neon", {"thought_level": "high"})]],
     # Astra only on an explicit pick: cross-service or high-risk work, or a blocker build-hard could not clear.
     "build-hardest": [[(X, "gpt-6.3-astra", {"reasoningEffort": "high"})]],
     "advisor":  [[(X, "gpt-6.2-sol", {"reasoningEffort": "medium"})], [(C, "claude-opus-5-5", {"effort": "medium"})]],
     # Neon is for hard decisions only, not the ordinary advisor or a routine retry.
     "advisor-hard": [[(G, "gemini-4-neon", {"thought_level": "high"}), (X, "gpt-6.2-sol", {"reasoningEffort": "high"})],
                   [(C, "claude-opus-5-5", {"effort": "high"})]],
-    "debug":    [[(X, "gpt-6.3-astra", {"reasoningEffort": "high"}), (C, "claude-opus-5-5", {"effort": "high"}),
-                  (G, "gemini-4-carbon", {"thought_level": "high"})]],
+    # Sol high or Carbon high first; Astra stays eligible only as a fallback.
+    "debug":    [[(X, "gpt-6.2-sol", {"reasoningEffort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"})],
+                 [(X, "gpt-6.3-astra", {"reasoningEffort": "high"})]],
     "review":   [[(X, "gpt-6.2-sol", {"reasoningEffort": "high"})],
                  [(C, "claude-opus-5-5", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"})]],
     "ui":       [[(C, "claude-opus-5-5", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"})],
@@ -852,7 +853,7 @@ Main thread only. Before the first source or test edit of an implementation requ
    Use `build` for normal complex implementation and `ui` for page design and visual implementation
    (routine tiers: GLM-5.3 on OpenCode Go, GPT-5.6 Luna, Gemini 4 Hydrogen for build-simple;
    Sonnet 5.5, GPT-5.6 Luna, Gemini 4 Hydrogen for build). Escalate builds only on evidence,
-   never by reflex: `build-hard` (Opus, Sol, Neon) when the work is hard (tricky multi-file logic,
+   never by reflex: `build-hard` (Sol, Neon) when the work is hard (tricky multi-file logic,
    security, money, data) or a routine attempt failed after a better brief;
    `build-hardest` (Astra high) only when you pick it for cross-service or high-risk work or a blocker
    build-hard did not clear. A routine retry stays on its tier. The coordinator plans ordinary work. Plan and review are specialized
@@ -1364,7 +1365,7 @@ def self_test():
     assert "GLM-5.3 on OpenCode Go" in RULE and "Sonnet 5.5, GPT-5.6 Luna, Gemini 4 Hydrogen for build" in RULE and "specialized\n   routes, never a build" in RULE
     assert "keep one provider and model\n   family outside the author list" in RULE and "not a route\n   call per worker" in RULE
     assert "stays eligible on the specialist `debug`,\n   `spec` and `ui` routes" in RULE
-    assert "`build-hard` (Opus, Sol, Neon)" in RULE and "`build-hardest` (Astra high) only" in RULE and "never by reflex" in RULE and "Antigravity Carbon or Neon to Hydrogen" in RULE
+    assert "`build-hard` (Sol, Neon)" in RULE and "`build-hardest` (Astra high) only" in RULE and "never by reflex" in RULE and "Antigravity Carbon or Neon to Hydrogen" in RULE
     assert "`advisor-hard`, which can\n  pick Neon, only for a hard decision" in RULE and "--skip <author provider,...> --not <author" in RULE and "aggregate implementation once per revision" in RULE and "not an author" in RULE and "a coordinator that also wrote code is, so list it with the" in RULE and "strong-model" not in RULE
     assert "omitting `--me` for `review` and `second-review`" in RULE and "the original author (the inline Sonnet main thread or the assigned worker), who fixes and\n  retests" in RULE and "new independent review with every author excluded" in RULE and "`--skip <every author>,<its provider> --not <every author family>" in RULE and "failed\n  reviewer is not an author" in RULE
     assert "A deep review recorded for\n  exactly that range or SHA may be reused" in RULE and "see ROUTES in `agent-usage`" in RULE
@@ -1531,17 +1532,18 @@ def self_test():
     models = lambda task, used={}, **kw: {route(task, used, turn=t, **kw)[2] for t in range(3)}
     assert models("build", me="claude") == {"gpt-5.6-luna", "gemini-4-hydrogen"} and models("build-simple") == {"gpt-5.6-luna", "gemini-4-hydrogen"}
     assert models("build") == {"claude-sonnet-5-5", "gpt-5.6-luna", "gemini-4-hydrogen"}
-    assert models("build-hard") == {"claude-opus-5-5", "gpt-6.2-sol", "gemini-4-neon"} and models("build-hardest") == {"gpt-6.3-astra"}
+    assert models("build-hard") == {"gpt-6.2-sol", "gemini-4-neon"} and models("build-hardest") == {"gpt-6.3-astra"}
+    assert route("build-hard", {"codex": 1.0, "antigravity": 1.0}) is None  # Sol and Neon both full: no fallback
     assert route("build-hardest", {"codex": 0.0})[2] == "gpt-6.3-astra" and route("build-hardest", {"codex": 1.0}) is None
     assert models("advisor") == {"gpt-6.2-sol"} and "gemini-4-neon" not in models("advisor", {"codex": 1.0}) and models("advisor-hard") >= {"gemini-4-neon"}
     assert not any(m in ("gemini-4-neon", "gpt-6.3-astra") for t in ("build", "build-simple", "advisor") for m in models(t))
     assert models("review", avoid={"claude", "gpt"}) == {"gemini-4-carbon"} and route("review", {}, avoid={"claude", "gpt", "gemini"}) is None
     assert route("review", {"antigravity": 1.0}, avoid="claude")[2] == "gpt-6.2-sol"
-    # routine plan and review: Sol high on Codex; a review never falls back to the author's family
+    # routine plan: Sol medium on Codex; review stays Sol high and never falls back to the author's family
     assert models("plan") == {"gpt-6.2-sol"} and models("review") == {"gpt-6.2-sol"}
     assert route("review", {}, avoid="gpt")[2] in ("claude-opus-5-5", "gemini-4-carbon")
     assert route("review", {"codex": 1.0})[2] == "claude-opus-5-5"  # Codex full: an independent fallback
-    assert "gpt-6.3-astra" in models("debug") and "claude-fable-5-2" in models("spec")  # strongest deep tiers kept
+    assert models("debug") == {"gpt-6.2-sol", "gemini-4-carbon"} and "claude-fable-5-2" in models("spec")  # strongest deep tiers kept
     # --skip on other routes: known providers and instance aliases only, Antigravity's two pools apart
     assert skip_args({}) == set() and skip_args({"--skip": "claudeAgent"}) == {"claude"}
     assert skip_args({"--skip": "antigravity"}) == {"antigravity"} and skip_args({"--skip": "antigravity,claudeAgent"}) == {"antigravity", "claude"}
