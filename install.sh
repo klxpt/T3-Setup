@@ -236,6 +236,10 @@ if selected ponytail; then
         claude plugin marketplace list 2>/dev/null | grep ponytail >/dev/null || claude plugin marketplace add DietrichGebert/ponytail
         claude plugin install ponytail@ponytail
       fi
+      if ! claude plugin list </dev/null 2>/dev/null | grep 'unslop@' >/dev/null; then
+        claude plugin marketplace list 2>/dev/null | grep heydamir >/dev/null || claude plugin marketplace add heydamir/unslop
+        claude plugin install unslop@heydamir
+      fi
     )
   done
   if selected codex && ! codex plugin list </dev/null 2>/dev/null | grep 'ponytail@ponytail' >/dev/null; then
