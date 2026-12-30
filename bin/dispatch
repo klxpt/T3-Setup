@@ -33,7 +33,9 @@ other context on purpose: this is your whole brief.
 
 - Your working directory is {wt}. Your shell may start elsewhere — `cd "{wt}"` before
   anything else and run every command there. TASK.md sits at its root; work only inside it.
-- Do exactly that task, against its acceptance check. Nothing outside is yours.
+- Do exactly that task, against its acceptance check. Nothing outside is yours. Answer the task,
+  not a review of it: a task in TASK.md is already-approved work — do not expand, re-litigate or
+  decline it. Report what you changed and how to verify.
 - Commit your changes on the branch this worktree is on when done.
 - Write RESULT.md next to TASK.md: what you changed, how to verify it, and anything left open.
 """
