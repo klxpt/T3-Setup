@@ -11,7 +11,8 @@ Edit generated global agent rules in `bin/agent-usage`.
 ## After work
 
 Run `bash -n install.sh`, `bash -n check.sh`, `python3 -I tests/setup.py`,
-`python3 -I tests/dispatch.py` and `bash check.sh`.
+`python3 -I tests/dispatch.py` and `bash check.sh`. After a dispatch change, also run the
+live acceptance tester `python3 -I tests/e2e.py` (hello probe; `all` adds the decline probe).
 Run `bin/agent-usage --self-test` before installing changes to agent-usage. Update the
 handover and progress notes. Fix stale setup instructions in [the VPS guide](docs/VPS-SETUP.md).
 

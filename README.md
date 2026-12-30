@@ -323,6 +323,7 @@ systemd/               teamclaude + watchdog, agent-usage watchdog timer, T3 uni
 install.sh · check.sh  installer (additive, rerunnable) and installed-component checks
 tests/setup.py         config merge regression tests
 tests/dispatch.py      end-to-end dispatch tests (fake agent-usage/t3 shims, throwaway repo)
+tests/e2e.py           live dispatch acceptance tester (hello + decline probes, real dispatches)
 docs/                  spec, VPS guide, model routes, OpenCode Go research, handover notes
 ```
 
