@@ -116,10 +116,12 @@ class DispatchTest(unittest.TestCase):
         branch = subprocess.run(["git", "branch", "--list", "dispatch/build-*"], cwd=self.repo,
                                 capture_output=True, text=True).stdout
         self.assertIn("dispatch/build-", branch)
-        # TASK.md: task text + contract with the absolute path
+        # TASK.md: task text + contract pinning the worktree directory
         task_md = (self.worktree / "TASK.md").read_text(encoding="utf-8")
         self.assertIn("Build the widget.", task_md)
-        self.assertIn(os.path.normpath(str(self.worktree / "TASK.md")).replace("\\\\", "\\"), task_md.replace("\\\\", "\\"))
+        wt = os.path.normpath(str(self.worktree))
+        self.assertIn(wt, task_md)
+        self.assertIn(f'cd "{wt}"', task_md)
         self.assertIn("RESULT.md", task_md)
         # spawn used the routed provider/model/option and the worktree path
         spawn = [l for l in self.t3_argv().splitlines() if " start " in l or l.startswith("thread start")][0]

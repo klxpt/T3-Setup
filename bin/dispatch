@@ -24,11 +24,15 @@ POLL_S = float(os.environ.get("DISPATCH_POLL_S", "15"))  # seconds between `t3 t
 
 def contract(task_path):
     """`t3 thread start <path>` doesn't bind the worktree (worktreePath stays null), so the
-    contract carries the absolute TASK.md path instead."""
+    contract carries the absolute TASK.md path and pins the worker's directory instead.
+    Without the cd, workers ran in the dispatcher's own checkout and committed there
+    (smoke test 2026-12-30)."""
+    wt = os.path.dirname(os.path.normpath(task_path))
     return f"""You are a dispatched worker, started by `dispatch` on the owner's machine. You have no
 other context on purpose: this is your whole brief.
 
-- Read TASK.md at {task_path} — it is the root of your worktree; work only inside it.
+- Your working directory is {wt}. Your shell may start elsewhere — `cd "{wt}"` before
+  anything else and run every command there. TASK.md sits at its root; work only inside it.
 - Do exactly that task, against its acceptance check. Nothing outside is yours.
 - Commit your changes on the branch this worktree is on when done.
 - Write RESULT.md next to TASK.md: what you changed, how to verify it, and anything left open.
@@ -78,6 +82,8 @@ def dispatch(args, task, passthrough):
                          capture_output=True, text=True, cwd=root)
     if git.returncode != 0:
         sys.exit(f"dispatch: worktree failed: {git.stderr.strip()}")
+    head0 = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
+                           cwd=wt, check=True).stdout.strip()
     with open(os.path.join(wt, "TASK.md"), "w", encoding="utf-8") as fh:
         fh.write(f"# Task: {title}\n\n{task}\n\n{contract(os.path.join(wt, 'TASK.md'))}")
     res = subprocess.run(start, input=contract(os.path.join(wt, "TASK.md")), capture_output=True, text=True, cwd=wt,
@@ -103,6 +109,12 @@ def dispatch(args, task, passthrough):
               f"(check with `t3 thread show {tid}`)")
     result = os.path.join(wt, "RESULT.md")
     print(f"dispatch: worktree {wt} (branch {branch})")
+    # The worker can ignore the cd in the contract and commit in the dispatcher's own
+    # checkout instead; HEAD unmoved means the deliverable landed in the wrong place.
+    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, cwd=wt).stdout.strip()
+    if head and head == head0:
+        print("dispatch: WARNING: branch has no new commit — the worker may have worked "
+              "outside the worktree (check RESULT.md for where it ran)")
     if os.path.exists(result):
         print(open(result, encoding="utf-8").read().strip())
     else:
@@ -112,7 +124,8 @@ def dispatch(args, task, passthrough):
 def self_test():
     assert slug("Fix the  Widget!!") == "fix-the-widget" and slug("") == "task" and len(slug("x" * 100)) == 40
     c = contract("/tmp/x/TASK.md")
-    assert "/tmp/x/TASK.md" in c and "TASK.md" in c and "RESULT.md" in c and "only inside it" in c
+    assert ("TASK.md" in c and "RESULT.md" in c and "only inside it" in c
+            and os.path.normpath("/tmp/x") in c)
     print("self-test passed")
 
 
