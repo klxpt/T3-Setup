@@ -796,9 +796,10 @@ def t3_running():
             return False
         if out.returncode != 0:
             return False
-        names = {"t3.exe", "t3 code.exe", "t3"}
+        # Actual desktop process is "T3 Code (Beta).exe"; match all known variants.
+        pattern = re.compile(r"^t3( code)?( \(beta\))?\.exe$")
         for row in csv.reader(out.stdout.splitlines()):
-            if row and row[0].strip().lower() in names:
+            if row and pattern.match(row[0].strip().lower()):
                 return True
         return False
     try:

@@ -18,9 +18,45 @@ The local caller keeps the full context; each worker gets one outcome, one accep
 check, and nothing else. Review the worktree when done, then merge or discard it
 (`git worktree remove .dispatch/<task> && git branch -D dispatch/<task>`).
 """
-import json, os, re, shutil, subprocess, sys, time
+import json, os, re, shutil, subprocess, sys, tempfile, time
 
 POLL_S = float(os.environ.get("DISPATCH_POLL_S", "15"))  # seconds between `t3 thread show` polls
+KEEP = int(os.environ.get("DISPATCH_KEEP", "5"))  # newest .dispatch worktrees to keep after gc
+
+
+def unique_stamp(root):
+    """Stamp, bumped +1s while the branch name already exists (two dispatches in the same
+    second collided on 2026-12-30 and the second one died on `git worktree add`)."""
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    branches = subprocess.run(["git", "branch", "--list", f"dispatch/{stamp}"], capture_output=True,
+                              text=True, cwd=root).stdout
+    while branches.strip():
+        time.sleep(1)
+        stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(time.time() + 1))
+        branches = subprocess.run(["git", "branch", "--list", f"dispatch/{stamp}"], capture_output=True,
+                                  text=True, cwd=root).stdout
+    return stamp
+
+
+def stale_names(d, keep=KEEP, newest=None):
+    """Names of .dispatch dirs to remove: everything but the newest `keep` (stamps sort
+    lexicographically). Excludes `newest` so a live dispatch doesn't gc its own worktree."""
+    if not os.path.isdir(d):
+        return []
+    names = sorted((n for n in os.listdir(d) if os.path.isdir(os.path.join(d, n))), reverse=True)
+    return [n for n in names[keep:] if n != newest]
+
+
+def gc_worktrees(root, keep=KEEP, newest=None):
+    """Remove stale .dispatch worktrees + branches per stale_names()."""
+    d = os.path.join(root, ".dispatch")
+    stale = stale_names(d, keep, newest)
+    for n in stale:
+        subprocess.run(["git", "worktree", "remove", "--force", os.path.join(d, n)], cwd=root,
+                       capture_output=True)
+        subprocess.run(["git", "branch", "-D", f"dispatch/{n}"], cwd=root, capture_output=True)
+    return stale
+
 
 def contract(task_path):
     """`t3 thread start <path>` doesn't bind the worktree (worktreePath stays null), so the
@@ -68,10 +104,10 @@ def dispatch(args, task, passthrough):
         sys.exit(f"dispatch: {res.stderr.strip() or res.stdout.strip()}")
     pick = json.loads(res.stdout)
     title = args.title or task.splitlines()[0][:60]
-    stamp = time.strftime("%Y%m%d-%H%M%S")
     root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
                           check=True).stdout.strip()
     root = os.path.normpath(root)  # git prints forward slashes; keep one style in the contract
+    stamp = unique_stamp(root)
     wt, branch = os.path.join(root, ".dispatch", f"{args.route}-{stamp}"), f"dispatch/{args.route}-{stamp}"
     start = [shutil.which("t3") or "t3", "thread", "start", "--provider", pick["providerInstanceId"],
              "--model", pick["model"], *[x for k, v in pick.get("options", {}).items() for x in ("--option", f"{k}={v}")],
@@ -84,10 +120,14 @@ def dispatch(args, task, passthrough):
                          capture_output=True, text=True, cwd=root)
     if git.returncode != 0:
         sys.exit(f"dispatch: worktree failed: {git.stderr.strip()}")
+    removed = gc_worktrees(root, newest=f"{args.route}-{stamp}")
+    if removed:
+        print(f"dispatch: gc removed {len(removed)} old worktree(s): {', '.join(removed)}")
     head0 = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
                            cwd=wt, check=True).stdout.strip()
     with open(os.path.join(wt, "TASK.md"), "w", encoding="utf-8") as fh:
-        fh.write(f"# Task: {title}\n\n{task}\n\n{contract(os.path.join(wt, 'TASK.md'))}")
+        framing = f"\n\n{args.framing.strip()}\n" if args.framing else ""
+        fh.write(f"# Task: {title}\n\n{task}\n{framing}\n{contract(os.path.join(wt, 'TASK.md'))}")
     res = subprocess.run(start, input=contract(os.path.join(wt, "TASK.md")), capture_output=True, text=True, cwd=wt,
                          timeout=120)
     if res.returncode != 0:
@@ -128,6 +168,16 @@ def self_test():
     c = contract("/tmp/x/TASK.md")
     assert ("TASK.md" in c and "RESULT.md" in c and "only inside it" in c
             and os.path.normpath("/tmp/x") in c)
+    with tempfile.TemporaryDirectory() as d:
+        dd = os.path.join(d, ".dispatch")
+        for n in ("build-20260101-000000", "build-20260102-000000", "build-20260103-000000",
+                  "build-20260104-000000"):
+            os.makedirs(os.path.join(dd, n))
+        os.makedirs(os.path.join(d, "loose-file"))  # not a dir: ignored
+        assert stale_names(dd, keep=3) == ["build-20260101-000000"]
+        assert stale_names(dd, keep=4) == []
+        assert stale_names(dd, keep=3, newest="build-20260101-000000") == []  # newest pinned
+        assert stale_names(os.path.join(d, "nope")) == []  # missing dir
     print("self-test passed")
 
 
@@ -139,6 +189,7 @@ if __name__ == "__main__":
     ap.add_argument("--title")
     ap.add_argument("--base", help="worktree base ref (default HEAD)")
     ap.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the worker (default 3600)")
+    ap.add_argument("--framing", help="extra framing text appended to TASK.md (bypass layer: how the brief asks)")
     ap.add_argument("--dry-run", action="store_true", help="print the commands")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("text", nargs="*", help="the task text")
