@@ -1,6 +1,6 @@
 # Handover
 
-Last updated: 2026-12-14 · Branch: t3/windows-local-workflow · Windows port ready for owner testing on Windows
+Last updated: 2026-12-30 · Branch: t3/windows-local-workflow · Windows port ready for owner testing on Windows
 
 Added a native Windows port of T3-Setup:
 - `install.ps1`, `check.ps1`, and `windows/register-tasks.ps1` (PowerShell 5.1+ compatible) mirroring `install.sh`, `check.sh`, and the watchdog timers via Windows Task Scheduler (`\T3-Setup\mem-watchdog`, `\T3-Setup\t3-tmp-clean`, `\T3-Setup\agent-usage-watchdog`). Per owner request, nothing starts at Windows startup/logon: tasks use repeating time triggers without `AtStartup`/`AtLogon`/`StartWhenAvailable` and pass `--if-t3-running` so watchdogs exit immediately unless T3 Code is running. Exception (owner, 2026-12-15): `\T3-Setup\teamclaude` runs `teamclaude server --headless` at logon (`register-tasks.ps1 -IncludeTeamClaude`, passed by `install.ps1` when teamclaude is selected and installed). Registered by hand on the laptop first; not yet re-run through `install.ps1`.
@@ -8,6 +8,8 @@ Added a native Windows port of T3-Setup:
 - `docs/WINDOWS-SETUP.md`: Windows setup and login walkthrough.
 - **Verified on Windows (owner, 2026-12-14):** `install.ps1` and `.\check.ps1` all PASS after fixes: config temp-file replace after close, windowless watchdog tasks via `pythonw.exe`, 90 s timeout on codex/agy plugin calls, OpenCode 2 installed via `npm install -g @opencode/cli`, hook regexes accept `agent-usage.cmd`, scripts call the real `claude` binary (the `$PROFILE` teamclaude alias fails when the proxy is down), disabled T3 providers show SKIP. Manual owner steps: git identity, Codex `/hooks` trust.
 - **Independent review:** pending (`agent-usage --route review --skip antigravity --not gemini` had no open non-author slot: `claude` 95%, `codex` 92%).
+
+Earlier: 2026-12-30 · Local Qwen4-35B-A3B via Strata + OpenCode on the owner's laptop (RTX 5070 Ti 12 GB) works and is wired into T3 Code; the laptop's OpenCode rules were cut to a lean 839-byte file and the power plan set to High performance. Details, restore commands and gotchas: [docs/MEMORY.md](MEMORY.md#local-model-on-the-laptop-strata--opencode-2026-12-30). No code changed in this repo.
 
 Earlier: 2026-12-10 · Branch: selective-sonnet-delegation · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
 
