@@ -107,6 +107,8 @@ if selected agent-usage; then
   "$BIN/dispatch" --self-test
   install -m 755 "$HERE/bin/strata-panel" "$BIN/strata-panel"
   "$BIN/strata-panel" --self-test
+  install -m 755 "$HERE/bin/t3-setup-gui" "$BIN/t3-setup-gui"
+  "$BIN/t3-setup-gui" --self-test
   install -m 755 "$HERE/bin/agent-workflow-stats" "$BIN/agent-workflow-stats"
   say "Install the /tmp cleaner and memory watchdog"
   "$HERE/bin/mem-watchdog" --self-test
