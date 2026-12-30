@@ -349,3 +349,4 @@ docs/                  spec, VPS guide, model routes, OpenCode Go research, hand
 | [OPENCODE-GO](docs/OPENCODE-GO.md) | OpenCode Go models, limits and picks |
 | [SPEC](docs/SPEC.md) · [HANDOVER](docs/HANDOVER.md) · [PROGRESS](docs/PROGRESS.md) | Scope, current state, decisions |
 | [RESTART](docs/RESTART.md) · [MEMORY](docs/MEMORY.md) | Restarting services; gotchas |
+| [LINUX-MODEL-REUSE](docs/LINUX-MODEL-REUSE.md) | Reuse the Strata model on CachyOS, no re-download |

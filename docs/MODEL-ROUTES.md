@@ -36,6 +36,7 @@ source.
 | advisor-hard | Gemini 4 Neon high · GPT-6.2 Sol high | Opus 5.5 high | One difficult decision that merits stronger reasoning |
 | debug | GPT-6.2 Astra high · Opus 5.5 high · Gemini 4 Carbon high | - | The deepest reasoner of each family |
 | review | GPT-6.2 Sol high | Opus 5.5 high · Gemini 4 Carbon high | Exclude every author provider and model family |
+| review-hard | GPT-6.3 Astra high | Opus 5.5 high | Security and money-sensitive reviews. No Carbon fallback: 47% of its Dec reviews were bad (workflow audit) |
 | ui | Opus 5.5 high · Gemini 4 Carbon high | GPT-6.2 Astra | WebDev Arena: Claude leads (Fable 1838, Opus tops design-to-site), Carbon 1768, Astra-class 1764 |
 | spec | Fable 5.2 high · Gemini 4 Carbon high · GPT-6.2 Astra high | Opus 5.5 | The strongest reasoner of each family; no direct spec benchmark found |
 | tests | DeepSeek V4.1 Flash (OpenCode Go) | Gemini 4 Hydrogen · Sonnet 5.5 · GPT-5.6 Luna low | Cheap and fast: Bug Hunt 42.7 fixes (GLM-5.3 19.0), AA long-context 82.7-84.0 %, 206 tok/s, but very verbose. Sonnet: Terminal-Bench 4.0 70.6 %; Hydrogen: 57 % with a low quota cost |
