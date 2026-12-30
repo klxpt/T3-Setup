@@ -18,3 +18,9 @@ handover and progress notes. Fix stale setup instructions in [the VPS guide](doc
 
 Keep config changes additive. Store credentials, account identifiers and sessions only on
 the target machine. Use the smallest complete change and call out any check that needs a fresh host.
+
+## Delegation
+
+Research and build work goes to cloud workers by default (`delegate_task` or `bin/dispatch`):
+Claude/Codex/Gemini subscriptions do the heavy lifting; the local model orchestrates,
+synthesizes and reviews. Native subagents only for tiny tasks or when cloud is unavailable.
