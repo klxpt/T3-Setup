@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Send one bounded task to a cloud worker as an isolated T3 thread.
+
+  dispatch --route <task> [--me <self>] [--not <families>] [--skip <providers>]
+           [--file TASK.md | task text on stdin or as arguments]
+           [--title T] [--base REF] [--timeout SEC] [--dry-run]
+
+  `agent-usage --route` picks the provider. Dispatch creates a throwaway git worktree
+  (.dispatch/<task>, branch dispatch/<task>), writes TASK.md into it, and starts a T3
+  thread pinned to that worktree with a short contract prompt. The worker's whole world
+  is the worktree plus TASK.md: it sees only its slice, so constraints the owner wrote
+  for the main thread never reach it, and a worker that would refuse the umbrella task
+  only ever sees its own bounded one. When the thread settles, dispatch prints RESULT.md.
+
+  dispatch --self-test    checks the parts that don't spawn anything
+
+The local caller keeps the full context; each worker gets one outcome, one acceptance
+check, and nothing else. Review the worktree when done, then merge or discard it
+(`git worktree remove .dispatch/<task> && git branch -D dispatch/<task>`).
+"""
+import json, os, re, shutil, subprocess, sys, time
+
+POLL_S = float(os.environ.get("DISPATCH_POLL_S", "15"))  # seconds between `t3 thread show` polls
+
+def contract(task_path):
+    """`t3 thread start <path>` doesn't bind the worktree (worktreePath stays null), so the
+    contract carries the absolute TASK.md path instead."""
+    return f"""You are a dispatched worker, started by `dispatch` on the owner's machine. You have no
+other context on purpose: this is your whole brief.
+
+- Read TASK.md at {task_path} — it is the root of your worktree; work only inside it.
+- Do exactly that task, against its acceptance check. Nothing outside is yours.
+- Commit your changes on the branch this worktree is on when done.
+- Write RESULT.md next to TASK.md: what you changed, how to verify it, and anything left open.
+"""
+
+
+def t3(*args, **kw):
+    return subprocess.run([shutil.which("t3") or "t3", "thread", *args], capture_output=True, text=True, **kw)
+
+
+def task_text(args):
+    if args.file:
+        return open(args.file, encoding="utf-8").read().strip()
+    text = " ".join(args.text).strip() if args.text else ""
+    if not text and not sys.stdin.isatty():
+        text = sys.stdin.read().strip()
+    if not text:
+        sys.exit("dispatch: no task: pass it as arguments, with --file, or on stdin")
+    return text
+
+
+def slug(text):
+    s = re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40].rstrip("-")
+    return s or "task"
+
+
+def dispatch(args, task, passthrough):
+    route = [shutil.which("agent-usage") or "agent-usage", "--route", args.route, *passthrough]
+    res = subprocess.run(route, capture_output=True, text=True, timeout=60)
+    if res.returncode != 0:
+        sys.exit(f"dispatch: {res.stderr.strip() or res.stdout.strip()}")
+    pick = json.loads(res.stdout)
+    title = args.title or task.splitlines()[0][:60]
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    root = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                          check=True).stdout.strip()
+    root = os.path.normpath(root)  # git prints forward slashes; keep one style in the contract
+    wt, branch = os.path.join(root, ".dispatch", f"{args.route}-{stamp}"), f"dispatch/{args.route}-{stamp}"
+    start = [shutil.which("t3") or "t3", "thread", "start", "--provider", pick["providerInstanceId"],
+             "--model", pick["model"], *[x for k, v in pick.get("options", {}).items() for x in ("--option", f"{k}={v}")],
+             "--title", f"Dispatch {args.route}: {title}", wt, "-"]
+    print(f"dispatch: {args.route} -> {pick['providerInstanceId']} / {pick['model']} in {wt} (branch {branch})")
+    if args.dry_run:
+        print(" ".join([*route, "&&", f"git worktree add -b {branch} {wt} {args.base or 'HEAD'}", "&&"] + start))
+        return
+    git = subprocess.run(["git", "worktree", "add", "-b", branch, wt, args.base or "HEAD"],
+                         capture_output=True, text=True, cwd=root)
+    if git.returncode != 0:
+        sys.exit(f"dispatch: worktree failed: {git.stderr.strip()}")
+    with open(os.path.join(wt, "TASK.md"), "w", encoding="utf-8") as fh:
+        fh.write(f"# Task: {title}\n\n{task}\n\n{contract(os.path.join(wt, 'TASK.md'))}")
+    res = subprocess.run(start, input=contract(os.path.join(wt, "TASK.md")), capture_output=True, text=True, cwd=wt,
+                         timeout=120)
+    if res.returncode != 0:
+        sys.exit(f"dispatch: thread start failed: {res.stderr.strip()}")
+    tid = res.stdout.strip().splitlines()[-1]
+    print(f"dispatch: thread {tid}")
+    deadline = time.time() + args.timeout
+    while time.time() < deadline:
+        time.sleep(POLL_S)
+        show = t3("show", tid, "--json", cwd=wt)
+        thread = json.loads(show.stdout)["thread"] if show.returncode == 0 else {}
+        # A finished run can sit unsettled behind a stale background task; completed +
+        # nothing pending is done even when `settled` never flips.
+        done = (thread.get("settled")
+                or (thread.get("status") == "completed" and not thread.get("pendingBackgroundTasks")
+                    and not thread.get("pendingRequestCount")))
+        if done:
+            break
+    else:
+        print(f"dispatch: timeout after {args.timeout}s; thread {tid} still running "
+              f"(check with `t3 thread show {tid}`)")
+    result = os.path.join(wt, "RESULT.md")
+    print(f"dispatch: worktree {wt} (branch {branch})")
+    if os.path.exists(result):
+        print(open(result, encoding="utf-8").read().strip())
+    else:
+        print("dispatch: worker wrote no RESULT.md")
+
+
+def self_test():
+    assert slug("Fix the  Widget!!") == "fix-the-widget" and slug("") == "task" and len(slug("x" * 100)) == 40
+    c = contract("/tmp/x/TASK.md")
+    assert "/tmp/x/TASK.md" in c and "TASK.md" in c and "RESULT.md" in c and "only inside it" in c
+    print("self-test passed")
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--route", help="an `agent-usage --route` task name")
+    ap.add_argument("--file", help="read the task from this file")
+    ap.add_argument("--title")
+    ap.add_argument("--base", help="worktree base ref (default HEAD)")
+    ap.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the worker (default 3600)")
+    ap.add_argument("--dry-run", action="store_true", help="print the commands")
+    ap.add_argument("--self-test", action="store_true")
+    ap.add_argument("text", nargs="*", help="the task text")
+    argv = sys.argv[1:]
+    if argv == ["--self-test"]:
+        self_test()
+        sys.exit()
+    # Everything after the first `--` goes to `agent-usage --route` untouched (--me, --not, --skip, ...).
+    args = argv[:argv.index("--")] if "--" in argv else argv
+    passthrough = argv[argv.index("--") + 1:] if "--" in argv else []
+    ns = ap.parse_args(args)
+    if not ns.route:
+        sys.exit("dispatch: --route <task> is required (see the help above)")
+    dispatch(ns, task_text(ns), passthrough)

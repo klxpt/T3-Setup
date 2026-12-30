@@ -103,6 +103,8 @@ if selected agent-usage; then
   say "Configure agent-usage"
   install -m 755 "$HERE/bin/agent-usage" "$BIN/agent-usage"
   "$BIN/agent-usage" --self-test
+  install -m 755 "$HERE/bin/dispatch" "$BIN/dispatch"
+  "$BIN/dispatch" --self-test
   install -m 755 "$HERE/bin/agent-workflow-stats" "$BIN/agent-workflow-stats"
   say "Install the /tmp cleaner and memory watchdog"
   "$HERE/bin/mem-watchdog" --self-test
