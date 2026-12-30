@@ -51,6 +51,8 @@ if installed agent-usage; then
   CONF="${AGENT_USAGE_CONFIG:-$HOME/.config/agent-usage/providers.json}"
   echo "agent-usage"
   check "self-test" agent-usage --self-test
+  check "dispatch self-test" dispatch --self-test
+  check "dispatch tests" python3 -I "$(dirname "$0")/tests/dispatch.py"
   check "workflow stats installed" agent-workflow-stats --help
   if rules=$(python3 -I - "$CONF" <<'PY'
 import json, os, sys

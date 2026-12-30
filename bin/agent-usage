@@ -17,7 +17,8 @@
                                reviews reject --me.
                                build: routine tier (Sonnet, Luna, Hydrogen); build-simple: GLM on
                                OpenCode Go, Luna, Hydrogen; build-hard: Opus, Sol or Neon; build-hardest:
-                               Astra high (explicit only); plan and review: Sol high; advisor: Sol;
+                               Astra high (explicit only); plan and review: Sol high; review-hard: Astra or
+                               Opus high (security/money reviews, no carbon); advisor: Sol;
                                advisor-hard: Neon, Sol or Opus (hard decisions only)
   agent-usage --route small-public   Pi on OpenRouter for shareable small tasks, then the small route
   agent-usage --watchdog [--dry-run] [--if-t3-running]
@@ -593,6 +594,10 @@ ROUTES = {
                   (G, "gemini-4-carbon", {"thought_level": "high"})]],
     "review":   [[(X, "gpt-6.2-sol", {"reasoningEffort": "high"})],
                  [(C, "claude-opus-5-5", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"})]],
+    # Security/money-sensitive reviews (owner, 2026-12-30): Astra or Opus high only, no Gemini-carbon
+    # fallback — 47% of its reviews were bad in the Dec audit.
+    "review-hard": [[(X, "gpt-6.3-astra", {"reasoningEffort": "high"})],
+                    [(C, "claude-opus-5-5", {"effort": "high"})]],
     "ui":       [[(C, "claude-opus-5-5", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"})],
                  [(X, "gpt-6.3-astra", {"reasoningEffort": "medium"})]],
     "spec":     [[(C, "claude-fable-5-2", {"effort": "high"}), (G, "gemini-4-carbon", {"thought_level": "high"}),
@@ -796,9 +801,10 @@ def t3_running():
             return False
         if out.returncode != 0:
             return False
-        names = {"t3.exe", "t3 code.exe", "t3"}
+        # Actual desktop process is "T3 Code (Beta).exe"; match all known variants.
+        pattern = re.compile(r"^t3( code)?( \(beta\))?\.exe$")
         for row in csv.reader(out.stdout.splitlines()):
-            if row and row[0].strip().lower() in names:
+            if row and pattern.match(row[0].strip().lower()):
                 return True
         return False
     try:

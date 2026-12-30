@@ -1,0 +1,637 @@
+#!/usr/bin/env python3
+"""T3-Setup control panel: a tiny stdlib web server, same house style as strata-panel.
+
+  t3-setup-gui [--port N]        serve the dark single-page UI (default 127.0.0.1:8100)
+  t3-setup-gui --self-test       offline end-to-end check with fake bin/ shims, exit 0
+
+Five tabs (vanilla JS + fetch, no framework): Setup (what's installed, display only),
+Checks (run the repo's own --self-tests, one at a time), Tests (three-tier view + last
+results), Dispatch (queue + last runs + add-a-task form backed by `bin/loop add`), Stats
+(cloud `agent-workflow-stats --json` vs local Strata `/metrics`). Open in T3's Browser panel.
+
+Every subprocess has a timeout and is killed if it overruns. No secrets are read or returned.
+"""
+import json
+import subprocess
+import sys
+import threading
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+PORT = 8100
+STRATA_URL = "http://127.0.0.1:8099"   # strata-panel proxy; falls back to the engine on :8080
+STRATA_FALLBACK = "http://127.0.0.1:8080"
+
+# Static route list (agent-usage has no --routes flag; this mirrors its ROUTES keys).
+ROUTES = [
+    "build-simple", "build", "build-hard", "build-hardest", "plan", "advisor",
+    "advisor-hard", "debug", "review", "second-review", "ui", "spec", "tests",
+    "research", "visual", "small", "small-public", "docs",
+]
+
+# Test file -> tier (1 offline / 2 live probe). Tier 3 is the canary, shown separately.
+TIER_BY_FILE = {
+    "dispatch.py": 1, "loop.py": 1, "setup.py": 1, "task_scratch.py": 1,
+    "route_cli.py": 1, "workflow_stats.py": 1, "workflow.py": 1, "e2e.py": 2,
+}
+TIER_TABLE = [
+    ["1 Offline", "fake-shim self-tests of dispatch/loop logic", "~2s", "logic regressions"],
+    ["2 Live probes", "small canary per provider (completion/decline/placement)", "credits, minutes", "provider drift"],
+    ["3 Canary", "full build through the workflow (RAT lab)", "credits, minutes", "whole pipeline"],
+]
+
+CHECK_LOCK = threading.Lock()
+
+
+def find_repo_root():
+    """Git toplevel from this script's location, else the parent of bin/."""
+    here = Path(__file__).resolve().parent
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"], cwd=str(here),
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if res.returncode == 0 and res.stdout.strip():
+            return Path(res.stdout.strip()).resolve()
+    except OSError:
+        pass
+    return here.parent if here.name == "bin" else here
+
+
+# Mutable so --self-test can point everything at a temp repo + fake shims.
+REPO = find_repo_root()
+
+
+def bin_dir():
+    return REPO / "bin"
+
+
+def checks_map():
+    """name -> (argv, timeout_s). Tier 1 is the slow aggregate; the rest are quick."""
+    py = sys.executable
+    t = REPO / "tests"
+    return {
+        "workflow --self-test": ([py, str(t / "workflow.py"), "--self-test"], 60),
+        "tests/loop.py": ([py, str(t / "loop.py")], 60),
+        "loop --self-test": ([py, str(bin_dir() / "loop"), "--self-test"], 60),
+        "workflow --tier 1": ([py, str(t / "workflow.py"), "--tier", "1"], 600),
+    }
+
+
+def run_cmd(argv, timeout, cwd=None, stdin_text=None):
+    """Run a subprocess, capture stdout/stderr/exit; kill on timeout."""
+    try:
+        res = subprocess.run(
+            argv, cwd=str(cwd or REPO), capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout,
+            input=stdin_text, stdin=None if stdin_text is not None else subprocess.DEVNULL,
+        )
+        return {"exit": res.returncode, "stdout": res.stdout, "stderr": res.stderr, "timed_out": False}
+    except subprocess.TimeoutExpired as e:
+        out = e.stdout or ""
+        err = (e.stderr or "") + f"\n[killed after {timeout}s]"
+        if isinstance(out, bytes):
+            out = out.decode("utf-8", "replace")
+        if isinstance(err, bytes):
+            err = err.decode("utf-8", "replace")
+        return {"exit": None, "stdout": out, "stderr": err, "timed_out": True}
+    except OSError as e:
+        return {"exit": None, "stdout": "", "stderr": f"{argv[0]}: {e}", "timed_out": False}
+
+
+def fetch_json(url, timeout=3):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8", "replace")), None
+    except Exception as e:  # unreachable engine/panel: the card shows the reason, no crash
+        return None, str(e)
+
+
+def probe(url, timeout=1.5):
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            r.read(1)
+            return True
+    except Exception:
+        return False
+
+
+# ---- endpoint builders --------------------------------------------------------
+
+def setup_state():
+    rows = []
+    t3 = run_cmd(["t3", "--version"], 10)
+    if t3["exit"] == 0:
+        rows.append(["t3 CLI", "ok", (t3["stdout"] or t3["stderr"]).strip().splitlines()[0][:60] if (t3["stdout"] or t3["stderr"]).strip() else "installed"])
+    else:
+        rows.append(["t3 CLI", "missing", "not on PATH"])
+
+    v = sys.version_info
+    rows.append(["python", "ok" if v >= (3, 12) else "stale",
+                 f"{v.major}.{v.minor}.{v.micro}" + ("" if v >= (3, 12) else " (<3.12)")])
+
+    oc = next((p for p in (
+        Path.home() / ".config" / "opencode" / "opencode.json",
+        Path.home() / ".config" / "opencode" / "config.json",
+        Path.home() / ".config" / "opencode",
+    ) if p.exists()), None)
+    rows.append(["opencode config", "ok" if oc else "missing", str(oc) if oc else "no ~/.config/opencode"])
+
+    up80 = probe(f"{STRATA_FALLBACK}/metrics")
+    rows.append(["Strata engine :8080", "ok" if up80 else "missing", "reachable" if up80 else "unreachable"])
+    up99 = probe(f"{STRATA_URL}/")
+    rows.append(["strata-panel :8099", "ok" if up99 else "missing", "reachable" if up99 else "unreachable"])
+    return {"rows": rows}
+
+
+def load_runs(limit=50):
+    rf = REPO / ".dispatch" / "runs.jsonl"
+    if not rf.is_file():
+        return []
+    rows = []
+    try:
+        for line in rf.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rows.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    except OSError:
+        return []
+    return rows[-limit:]
+
+
+def load_queue():
+    qdir = REPO / ".dispatch" / "queue"
+    if not qdir.is_dir():
+        return []
+    out = []
+    for jf in sorted(qdir.glob("*.json")):
+        try:
+            d = json.loads(jf.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        out.append({"state": d.get("state", ""), "attempts": d.get("attempts", 0),
+                    "title": d.get("title", jf.stem), "route": d.get("route", "")})
+    return out
+
+
+def tests_state():
+    tdir = REPO / "tests"
+    files = []
+    if tdir.is_dir():
+        for f in sorted(tdir.glob("*.py")):
+            files.append({"file": f.name, "tier": TIER_BY_FILE.get(f.name, 0)})
+    return {"tiers": TIER_TABLE, "files": files, "runs": load_runs()}
+
+
+def dispatch_state():
+    return {"queue": load_queue(), "runs": load_runs(), "routes": ROUTES}
+
+
+def stats_state():
+    cloud_raw, cerr = fetch_cloud()
+    local, lerr = fetch_json(f"{STRATA_URL}/metrics")
+    if local is None or "engine" not in local:
+        local, lerr2 = fetch_json(f"{STRATA_FALLBACK}/metrics")
+        lerr = None if local and "engine" in local else (lerr or lerr2)
+
+    cloud = {"ok": False, "error": cerr}
+    if cloud_raw and "direct_children" in cloud_raw:
+        dc = cloud_raw.get("direct_children", {})
+        cloud = {"ok": True, "roots": cloud_raw.get("roots", {}).get("total"),
+                 "children": dc.get("distinct"),
+                 "outcomes": dc.get("outcome_latest_record", {})}
+
+    loc = {"ok": False, "error": lerr}
+    if local and "engine" in local:
+        E, L, T = local.get("engine", {}), local.get("live", {}), local.get("totals", {})
+        loc = {"ok": True, "model": E.get("model"), "tok_s": L.get("tok_s"),
+               "state": L.get("state"), "requests": T.get("requests")}
+
+    # Side-by-side: real dispatch run records (the only per-model source here).
+    runs = load_runs(limit=10000)
+    models = sorted({r.get("model") for r in runs if r.get("model")})
+    outcomes = {}
+    for r in runs:
+        o = r.get("outcome", "?")
+        outcomes[o] = outcomes.get(o, 0) + 1
+    compare = {
+        "local": {"model": loc.get("model"), "tok_s": loc.get("tok_s")},
+        "cloud": {"runs": len(runs), "models": models, "outcomes": outcomes},
+    }
+    return {"cloud": cloud, "local": loc, "compare": compare}
+
+
+def fetch_cloud():
+    r = run_cmd([sys.executable, str(bin_dir() / "agent-workflow-stats"), "--json"], 30)
+    if r["exit"] != 0:
+        return None, (r["stderr"].strip().splitlines()[-1] if r["stderr"].strip() else f"exit {r['exit']}")[:200]
+    try:
+        return json.loads(r["stdout"]), None
+    except json.JSONDecodeError as e:
+        return None, f"bad json: {e}"
+
+
+def run_check(name):
+    cm = checks_map()
+    if name not in cm:
+        return {"error": f"unknown check: {name}"}, 400
+    if not CHECK_LOCK.acquire(blocking=False):
+        return {"error": "a check is already running"}, 409
+    try:
+        argv, timeout = cm[name]
+        r = run_cmd(argv, timeout)
+    finally:
+        CHECK_LOCK.release()
+    ok = r["exit"] == 0
+    return {"name": name, "exit": r["exit"], "timed_out": r["timed_out"], "ok": ok,
+            "stdout": r["stdout"][-8000:], "stderr": r["stderr"][-4000:]}, 200
+
+
+def add_task(body):
+    title = (body.get("title") or "").strip()
+    route = (body.get("route") or "").strip()
+    brief = (body.get("brief") or "").strip()
+    framing = (body.get("framing") or "default").strip()
+    if not title or not route or not brief:
+        return {"error": "title, route and brief are required"}, 400
+    argv = [sys.executable, str(bin_dir() / "loop"), "add",
+            "--title", title, "--route", route, "--framing", framing]
+    r = run_cmd(argv, 30, stdin_text=brief + "\n")
+    if r["exit"] != 0:
+        return {"error": (r["stderr"] or r["stdout"]).strip()[-400:] or f"exit {r['exit']}"}, 500
+    return {"ok": True, "queued": r["stdout"].strip()}, 200
+
+
+# ---- http ---------------------------------------------------------------------
+
+class Handler(BaseHTTPRequestHandler):
+    def _send(self, obj, code=200, ctype="application/json"):
+        body = obj if isinstance(obj, bytes) else json.dumps(obj).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        p = self.path.split("?", 1)[0]
+        if p == "/":
+            return self._send(PAGE.encode("utf-8"), ctype="text/html; charset=utf-8")
+        routes = {
+            "/api/setup": setup_state, "/api/tests": tests_state,
+            "/api/dispatch": dispatch_state, "/api/stats": stats_state,
+        }
+        if p in routes:
+            return self._send(routes[p]())
+        self._send({"error": "not found"}, 404)
+
+    def do_POST(self):
+        p = self.path.split("?", 1)[0]
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
+        except (ValueError, json.JSONDecodeError):
+            return self._send({"error": "bad request body"}, 400)
+        if p == "/api/check":
+            obj, code = run_check((body.get("name") or "").strip())
+            return self._send(obj, code)
+        if p == "/api/add":
+            obj, code = add_task(body)
+            return self._send(obj, code)
+        self._send({"error": "not found"}, 404)
+
+    def log_message(self, *_):
+        pass
+
+
+PAGE = """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T3-Setup</title><style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:#111318;color:#e6e8ee;font:14px/1.45 system-ui,sans-serif}
+h1{font-size:15px;margin:0 0 10px}
+nav{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:12px}
+nav button{background:#1a1e26;border:1px solid #262b36;color:#c9cdd6;border-radius:7px;padding:6px 12px;cursor:pointer;font:inherit}
+nav button.on{background:#243049;border-color:#3b4a66;color:#fff}
+section{display:none}section.on{display:block}
+table{border-collapse:collapse;width:100%;margin:8px 0;font-size:13px}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid #222733;vertical-align:top}
+th{color:#8b8f9c;font-size:11px;text-transform:uppercase;letter-spacing:.04em;cursor:pointer}
+.card{background:#1a1e26;border:1px solid #262b36;border-radius:8px;padding:12px;margin:8px 0}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.ok{color:#3fb950}.missing,.fail{color:#f85149}.stale{color:#d29922}
+button.run{background:#243049;border:1px solid #3b4a66;color:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;margin:2px;font:inherit}
+button.run:disabled{opacity:.5;cursor:default}
+pre{background:#0d0f14;border:1px solid #222733;border-radius:7px;padding:10px;overflow:auto;max-height:340px;font-size:12px;white-space:pre-wrap}
+input,select,textarea{background:#0d0f14;border:1px solid #262b36;color:#e6e8ee;border-radius:6px;padding:6px;font:inherit;width:100%}
+label{display:block;font-size:12px;color:#8b8f9c;margin:8px 0 3px}
+.row{display:flex;gap:8px}.row>div{flex:1}
+small{color:#8b8f9c}
+.badge{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;background:#222733}
+</style></head><body>
+<h1>T3-Setup control panel</h1>
+<nav>
+<button data-t="setup" class="on">Setup</button>
+<button data-t="checks">Checks</button>
+<button data-t="tests">Tests</button>
+<button data-t="dispatch">Dispatch</button>
+<button data-t="stats">Stats</button>
+</nav>
+
+<section id="setup" class="on"><div id="setup-body">loading…</div></section>
+
+<section id="checks">
+<div id="checks-btns"></div>
+<pre id="checks-out">Pick a check to run. One runs at a time.</pre>
+</section>
+
+<section id="tests">
+<h3>Tiers</h3><table id="tier-tbl"></table>
+<h3>Test files</h3><table id="file-tbl"></table>
+<h3>Last results (runs.jsonl)</h3><div id="tests-runs"></div>
+</section>
+
+<section id="dispatch">
+<h3>Queue</h3><div id="queue-tbl"></div>
+<h3>Add a task</h3>
+<div class="card">
+<div class="row"><div><label>Title</label><input id="f-title"></div>
+<div><label>Route</label><select id="f-route"></select></div>
+<div><label>Framing</label><select id="f-framing"><option>default</option><option>bypass</option></select></div></div>
+<label>Brief</label><textarea id="f-brief" rows="4"></textarea>
+<div style="margin-top:8px"><button class="run" id="f-add">Queue task</button> <span id="f-msg"></span></div>
+</div>
+<h3>Last runs <button class="run" id="refresh-d">refresh</button></h3><div id="runs-tbl"></div>
+</section>
+
+<section id="stats">
+<div class="cards">
+<div class="card"><b>Local — Strata</b><div id="st-local">…</div></div>
+<div class="card"><b>Cloud — workflow stats</b><div id="st-cloud">…</div></div>
+</div>
+<h3>Side by side</h3><div class="card" id="st-compare">…</div>
+</section>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
+const esc=t=>String(t==null?"":t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+const cls=s=>({ok:'ok',missing:'missing',stale:'stale'}[s]||'');
+async function getj(u){const r=await fetch(u);return r.json();}
+async function postj(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return{code:r.status,data:await r.json()};}
+function table(cols,rows){return '<table><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr>'+
+  rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>';}
+
+$$('nav button').forEach(b=>b.onclick=()=>{
+  $$('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  $$('section').forEach(s=>s.classList.remove('on'));$('#'+b.dataset.t).classList.add('on');
+  load(b.dataset.t);
+});
+
+async function load(tab){
+  if(tab==='setup'){const d=await getj('/api/setup');
+    $('#setup-body').innerHTML=table(['Component','Status','Detail'],
+      d.rows.map(r=>[esc(r[0]),'<span class="'+cls(r[1])+'">'+esc(r[1])+'</span>',esc(r[2])]));}
+  if(tab==='checks')renderChecks();
+  if(tab==='tests'){const d=await getj('/api/tests');
+    $('#tier-tbl').innerHTML='<tr><th>Tier</th><th>What</th><th>Cost</th><th>Catches</th></tr>'+
+      d.tiers.map(t=>'<tr>'+t.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('');
+    $('#file-tbl').innerHTML='<tr><th>File</th><th>Tier</th></tr>'+
+      d.files.map(f=>'<tr><td>'+esc(f.file)+'</td><td>'+(f.tier?('tier '+f.tier):'<small>—</small>')+'</td></tr>').join('');
+    $('#tests-runs').innerHTML=runsTable(d.runs);}
+  if(tab==='dispatch'){const d=await getj('/api/dispatch');
+    $('#f-route').innerHTML=d.routes.map(r=>'<option>'+esc(r)+'</option>').join('');
+    $('#queue-tbl').innerHTML=d.queue.length?table(['State','Att','Title','Route'],
+      d.queue.map(q=>[esc(q.state),esc(q.attempts),esc(q.title),esc(q.route)])):'<small>queue empty</small>';
+    $('#runs-tbl').innerHTML=runsTable(d.runs);}
+  if(tab==='stats')loadStats();
+}
+
+const CHECKS=['workflow --self-test','tests/loop.py','loop --self-test','workflow --tier 1'];
+function renderChecks(){
+  $('#checks-btns').innerHTML=CHECKS.map(n=>'<button class="run" data-c="'+esc(n)+'">'+esc(n)+'</button>').join('');
+  $$('#checks-btns button').forEach(b=>b.onclick=()=>runCheck(b.dataset.c));
+}
+async function runCheck(name){
+  $$('#checks-btns button').forEach(b=>b.disabled=true);
+  $('#checks-out').textContent='running '+name+' …';
+  try{
+    const {code,data}=await postj('/api/check',{name});
+    if(code===409){$('#checks-out').textContent='a check is already running';return;}
+    const head=(data.ok?'PASS':(data.timed_out?'TIMEOUT':'FAIL'))+'  exit='+data.exit+'  ('+name+')';
+    $('#checks-out').innerHTML='<span class="'+(data.ok?'ok':'fail')+'">'+esc(head)+'</span>\\n\\n'+
+      esc((data.stdout||'')+(data.stderr?('\\n--- stderr ---\\n'+data.stderr):''));
+  }finally{$$('#checks-btns button').forEach(b=>b.disabled=false);}
+}
+
+function runsTable(runs){
+  if(!runs||!runs.length)return '<small>no runs recorded</small>';
+  const cols=['ts','task','route','provider','model','outcome','acceptance','duration_s'];
+  const t='<table><tr>'+cols.map((c,i)=>'<th data-i="'+i+'">'+c.replace('_s','')+'</th>').join('')+'</tr>'+
+    runs.slice().reverse().map(r=>'<tr>'+cols.map(c=>'<td>'+esc(r[c])+'</td>').join('')+'</tr>').join('')+'</table>';
+  return t;
+}
+// sortable: delegate click on run tables
+document.addEventListener('click',e=>{
+  if(e.target.tagName==='TH'&&e.target.dataset.i!=null){
+    const tbl=e.target.closest('table'),i=+e.target.dataset.i,rows=[...tbl.rows].slice(1);
+    rows.sort((a,b)=>a.cells[i].textContent.localeCompare(b.cells[i].textContent,undefined,{numeric:true}));
+    rows.forEach(r=>tbl.appendChild(r));
+  }
+});
+
+$('#f-add')?.addEventListener('click',async()=>{
+  const b={title:$('#f-title').value,route:$('#f-route').value,brief:$('#f-brief').value,framing:$('#f-framing').value};
+  $('#f-msg').textContent='…';
+  const {code,data}=await postj('/api/add',b);
+  $('#f-msg').innerHTML=code===200?'<span class="ok">'+esc(data.queued||'queued')+'</span>':'<span class="fail">'+esc(data.error)+'</span>';
+  if(code===200){$('#f-title').value='';$('#f-brief').value='';load('dispatch');}
+});
+$('#refresh-d')?.addEventListener('click',()=>load('dispatch'));
+
+async function loadStats(){
+  const d=await getj('/api/stats');
+  const L=d.local;
+  $('#st-local').innerHTML=L.ok?
+    '<p>model: <b>'+esc(L.model)+'</b></p><p>tok/s: <b>'+esc(L.tok_s)+'</b></p><p>state: '+esc(L.state)+'</p><p>requests: '+esc(L.requests)+'</p>'
+    :'<p class="missing">no data</p><small>'+esc(L.error)+'</small>';
+  const C=d.cloud;
+  $('#st-cloud').innerHTML=C.ok?
+    '<p>roots: <b>'+esc(C.roots)+'</b></p><p>direct children: <b>'+esc(C.children)+'</b></p>'+
+    '<p>outcomes:</p>'+table(['outcome','n'],Object.entries(C.outcomes||{}).map(([k,v])=>[esc(k),esc(v)]))
+    :'<p class="missing">no data</p><small>'+esc(C.error)+'</small>';
+  const cm=d.compare;
+  $('#st-compare').innerHTML=table(['Source','Metric','Value'],[
+    ['local Strata','model',esc(cm.local.model)],
+    ['local Strata','tok/s',esc(cm.local.tok_s)],
+    ['cloud (runs.jsonl)','dispatch runs',esc(cm.cloud.runs)],
+    ['cloud (runs.jsonl)','models used',esc((cm.cloud.models||[]).join(', ')||'—')],
+    ['cloud (runs.jsonl)','outcomes',esc(Object.entries(cm.cloud.outcomes||{}).map(([k,v])=>k+':'+v).join('  ')||'—')],
+  ]);
+}
+
+load('setup');
+</script></body></html>
+"""
+
+
+def serve(port=PORT):
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    print(f"t3-setup-gui: http://127.0.0.1:{port}/  (repo {REPO})")
+    srv.serve_forever()
+
+
+def self_test():
+    """Offline end-to-end: fake bin/ shims + a stub /metrics, assert every endpoint + the runner."""
+    import os
+    import tempfile
+    import stat as _stat
+    global REPO, STRATA_URL, STRATA_FALLBACK, checks_map
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        root = Path(tmp).resolve()
+        (root / "bin").mkdir()
+        (root / "tests").mkdir()
+        (root / "tests" / "dispatch.py").write_text("# fake\n", encoding="utf-8")
+        (root / "tests" / "e2e.py").write_text("# fake\n", encoding="utf-8")
+
+        # fake loop: `add` writes a queue JSON (same shape bin/loop uses), reads brief from stdin.
+        (root / "bin" / "loop").write_text(
+            "import json,sys,re\n"
+            "from pathlib import Path\n"
+            "a=sys.argv[1:]\n"
+            "assert a and a[0]=='add'\n"
+            "g=lambda k:a[a.index(k)+1] if k in a else ''\n"
+            "brief=sys.stdin.read().strip()\n"
+            "assert brief\n"
+            "repo=Path(__file__).resolve().parent.parent\n"
+            "q=repo/'.dispatch'/'queue';q.mkdir(parents=True,exist_ok=True)\n"
+            "slug=re.sub(r'[^a-z0-9]+','-',g('--title').lower()).strip('-') or 'task'\n"
+            "p=q/(slug+'.json')\n"
+            "p.write_text(json.dumps({'title':g('--title'),'route':g('--route'),'framing':g('--framing'),'state':'pending','attempts':0}))\n"
+            "print('queued:',slug)\n",
+            encoding="utf-8")
+
+        # fake agent-workflow-stats --json
+        (root / "bin" / "agent-workflow-stats").write_text(
+            "import json,sys\n"
+            "print(json.dumps({'roots':{'total':3},'direct_children':{'distinct':5,"
+            "'outcome_latest_record':{'completed':4,'failed':1}}}))\n",
+            encoding="utf-8")
+
+        # a couple of run records
+        (root / ".dispatch").mkdir()
+        (root / ".dispatch" / "runs.jsonl").write_text(
+            json.dumps({"ts": "2026-12-30T10:00:00", "task": "t1", "route": "build",
+                        "provider": "codex", "model": "gpt-5.6-luna", "outcome": "build",
+                        "acceptance": "pass", "duration_s": 42}) + "\n"
+            + json.dumps({"ts": "2026-12-30T10:05:00", "task": "t2", "route": "build",
+                          "provider": "claude", "model": "claude-sonnet-5-5", "outcome": "decline",
+                          "acceptance": "none", "duration_s": 7}) + "\n",
+            encoding="utf-8")
+
+        # stub Strata /metrics
+        stub = ThreadingHTTPServer(("127.0.0.1", 0), _StubMetrics)
+        threading.Thread(target=stub.serve_forever, daemon=True).start()
+        stub_url = f"http://127.0.0.1:{stub.server_address[1]}"
+
+        REPO = root
+        STRATA_URL = stub_url
+        STRATA_FALLBACK = stub_url
+        checks_map = lambda: {  # noqa: E731 — inject trivial checks to test exit-code capture
+            "ok": ([sys.executable, "-c", "print('hi')"], 30),
+            "fail": ([sys.executable, "-c", "import sys;sys.exit(3)"], 30),
+        }
+
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+
+        def get(path):
+            with urllib.request.urlopen(base + path, timeout=10) as r:
+                return r.status, r.read().decode("utf-8")
+
+        def post(path, obj):
+            req = urllib.request.Request(base + path, data=json.dumps(obj).encode(),
+                                         headers={"Content-Type": "application/json"}, method="POST")
+            try:
+                with urllib.request.urlopen(req, timeout=30) as r:
+                    return r.status, json.loads(r.read().decode("utf-8"))
+            except urllib.error.HTTPError as e:
+                return e.code, json.loads(e.read().decode("utf-8"))
+
+        code, page = get("/")
+        assert code == 200 and "<title>T3-Setup</title>" in page, "page broken"
+
+        code, setup = get("/api/setup")
+        assert code == 200 and any(r[0] == "python" for r in json.loads(setup)["rows"]), "setup broken"
+
+        code, tests = get("/api/tests")
+        tj = json.loads(tests)
+        assert code == 200 and len(tj["tiers"]) == 3 and len(tj["runs"]) == 2, "tests broken"
+        assert any(f["file"] == "dispatch.py" and f["tier"] == 1 for f in tj["files"]), "tier infer broken"
+
+        code, disp = get("/api/dispatch")
+        dj = json.loads(disp)
+        assert code == 200 and "build" in dj["routes"] and len(dj["runs"]) == 2, "dispatch broken"
+
+        code, stats = get("/api/stats")
+        sj = json.loads(stats)
+        assert code == 200 and sj["cloud"]["ok"] and sj["cloud"]["children"] == 5, "cloud stats broken"
+        assert sj["local"]["ok"] and sj["local"]["tok_s"] == 12.5, "local stats broken"
+        assert sj["compare"]["cloud"]["runs"] == 2 and "gpt-5.6-luna" in sj["compare"]["cloud"]["models"], "compare broken"
+
+        # check runner captures exit codes
+        code, ok = post("/api/check", {"name": "ok"})
+        assert code == 200 and ok["ok"] and ok["exit"] == 0, f"ok check: {ok}"
+        code, bad = post("/api/check", {"name": "fail"})
+        assert code == 200 and not bad["ok"] and bad["exit"] == 3, f"fail check: {bad}"
+
+        # loop add writes a queue file
+        code, added = post("/api/add", {"title": "Smoke Task", "route": "build", "brief": "do the thing"})
+        assert code == 200 and added.get("ok"), f"add failed: {added}"
+        qfiles = list((root / ".dispatch" / "queue").glob("*.json"))
+        assert qfiles, "loop add wrote no queue file"
+        code, disp2 = get("/api/dispatch")
+        assert any(q["title"] == "Smoke Task" for q in json.loads(disp2)["queue"]), "queued task not listed"
+
+        # add validation
+        code, err = post("/api/add", {"title": "", "route": "build", "brief": ""})
+        assert code == 400, f"expected 400, got {code}"
+
+        srv.shutdown()
+        stub.shutdown()
+    print("self-test passed")
+    return 0
+
+
+class _StubMetrics(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = json.dumps({
+            "engine": {"model": "stub-local-model"},
+            "live": {"tok_s": 12.5, "state": "idle"},
+            "totals": {"requests": 3},
+        }).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+if __name__ == "__main__":
+    argv = sys.argv[1:]
+    if "--self-test" in argv:
+        sys.exit(self_test())
+    if "--port" in argv:
+        PORT = int(argv[argv.index("--port") + 1])
+    serve(PORT)

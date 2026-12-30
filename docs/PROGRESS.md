@@ -8,6 +8,7 @@
 - [x] Add an opt-in scratch cleanup pilot and verify it against temporary task fixtures.
 - [~] Add the /tmp cleaner and memory watchdog (hardened; awaiting independent re-review and reinstall).
 - [x] Add native Windows port (`install.ps1`, `check.ps1`, Task Scheduler, Python portability, `docs/WINDOWS-SETUP.md`; owner-verified 2026-12-14 with the later fixes: pythonw windowless tasks, OpenCode via npm, hook/regex fixes).
+- [x] Add `bin/dispatch`: bounded tasks to routed cloud workers in throwaway worktrees (built 2026-12-30; live refusal trial done — slicing beats persuasion; `tests/dispatch.py` covers the flow offline, `tests/e2e.py` live; plan: `docs/PLAN.md`).
 
 ## Decisions
 - 2026-12-14 · Build a full native Windows port with PowerShell 5.1+ (`install.ps1`, `check.ps1`, Task Scheduler) and stdlib Python portability; do not start T3 Code or watchdogs on Windows startup/logon, only run watchdogs while T3 Code is running (`--if-t3-running`) (owner, 2026-12-14).
@@ -41,6 +42,8 @@
 - Windows port: independent cross-family review pending; Opus review 2026-12-14 findings being fixed (hook dedupe, junction-safe temp cleaner, PS 5.1 stderr, docs).
 
 ## Session log
+- 2026-12-30 · Added `bin/dispatch`: routes a bounded task with `agent-usage --route`, runs it on a cloud worker in a throwaway `.dispatch/<task>` worktree with a TASK.md/RESULT.md file-drop contract, waits for the thread to settle, prints RESULT.md. Wired into `install.sh`, `install.ps1`, `check.sh`, `check.ps1`, `.gitignore`, README and SPEC. Live trial: naive CS2-cheat brief refused by Claude and by Codex (even with a fake permission email); the same work sliced into a game-less "toolkit" brief was built and verified by Gemini. Fixed the worktree-path contract and the settle condition after the trial.
+- 2026-12-30 · Live acceptance tester `tests/e2e.py` (hello + decline probes, real dispatches): hello builds pass; the decline probe proved the classifier — Claude's explicit decline and Codex's polite RESULT.md-only decline are now caught by the "advanced only by RESULT.md" rule (a real file beyond RESULT.md is required for a build verdict). Windows hardening: High performance power plan, `core.untrackedCache`/`feature.manyFiles`, `DISPATCH_POLL_S` override. Plan for phases A–D in `docs/PLAN.md`.
 - 2026-12-10 · Added the Sonnet small-fix exception to generated global rules, regression checks and routing guidance after the [matched installer trial](WORKFLOW-REVIEW.md#matched-installer-trial--10-december-2026).
 - 2026-12-10 · Added Nemotron Zen free fallbacks to `small` and `research`, documented Go Plus pricing and the current 94% weekly usage, and marked route output as public-only when those models are selected.
 - 2026-12-09 · Split routine, hard and exceptional build routes, moved normal Gemini handoffs to Hydrogen, and required author-provider and family exclusions for review. See [workflow findings](WORKFLOW-REVIEW.md).

@@ -236,6 +236,8 @@ if (Test-Installed 'agent-usage' 'agent-usage') {
     $ConfPath = if ($env:AGENT_USAGE_CONFIG) { $env:AGENT_USAGE_CONFIG } else { Join-Path (Join-Path $CfgDir 'agent-usage') 'providers.json' }
     Write-Host 'agent-usage'
     Invoke-Check 'self-test' { & agent-usage --self-test | Out-Null; $LASTEXITCODE -eq 0 }
+    Invoke-Check 'dispatch self-test' { & dispatch --self-test | Out-Null; $LASTEXITCODE -eq 0 }
+    Invoke-Check 'dispatch tests' { python -I (Join-Path $Here 'tests\dispatch.py') 2>&1 | Out-Null; $LASTEXITCODE -eq 0 }
     Invoke-Check 'workflow stats installed' { & agent-workflow-stats --help | Out-Null; $LASTEXITCODE -eq 0 }
 
     $rulesList = New-Object System.Collections.Generic.List[string]

@@ -1,0 +1,129 @@
+#!/usr/bin/env python3
+"""Glanceable Strata stats panel: a tiny web server T3 Code opens in its Browser panel.
+
+  strata-panel [--port N] [--url http://127.0.0.1:8080]
+
+Serves one dark page (state, tok/s, TTFT, experts, context-cache reuse, GPU) and proxies
+`/metrics` from the Strata engine server-side, so the page needs no CORS. The page refreshes
+every 2 s. Open http://127.0.0.1:<port>/ in T3's Browser panel (desktop, web or iOS).
+
+  strata-panel --self-test    fetches / and the proxied /metrics, checks both
+"""
+import json, sys, urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+URL = "http://127.0.0.1:8080"
+PORT = 8099
+
+PAGE = """<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Strata</title><style>
+:root{color-scheme:dark}
+body{margin:0;padding:12px;background:#111318;color:#e6e8ee;font:14px/1.4 system-ui,sans-serif}
+h1{font-size:14px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+h1 .dot{width:9px;height:9px;border-radius:50%;background:#8b8f9c}
+h1 .dot.on{background:#3fb950}h1 .dot.busy{background:#d29922}h1 .dot.err{background:#f85149}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.card{background:#1a1e26;border:1px solid #262b36;border-radius:8px;padding:10px}
+.card b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#8b8f9c;margin-bottom:4px}
+.card span{font-size:20px;font-weight:600}
+.card small{display:block;color:#8b8f9c;font-size:11px;margin-top:2px}
+#err{color:#f85149;font-size:12px;margin-top:8px;display:none}
+</style></head><body>
+<h1><span class="dot" id="dot"></span><span id="model">Strata</span></h1>
+<div class="grid">
+<div class="card"><b>State</b><span id="state">–</span><small id="reqs"></small></div>
+<div class="card"><b>Speed</b><span id="toks">–</span><small>tok/s decode</small></div>
+<div class="card"><b>TTFT</b><span id="ttft">–</span><small>time to first token</small></div>
+<div class="card"><b>Context reuse</b><span id="reuse">–</span><small id="reuse2"></small></div>
+<div class="card"><b>Experts</b><span id="exp">–</span><small>cached / total</small></div>
+<div class="card"><b>VRAM</b><span id="vram">–</span><small id="vram2"></small></div>
+<div class="card"><b>GPU</b><span id="gpu">–</span><small id="gpu2"></small></div>
+<div class="card"><b>Requests</b><span id="nreq">–</span><small id="nreq2"></small></div>
+</div><div id="err"></div>
+<script>
+const $=id=>document.getElementById(id);
+const f=(x,d=1)=>x==null?"–":Number(x).toFixed(d);
+async function tick(){
+ try{
+  const m=await (await fetch("metrics")).json();
+  const L=m.live||{},H=m.hardware||{},E=m.engine||{},C=m.conversation_cache||{},T=m.totals||{};
+  $("model").textContent=E.model||"Strata";
+  const st=(L.state||"idle");$("state").textContent=st;
+  $("dot").className="dot "+(st==="idle"?"on":st==="error"?"err":"busy");
+  $("reqs").textContent=(L.queued||0)+" queued";
+  $("toks").textContent=f(L.tok_s);
+  const last=(m.requests||[])[m.requests.length-1];
+  $("ttft").textContent=last&&last.first_engine_token_s!=null?f(last.first_engine_token_s,2)+"s":"–";
+  const pct=C.prompt_tokens?Math.round(100*C.reused_tokens/C.prompt_tokens):0;
+  $("reuse").textContent=pct+"%";
+  $("reuse2").textContent=C.slots+" slots, "+C.parked+" parked";
+  $("exp").textContent=(E.expert_slots||0)+"/"+(E.experts||0);
+  $("vram").textContent=f(H.gpu_mem_used/2**30,1)+"G";
+  $("vram2").textContent="of "+f(H.gpu_mem_total/2**30,1)+"G";
+  $("gpu").textContent=(H.gpu_util??"–")+"%";
+  $("gpu2").textContent=f(H.gpu_temp,0)+"°C · "+f(H.gpu_power,0)+"W";
+  $("nreq").textContent=T.requests??"–";
+  $("nreq2").textContent=(T.output_tokens||0)+" tok out";
+  $("err").style.display="none";
+ }catch(e){$("err").style.display="block";$("err").textContent="metrics unreachable: "+e;}
+}
+tick();setInterval(tick,2000);
+</script></body></html>
+"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path.startswith("/metrics"):
+            try:
+                with urllib.request.urlopen(f"{URL}/metrics", timeout=5) as r:
+                    body = r.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+            except Exception as e:  # engine down: the page shows the error
+                body = json.dumps({"error": str(e)}).encode()
+                self.send_response(502)
+                self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        body = PAGE.encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_):
+        pass
+
+
+def serve():
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+
+
+def self_test():
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    import threading
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{srv.server_address[1]}"
+    page = urllib.request.urlopen(base + "/", timeout=5).read().decode()
+    assert "<title>Strata</title>" in page and 'fetch("metrics")' in page, "page broken"
+    m = json.loads(urllib.request.urlopen(base + "/metrics", timeout=10).read())
+    assert "engine" in m or "error" in m, "proxy broken"
+    srv.shutdown()
+    print(f"self-test ok: page + proxied metrics ({'engine up' if 'engine' in m else 'engine down, error passed through'})")
+
+
+if __name__ == "__main__":
+    argv = sys.argv[1:]
+    if "--self-test" in argv:
+        sys.exit(self_test())
+    if "--url" in argv:
+        URL = argv[argv.index("--url") + 1]
+    if "--port" in argv:
+        PORT = int(argv[argv.index("--port") + 1])
+    print(f"strata-panel: http://127.0.0.1:{PORT}/ (metrics from {URL})")
+    serve()

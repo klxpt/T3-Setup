@@ -812,7 +812,7 @@ def self_test():
             runs = []
             def fake_run(cmd, **kw):
                 runs.append(cmd)
-                return types.SimpleNamespace(returncode=0, stdout='"T3 Code.exe","1234","Console","1","100,000 K"\n')
+                return types.SimpleNamespace(returncode=0, stdout='"T3 Code (Beta).exe","1234","Console","1","100,000 K"\n"T3 Code.exe","1235","Console","1","100,000 K"\n')
             with tempfile.TemporaryDirectory() as d, mock.patch("os.name", "nt"):
                 self.assertTrue(start_clean(d, 1e9, run=fake_run))
                 self.assertEqual(runs[0], [sys.executable, __file__, "--clean-tmp"])
@@ -850,9 +850,10 @@ def t3_running():
             return False
         if out.returncode != 0:
             return False
-        names = {"t3.exe", "t3 code.exe", "t3"}
+        # Actual desktop process is "T3 Code (Beta).exe"; match all known variants.
+        pattern = re.compile(r"^t3( code)?( \(beta\))?\.exe$")
         for row in csv.reader(out.stdout.splitlines()):
-            if row and row[0].strip().lower() in names:
+            if row and pattern.match(row[0].strip().lower()):
                 return True
         return False
     try:

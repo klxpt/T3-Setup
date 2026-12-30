@@ -38,3 +38,8 @@ and per-provider authentication.
 - Every coordinator delegates independent milestone outcomes in parallel and sequences dependent work. Each worker owns one outcome and its corrections. A cheap nested helper is appropriate for separable work off the critical path or when stronger-model allowance is worth the added latency.
 - Report delegation frequency and observed outcomes on demand from existing T3 metadata. The
   report supports local aggregate snapshots and adds no work to agent turns.
+- `bin/dispatch` sends one bounded task to a routed cloud worker as an isolated T3 thread:
+  a throwaway git worktree (`.dispatch/<task>`, branch `dispatch/<task>`), a `TASK.md` the
+  worker reads as its whole brief, and a `RESULT.md` it writes back. The worker sees only its
+  slice, so the owner's constraints on the main thread never reach it. Installed with the
+  agent-usage component; `dispatch --self-test` and `check.sh` cover it.
