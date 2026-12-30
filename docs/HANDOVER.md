@@ -2,6 +2,8 @@
 
 Last updated: 2026-12-10 · Branch: selective-sonnet-delegation · Managed config migration: Gemini handoff from Neon/medium to Hydrogen/medium
 
+2026-12-30: added the `reddit` MCP server (`jordanallenlewis/reddit-research-mcp`, no API key) to `config/t3-settings.json` and `check.sh`. Unverified: Reddit returned 403 to scripted requests from this VPS, so searches through it may fail; fall back to `reduck-ai/reddit-mcp` in a signed-in Chrome.
+
 Sonnet 5.5 now implements and tests a small single-context fix directly and counts as a code author for review. Luna coordinates, and both models still delegate independent milestone outcomes. The [matched trial](WORKFLOW-REVIEW.md#matched-installer-trial--10-december-2026) explains the trade-off behind the change.
 
 The independent review of `805218a` identified two conflicting instructions in the generated rules. The follow-up scopes build and test routing to delegated work and gives review corrections to the original author.

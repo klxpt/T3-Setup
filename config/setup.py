@@ -76,7 +76,8 @@ def t3(action, base_dir, parts):
     config = deepcopy(old)
     setup = template("t3-settings.json")
     if "serena" in parts:
-        setup["mcpServers"]["serena"]["transport"]["command"] = shutil.which("uvx")
+        for name in ("serena", "reddit"):
+            setup["mcpServers"][name]["transport"]["command"] = shutil.which("uvx")
         config.setdefault("mcpGatewayEnabled", setup["mcpGatewayEnabled"])
         for name, server in setup["mcpServers"].items():
             config.setdefault("mcpServers", {}).setdefault(name, server)

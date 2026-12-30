@@ -44,6 +44,12 @@
     "grep": {
       "enabled": true,
       "transport": {"type": "http", "url": "https://mcp.grep.app", "headers": []}
+    },
+    "reddit": {
+      "enabled": true,
+      "transport": {"type": "stdio", "command": "@UVX@",
+        "args": ["--from", "git+https://github.com/jordanallenlewis/reddit-research-mcp", "reddit-research-mcp"],
+        "env": []}
     }
   },
   "providerInstances": {

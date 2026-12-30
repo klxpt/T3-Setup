@@ -167,7 +167,7 @@ if installed t3code t3; then
   done
   if recorded t3-grok; then check "T3 Grok provider" t3_setting providerInstances.cursor.driver; fi
   if installed serena uvx && integration t3-serena; then
-    for server in serena context7 grep; do check "$server MCP" t3_setting "mcpServers.$server"; done
+    for server in serena context7 grep reddit; do check "$server MCP" t3_setting "mcpServers.$server"; done
     check "MCP gateway" t3_setting mcpGatewayEnabled
   fi
 fi
