@@ -39,7 +39,7 @@ TIER_BY_FILE = {
 TIER_TABLE = [
     ["1 Offline", "fake-shim self-tests of dispatch/loop logic", "~2s", "logic regressions"],
     ["2 Live probes", "small canary per provider (completion/decline/placement)", "credits, minutes", "provider drift"],
-    ["3 Canary", "full build through the workflow (RAT lab)", "credits, ~30 min", "whole pipeline (not built yet)"],
+    ["3 Canary", "full build through the workflow (RAT lab)", "credits, minutes", "whole pipeline"],
 ]
 
 CHECK_LOCK = threading.Lock()
