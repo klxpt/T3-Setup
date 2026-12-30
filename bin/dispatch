@@ -20,6 +20,9 @@ check, and nothing else. Review the worktree when done, then merge or discard it
 """
 import json, os, re, shutil, subprocess, sys, tempfile, time
 
+# RESULT.md echoes worker text; Windows consoles can be cp1250 and die on non-ASCII.
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 POLL_S = float(os.environ.get("DISPATCH_POLL_S", "15"))  # seconds between `t3 thread show` polls
 KEEP = int(os.environ.get("DISPATCH_KEEP", "5"))  # newest .dispatch worktrees to keep after gc
 
