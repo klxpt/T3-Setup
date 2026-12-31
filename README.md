@@ -233,11 +233,11 @@ answers and sees its MCPs. Logins, threads and pairing never leave the original 
 | `dispatch --route <task> [--base REF] [--timeout SEC] [--dry-run] [task text]` | Run a bounded task on a routed worker in a throwaway worktree; collects RESULT.md. Options after `--` (e.g. `--me`, `--skip`) go to `agent-usage --route`. |
 | `dispatch --backend t3` | Default: the worker runs as a T3 thread; dispatch polls `t3 thread show` until it settles. |
 | `dispatch --backend claude` | Runs `claude -p --permission-mode bypassPermissions` in the worktree, contract on stdin; the process exit is the settle. |
-| `dispatch --backend codex` | Runs `codex exec --sandbox workspace-write --approve-for-me --add-dir <git dir> -C <worktree> -`, contract on stdin. |
+| `dispatch --backend codex` | Runs `codex exec --approve-for-me --add-dir <git dir> -C <worktree> -`, contract on stdin. |
 | `dispatch --backend agy` | Runs `agy --dangerously-skip-permissions -p <contract>` in the worktree. |
 | `bin/loop add/run/status` | Queue tasks for autonomous dispatch (queue + run records in `.dispatch/`); `loop add --title T --route R --file brief.md`, then `loop run --limit N`. |
 | `strata-panel [--port N] [--url URL]` | Glanceable Strata stats panel (state, tok/s, experts, VRAM, context reuse) served at `127.0.0.1:8099`; open it in T3's Browser panel. |
-| `t3-setup-gui [--port N]` | Control panel at `127.0.0.1:8100` — Setup/Checks/Tests/Runs/Dispatch/Stats tabs (display + run checks + live runs.jsonl view + launch dispatch + queue tasks); open it in T3's Browser panel. |
+| `t3-setup-gui [--port N]` | Control panel at `127.0.0.1:8100` — Setup/Checks/Tests/Runs/Dispatch/Stats tabs (display + run checks + live runs.jsonl view + launch dispatch + queue tasks); open it in T3's Browser panel. It works on the git checkout it is started from. `T3SETUP_GUI_BIND=0.0.0.0` lets other devices view it; the controls (checks, launches, thread sends) answer only to the machine it runs on. |
 | `agent-workflow-stats` | Read T3's local history on demand and show how often main threads and workers delegated |
 | `teamclaude status` | Claude accounts, their limits and login dates |
 | `AGENT_USAGE_FORCE=codex agent-usage --check codex` | Test a handoff without a real limit (comma list; `api` = credit used up) |
