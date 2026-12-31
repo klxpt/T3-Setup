@@ -1,4 +1,4 @@
-﻿Both smoke workers committed one line each and RESULT.md; merged both evidence branches.
+﻿# RESULT
 
-- codex backend: docs/SMOKE-CODEX.md ("codex backend")
-- agy backend: docs/SMOKE-AGY.md ("Smoke test verified via the agy backend.")
+- codex smoke: created docs/SMOKE-CODEX.md naming the codex backend.
+- agy smoke: created docs/SMOKE-AGY.md naming the agy backend.
