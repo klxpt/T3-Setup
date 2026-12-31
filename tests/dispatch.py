@@ -16,6 +16,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from importlib.machinery import SourceFileLoader
 
 REPO = Path(__file__).resolve().parents[1]
 DISPATCH = REPO / "bin" / "dispatch"
@@ -63,6 +64,7 @@ open(os.path.join(log, "claude-argv.txt"), "w").write(" ".join(sys.argv[1:]))
 if os.environ.get("FAKE_CLI_HANG"):
     subprocess.run([sys.executable, "-c", "import time; time.sleep(120)"])
 open("RESULT.md", "w").write("# Result: cli ok\\n")
+sys.exit(int(os.environ.get("FAKE_CLI_EXIT", "0")))
 """
 
 
@@ -99,7 +101,7 @@ class DispatchTest(unittest.TestCase):
         self.task = self.root / "task.md"
         self.task.write_text("Build the widget.\n")
         self.env = {**os.environ, "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}",
-                    "DISPATCH_LOG": str(self.log), "DISPATCH_POLL_S": "0", "DISPATCH_PY": sys.executable}
+                    "DISPATCH_LOG": str(self.log), "DISPATCH_POLL_S": "0", "DISPATCH_SETTLE_S": "1", "DISPATCH_PY": sys.executable}
 
     def run_dispatch(self, *args, **kw):
         return subprocess.run([sys.executable, str(DISPATCH), *args], cwd=self.repo,
@@ -185,6 +187,85 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("dispatch: timeout after 2s; backend claude killed", res.stdout)
         self.assertIn("dispatch: worktree ", res.stdout)  # finish section still runs
         self.assertIn("dispatch: worker wrote no RESULT.md", res.stdout)
+
+    def set_show(self, **thread):
+        (self.log / "show.json").write_text(json.dumps({"thread": thread}))
+
+    def sends(self):
+        return [l for l in self.t3_argv().splitlines() if l.startswith("thread send") or " send " in l[:12] or l.startswith("send")]
+
+    def test_nudge_only_for_completed_unsettled(self):
+        # completed but a background task is pending: nudged once, bounded by DISPATCH_SETTLE_S, exit 0
+        self.set_show(settled=False, status="completed", pendingBackgroundTasks=["bg"], pendingRequestCount=0)
+        res = self.run_dispatch("--route", "build", "--file", str(self.task), "--timeout", "30")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(len(self.sends()), 1, self.t3_argv())
+        self.assertIn("nudging", res.stdout)
+
+    def test_running_thread_times_out_124_without_send(self):
+        self.set_show(settled=False, status="running", pendingBackgroundTasks=[], pendingRequestCount=0)
+        res = self.run_dispatch("--route", "build", "--file", str(self.task), "--timeout", "1")
+        self.assertEqual(res.returncode, 124, res.stdout + res.stderr)
+        self.assertEqual(self.sends(), [], self.t3_argv())  # collect only, never nudge a live thread
+        self.assertIn("timeout after 1s", res.stdout)
+        self.assertIn("# Result: fake ok", res.stdout)  # worktree + RESULT.md still printed first
+        self.assertFalse((self.worktree.parent / (self.worktree.name + ".done")).exists())  # not terminal: gc keeps it
+
+    def test_nonpositive_timeout_rejected(self):
+        for t in ("0", "-5"):
+            res = self.run_dispatch("--route", "build", "--file", str(self.task), "--timeout", t)
+            self.assertNotEqual(res.returncode, 0)
+            self.assertIn("--timeout must be positive", res.stderr)
+        self.assertIsNone(self.worktree)
+
+    def test_backend_exit_code_propagates_after_result(self):
+        self.env["FAKE_CLI_EXIT"] = "7"
+        res = self.run_dispatch("--route", "build", "--backend", "claude", "--file", str(self.task))
+        self.assertEqual(res.returncode, 7, res.stderr)
+        self.assertIn("exited 7", res.stdout)
+        self.assertIn("# Result: cli ok", res.stdout)
+        self.assertTrue((self.worktree.parent / (self.worktree.name + ".done")).exists())  # ended: collectable
+
+    def test_backend_timeout_exits_124(self):
+        self.env["FAKE_CLI_HANG"] = "1"
+        res = self.run_dispatch("--route", "build", "--backend", "claude", "--timeout", "2", "--file", str(self.task),
+                                timeout=60)
+        self.assertEqual(res.returncode, 124, res.stdout + res.stderr)
+
+    def test_missing_cli_exits_127_after_worktree_line(self):
+        git_dir = str(Path(shutil.which("git")).parent)
+        sysdirs = os.environ.get("SystemRoot", "") + "\\System32" if os.name == "nt" else "/bin"
+        self.env["PATH"] = os.pathsep.join([str(self.root / "bin"), git_dir, sysdirs])
+        res = self.run_dispatch("--route", "build", "--backend", "codex", "--file", str(self.task))
+        self.assertEqual(res.returncode, 127, res.stdout + res.stderr)
+        self.assertIn("not found", res.stdout)
+        self.assertIn("dispatch: worktree ", res.stdout)
+
+    def test_reserve_collision_retries(self):
+        mod = SourceFileLoader("dispatch_mod", str(DISPATCH)).load_module()
+        root = str(self.repo)
+        now = 1_800_000_000
+        s1, wt1 = mod.reserve(root, "build", now)
+        s2, wt2 = mod.reserve(root, "build", now)  # same second: dir already reserved
+        self.assertNotEqual(s1, s2)
+        self.assertTrue(os.path.isdir(wt1) and os.path.isdir(wt2))
+        subprocess.run(["git", "branch", f"dispatch/build-{mod.time.strftime('%Y%m%d-%H%M%S', mod.time.localtime(now + 2))}"],
+                       cwd=root, check=True, capture_output=True)  # branch-only collision on the next stamp
+        s3, _ = mod.reserve(root, "build", now)
+        self.assertNotIn(s3, (s1, s2))
+        self.assertNotEqual(s3, mod.time.strftime("%Y%m%d-%H%M%S", mod.time.localtime(now + 2)))
+        s4, _ = mod.reserve(root, "review", now)  # other route: same stamp is free
+        self.assertEqual(s4, s1)
+
+    def test_gc_keeps_unmarked_and_newest_per_route(self):
+        mod = SourceFileLoader("dispatch_mod2", str(DISPATCH)).load_module()
+        d = self.root / "gc"
+        for n, marked in (("build-20260101-000000", True), ("build-20260102-000000", False),
+                          ("build-20260103-000000", True), ("review-20260101-000000", True)):
+            (d / n).mkdir(parents=True)
+            if marked:
+                (d / (n + ".done")).write_text("")
+        self.assertEqual(mod.stale_names(str(d), keep=1), ["build-20260101-000000"])
 
     def test_missing_task_errors(self):
         res = self.run_dispatch("--route", "build")
