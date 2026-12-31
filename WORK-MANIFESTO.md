@@ -23,8 +23,10 @@ Owner directives distilled from every prompt this session. Deadline: 2027-01-01 
 - [x] PR #7 MERGED (`db4cf65`).
 - [x] Second end-to-end trial: dispatch on merged main, Claude backend, CHANGELOG smoke `e53077b`
       (branch `dispatch/small-20261231-115638`); task text is positional, not `--task`.
-- [ ] Settled-flag check on the 4 merged worker threads after T3 restart (expected false).
-- [ ] codex/agy backend live smoke (cheap).
+- [x] Settled-flag check on the 4 merged worker threads (done 2026-12-31): flag settable only
+      via GUI/API — cosmetic, dropped.
+- [x] codex/agy backend live smoke: three rounds, branches `-122330/-122331`, `-122644/-122645`,
+      `-122939/-122941` merged; all four backends (t3/claude/codex/agy) proven live.
 
 ## Xiaomi bootloader unlock tool (next session, Rust)
 "Mi Community Bootloader Unlock tool" — Rust, terminal CLI. Owner's Redmi Note 14 Pro 5G.
