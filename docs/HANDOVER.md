@@ -47,7 +47,6 @@ Earlier: 2026-12-31 — Branch: dispatch/build-hard-20261231-072240 — dispatch
 Earlier: 2026-12-30 Â· Branch: t3/local-ai-cloud-orchestration Â· dispatch: bounded tasks to routed cloud workers
 
 
-
 Added `bin/dispatch` (stdlib Python, installed with the agent-usage part):
 
 - `dispatch --route <task> [task text] [--file F] [--base REF] [--timeout SEC] [--dry-run] [-- title opts]` â€” `agent-usage --route` picks the provider, dispatch creates a throwaway git worktree at `.dispatch/<task>` (branch `dispatch/<task>`), writes TASK.md there, starts a T3 thread pinned to that worktree with a short contract prompt (the worker's only context), polls `t3 thread show` until settled, then prints RESULT.md. Options after `--` pass through to `agent-usage --route` (`--me`, `--not`, `--skip`).
