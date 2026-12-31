@@ -16,7 +16,8 @@
                                they never return an author's provider or family, and fail when none is left;
                                reviews reject --me.
                                build: routine tier (Sonnet, Luna, Hydrogen); build-simple: GLM on
-                               OpenCode Go, Luna, Hydrogen; build-hard: Opus, Sol or Neon; build-hardest:
+                               OpenCode Go, Luna, Hydrogen; build-hard: Opus, Sol or Neon;
+                               gui: Fable 5.2 (long-horizon UI work), Opus fallback; build-hardest:
                                Astra high (explicit only); plan and review: Sol high; review-hard: Astra or
                                Opus high (security/money reviews, no carbon); advisor: Sol;
                                advisor-hard: Neon, Sol or Opus (hard decisions only)
@@ -618,6 +619,9 @@ ROUTES = {
                   (X, "gpt-5.6-luna", {"reasoningEffort": "low"}), (G, "gemini-4-hydrogen", {"thought_level": "high"})]],
     "build-simple": [[(O, GLM, {}), (X, "gpt-5.6-luna", {"reasoningEffort": "medium"}),
                   (G, "gemini-4-hydrogen", {"thought_level": "medium"})], [(C, "claude-sonnet-5-5", {"effort": "medium"})]],
+    # GUI builds (owner, 2026-12-31): Fable 5.2 first — long-horizon agentic UI work; Opus fallback.
+    "gui":      [[(C, "claude-fable-5-2", {"effort": "high"})],
+                 [(C, "claude-opus-5-5", {"effort": "high"})]],
 }
 ROUTE_STATE = os.path.expanduser("~/.cache/agent-usage/routes.json")
 REVIEWS, FAMILIES = ("review", "second-review"), ("claude", "gpt", "gemini", "other")
