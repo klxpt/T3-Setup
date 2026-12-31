@@ -232,7 +232,7 @@ answers and sees its MCPs. Logins, threads and pairing never leave the original 
 | `agent-usage --self-test` | Check the rotation and routing rules |
 | `dispatch --route <task> [--base REF] [--timeout SEC] [--dry-run] [task text]` | Run a bounded task on a routed worker in a throwaway worktree; collects RESULT.md. Options after `--` (e.g. `--me`, `--skip`) go to `agent-usage --route`. |
 | `strata-panel [--port N] [--url URL]` | Glanceable Strata stats panel (state, tok/s, experts, VRAM, context reuse) served at `127.0.0.1:8099`; open it in T3's Browser panel. |
-| `t3-setup-gui [--port N]` | Control panel at `127.0.0.1:8100` — Setup/Checks/Tests/Dispatch/Stats tabs (display + run checks + queue tasks); open it in T3's Browser panel. |
+| `t3-setup-gui [--port N]` | Control panel at `127.0.0.1:8100` — Setup/Checks/Tests/Runs/Dispatch/Stats tabs (display + run checks + live runs.jsonl view + launch dispatch + queue tasks); open it in T3's Browser panel. |
 | `agent-workflow-stats` | Read T3's local history on demand and show how often main threads and workers delegated |
 | `teamclaude status` | Claude accounts, their limits and login dates |
 | `AGENT_USAGE_FORCE=codex agent-usage --check codex` | Test a handoff without a real limit (comma list; `api` = credit used up) |
@@ -321,7 +321,7 @@ Reports contain relative candidate names and reasons. Use `python3 -I tests/task
 bin/agent-usage        usage, handoffs, routing, watchdog and the global rule template
 bin/dispatch           bounded tasks to routed cloud workers in throwaway worktrees
 bin/strata-panel       glanceable Strata stats web panel (T3 Browser panel, port 8099)
-bin/t3-setup-gui       control panel: setup/checks/tests/dispatch/stats (T3 Browser panel, port 8100)
+bin/t3-setup-gui       control panel: setup/checks/tests/runs/dispatch/stats (T3 Browser panel, port 8100)
 config/                providers, T3 settings, Claude/Codex/Antigravity/OpenCode/teamclaude templates
 systemd/               teamclaude + watchdog, agent-usage watchdog timer, T3 unit and PATH drop-in
 install.sh · check.sh  installer (additive, rerunnable) and installed-component checks
