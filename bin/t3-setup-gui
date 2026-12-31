@@ -693,10 +693,16 @@ function table(cols,rows){return '<table><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>'
 
 $$('nav button').forEach(b=>b.onclick=()=>{
   clearInterval(runsTimer);runsTimer=null;  // stop the Runs poll when leaving that tab
+  history.replaceState(null,'','#'+b.dataset.t);
   $$('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   $$('section').forEach(s=>s.classList.remove('on'));$('#'+b.dataset.t).classList.add('on');
   load(b.dataset.t);
 });
+// Deep link: open with #runs etc. to land on that tab.
+const h=location.hash.slice(1);
+if(h && $( '#'+h) && $('nav button[data-t="'+h+'"]')){
+  $('nav button[data-t="'+h+'"]').click();
+}
 
 async function load(tab){
   if(tab==='setup'){const d=await getj('/api/setup');
