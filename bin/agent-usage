@@ -2,7 +2,10 @@
 """Usage limits of the coding agents in T3 Code, and when to hand work to the next one.
 
   agent-usage                  table of every provider and who would take over
-  agent-usage --check <self>   OK, or HANDOFF with the steps (for agents, at each checkpoint)
+  agent-usage --check <self> [<model>]
+                            OK, or HANDOFF with the steps (for agents, at each checkpoint). <model> is
+                            the one you run on: a model the entry does not track (OpenCode's local
+                            ones, say) has no quota, so the check stays OK.
   agent-usage --hook <self>    Claude/Codex PostToolUse hook: warns once per session
   agent-usage --self-test      checks the rotation rules
   agent-usage --install        (re)writes every agent's global rule file from RULE below
@@ -404,8 +407,10 @@ def handoff_text(me, mine, nxt):
         f"and to continue in a {target} thread, then stop."])
 
 
-def check(me):
+def check(me, model=None):
     now = time.time()
+    if model and not tracked(me, model):  # a local model on the entry's instance: no quota to run out
+        return False, f"OK: {me} runs {model}, an untracked local model with no quota; carry on."
     # tests: AGENT_USAGE_FORCE=codex (or a comma list; "api" = the API credit is used up) counts as full
     forced = set(os.environ.get("AGENT_USAGE_FORCE", "").split(","))
     api = None
@@ -505,6 +510,15 @@ def provider_of(inst, model):
             if i == inst and match(m):
                 return n
     return claude_name() if claude_alias(inst or "") else None
+
+
+def tracked(me, model):
+    """Whether `model` is one of `me`'s quota-tracked models: the entry's own, one of its namespace's,
+    or a Go model in its usage.limits. Anything else (a local strata model, say) has no quota."""
+    entry = T3[me][1]
+    slug = model.rsplit("/", 1)[-1].lower()
+    return (model == entry or ns(model) == ns(entry)
+            or slug in (PROV.get(me, {}).get("usage", {}).get("limits") or {}))
 
 
 def takeover(me, used, api):
@@ -1108,7 +1122,8 @@ Cut tokens without hurting the work:
   GPT-5.6 Luna low, then Antigravity (Hydrogen by default), then OpenCode. Only a handoff (`agent-usage --check`) picks
   the provider: never move a healthy session or override the owner's explicit choice.
 - Start main work on Claude, Codex or Antigravity. OpenCode can run helpers. An OpenCode main
-  thread runs `agent-usage --check opencode` or `agent-usage --check opencode-free` once on entry
+  thread runs `agent-usage --check opencode <model>` or `agent-usage --check opencode-free <model>`
+  (the model you run on, so a local one with no quota does not hand off spuriously) once on entry
   and follows any handoff. OpenCode takes over main work only after the primary
   subscriptions and available Claude API credit are exhausted.
 - Before substantive T3 work, a main thread (never a scoped worker) switches down in place from Claude Opus/Fable to Sonnet 5.5,
@@ -1314,7 +1329,8 @@ When all main providers are at their handoff thresholds, keep using the current 
 until its hard limit. The watchdog moves the thread to another subscription with allowance
 before the Claude API credit and OpenCode.
 Before each commit, and whenever a hook message says HANDOFF, run `agent-usage --check {me}`
-(unless a continuation prompt named another name for you). If it prints HANDOFF, follow its steps
+(unless a continuation prompt named another name for you; on OpenCode, append the model you run
+on, so a local model with no quota does not hand off spuriously). If it prints HANDOFF, follow its steps
 exactly and then stop; if it prints OK, carry on. Don't run it more often than that. `agent-usage`
 alone shows every provider.
 On a T3 handoff, switch **this same thread** in place: read your `parentThreadId` from
@@ -1557,6 +1573,12 @@ def self_test():
     assert next_provider("ocf", {**full, "oc": 0.5}, False) == "oc" and next_provider("ocf", {**full, "oc": 0.99}, False) is None
     assert next_provider("ocf", {**full, "oc": None}, False) is None  # an earlier one with unknown usage: stay, no ping-pong
     assert provider_of("opencode", "opencode/qwen-free") == "ocf" and provider_of("opencode", "m") == "oc"
+    assert tracked("oc", "m") and not tracked("oc", "strata/qwen4-35b-a3b")  # a local model has no quota
+    PROV["oc"]["usage"] = {"type": "none", "limits": {"glm-5.3": 15}}
+    assert tracked("oc", "opencode-go/glm-5.3") and not tracked("oc", "strata/q4")
+    PROV["oc"]["usage"] = {"type": "none"}
+    due, text = check("oc", "strata/qwen4-35b-a3b")  # last resort on a local model: never a handoff
+    assert not due and text.startswith("OK: oc runs strata/qwen4-35b-a3b")
     configure({**SAMPLE, "providers": SAMPLE["providers"] + [{"name": "opencode", "app": "OpenCode", "last_resort": True,
                "usage": {"type": "none"}, "t3": {"instanceId": "opencode", "model": "opencode-go/glm-5.3"}}]})
     assert {route("small", {}, turn=t)[2] for t in range(2)} == {DS, QWF}
@@ -1687,11 +1709,10 @@ if __name__ == "__main__":
                           **({"publicOnly": True} if r[2] in NEMOTRON_MODELS else {})}))
     elif a[:1] == ["--install"]:
         install()
-    elif a[:1] in (["--check"], ["--hook"]) and len(a) == 2 and a[1] in PROV:
-        if a[0] == "--hook":
-            hook(a[1])
-        else:
-            print(check(a[1])[1])
+    elif a[:1] == ["--check"] and len(a) in (2, 3) and a[1] in PROV:
+        print(check(a[1], a[2] if len(a) == 3 else None)[1])
+    elif a[:1] == ["--hook"] and len(a) == 2 and a[1] in PROV:
+        hook(a[1])
     elif a[:1] == ["--watchdog"] and set(a[1:]) <= {"--dry-run", "--if-t3-running"}:
         watchdog(dry="--dry-run" in a[1:], if_t3_running="--if-t3-running" in a[1:])
     elif not a:
