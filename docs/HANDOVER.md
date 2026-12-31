@@ -1,6 +1,6 @@
 ﻿# Handover
 
-Last updated: 2026-12-31 22:15 - Branch: t3/post-port-cleanup - PR #9 merged; tier-2/3 gate green; worktrees pruned; docs closeout; PR open
+Last updated: 2026-12-31 22:15 - Branch: t3/post-port-cleanup - PR #10 open (https://github.com/klxpt/T3-Setup/pull/10); PR #9 merged; tier-2/3 gate green; worktrees pruned; docs closeout
 
 - **PR #9 MERGED (2026-12-31 20:15 UTC, owner):** `d195cfa` merge commit puts `t3/openchamber-port` (`8ef4500..e58723f`) into `main`. Fresh `t3/post-port-cleanup` branch cut off `origin/main`.
 - **Tier-2/3 regression gate (2026-12-31 ~21:25-21:40, owner's machine):**
