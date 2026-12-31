@@ -1,6 +1,16 @@
 ﻿# Handover
 
-Last updated: 2026-12-31 - Branch: t3/openchamber-port - PR #8 MERGED, next milestone: OpenChamber port
+Last updated: 2026-12-31 20:20 - Branch: t3/openchamber-port - handoff to claude, port scoped
+
+- **20:15-20:20 hourly self-check:** tier 1 6/6 (ran twice), dispatch state clean (all
+  `.dispatch/*` marked `.done`, runs.jsonl unchanged), HANDOVER current.
+- **Handoff to claude (agent-usage --check opencode: HANDOFF):** OpenChamber port scoped from
+  the round-3 report — `opencode` backend for `bin/dispatch` (OpenCode HTTP API via
+  `OPENCODE_HOST`; §1.2), `bin/loop` unchanged but for `model_family()` keys (§1.3), tests +
+  PR. Continuation prompt: `docs/prompts/2026-12-31-openchamber-port.md`. Away mode on.
+
+Earlier: 2026-12-31 - PR #8 MERGED, next milestone: OpenChamber port
+
 
 **PR #8 MERGED (2026-12-31 19:09 UTC, owner):** `db81960` merge commit puts the whole
 `t3/opencode-hybrid-trial` branch into `main` (verified: `426c186` is an ancestor of
