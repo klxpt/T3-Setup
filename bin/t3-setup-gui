@@ -17,6 +17,7 @@ Every subprocess has a timeout and is killed if it overruns. No secrets are read
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -271,7 +272,7 @@ def dispatch_state():
 
 def threads_state():
     """`t3 thread list --json` (this project's threads, newest first), trimmed for the table."""
-    r = run_cmd(["t3", "thread", "list", "--json"], 30)
+    r = run_cmd([shutil.which("t3") or "t3", "thread", "list", "--json"], 30)
     if r["exit"] != 0:
         return {"error": (r["stderr"] or r["stdout"]).strip()[-300:] or f"exit {r['exit']}"}
     try:
@@ -313,7 +314,7 @@ def thread_action(body):
         return {"error": f"unknown action: {action}"}, 400
     if not msg:
         return {"error": "message or until is required"}, 400
-    r = run_cmd(["t3", "thread", "send", tid, msg], 60)
+    r = run_cmd([shutil.which("t3") or "t3", "thread", "send", tid, msg], 60)
     if r["exit"] != 0:
         return {"error": (r["stderr"] or r["stdout"]).strip()[-300:] or f"exit {r['exit']}"}, 500
     return {"ok": True, "action": action}, 200
