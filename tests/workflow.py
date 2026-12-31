@@ -285,12 +285,13 @@ def run_tier1(dry_run: bool = False) -> int:
     passed = 0
     failed = 0
     skipped = 0
+    slow = {"tests/dispatch.py"}  # ~15 min on Windows: every test does real worktree ops
     for label, argv, opt in cmds:
         if opt is not None and not opt.exists():
             print(f"SKIP {label} (file absent: {opt})")
             skipped += 1
             continue
-        res = sh(argv, cwd=REPO, timeout=120)
+        res = sh(argv, cwd=REPO, timeout=1800 if label in slow else 120)
         combined = (res.stdout or "") + ("\n" + res.stderr if res.stderr else "")
         tail = last_lines(combined, 5)
         status = "PASS" if res.returncode == 0 else "FAIL"
