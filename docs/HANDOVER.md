@@ -22,6 +22,14 @@ Closeout session (2026-12-31, orchestrator + dispatched workers):
   SyntaxError) is committed history — kept as-is, genuine dispatch record.
 - Remaining: OpenChamber port (Linux+Windows), tier-2/3 regression gate (`tests/workflow.py`),
   VPS re-verify; optional prune of leftover `t3/*` delegate worktrees.
+- **OpenChamber trial item 13 closed (2026-12-31):** direct-CLI dispatch proven live for all
+  three CLIs - `claude -p` via TeamClaude (11:56, `dispatch/small-20261231-115638`), `codex exec`
+  (`-122939`, `5c36efd`) and `agy -p` (`-122941`, `7415fee`) each wrote RESULT.md in a
+  `.dispatch/` worktree and merged; loop classifies from artifacts unchanged (exercised by the
+  08:30 loop e2e and the 12:00 trial-2 e2e). Items 8+9 PASS (probes above), 2+11 PASS, 13 PASS.
+- **Hourly away-mode self-check (~15:40):** no running/stuck dispatches (all `.done`, newest
+  12:29); `tests/workflow.py --tier 1` re-run **6/6 PASS**; HANDOVER + runs.jsonl current;
+  locked `.dispatch` dir still deleted; PR #8 open (`bf5531f` -> `main`, linked).
 
 Earlier: 2026-12-31 — Xiaomi unlock brief (`docs/XIAOMI-BRIEF.md`)
 
