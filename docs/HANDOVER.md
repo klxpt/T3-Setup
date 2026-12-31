@@ -1,4 +1,4 @@
-# Handover
+﻿# Handover
 
 Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — away-mode audit + delegation round
 
@@ -366,12 +366,4 @@ current. Locked dir deleted after restarting the setup GUI (pid 23488 → relaun
 completed/unsettled threads, flag settable only via GUI/API — cosmetic, dropped. Next: codex/agy
 live smoke (claude closed), Xiaomi unlock Rust CLI in a fresh session, OpenChamber port.
 
-**Backend smoke - codex + agy (2026-12-31 ~12:25):** both live via `bin/dispatch --backend codex` / `--backend agy` - each created its SMOKE-*.md, committed, wrote RESULT.md (exit 1 normal). Merged evidence branches `dispatch/small-20261231-122331` / `-122330` (RESULT.md conflict resolved in merge 14e6eb1). All four backends (t3/claude/codex/agy) now proven live. Remaining: Xiaomi unlock session, OpenChamber port, VPS re-verify.
-
-**Backend smoke (2026-12-31 ~12:25):** codex and agy live via `bin/dispatch --backend codex` / `--backend agy` - both created their SMOKE-*.md, committed, wrote RESULT.md (exit 1 normal). Merged branches `dispatch/small-20261231-122331`/`-122330` (RESULT.md conflict resolved in merge `42a80ec`). All four backends (t3/claude/codex/agy) now proven live. Remaining: Xiaomi unlock session, OpenChamber port, VPS re-verify.
-
-**Backend smoke (2026-12-31 ~12:25):** codex + agy live via `bin/dispatch --backend codex` / `--backend agy`. Both created their SMOKE-*.md, committed, wrote RESULT.md (exit 1 normal). Merged branches `dispatch/small-20261231-122331` / `-122330` (RESULT.md conflict resolved, merge `42a80ec`). All four backends (t3/claude/codex/agy) now proven live. Remaining: Xiaomi unlock session, OpenChamber port, VPS re-verify.
-
-**Backend smoke, round 2 (2026-12-31 ~12:27):** codex (dispatch/small-20261231-122644) and agy (dispatch/small-20261231-122645, commit `f390ccb`) live smokes passed again; worktrees still on disk, branches kept as evidence. HANDOVER pushed.
-
-**Backend smokes, round 2 (2026-12-31 ~12:27):** codex (`dispatch/small-20261231-122644`) and agy (`dispatch/small-20261231-122645`, commit `f390ccb`) live via bin/dispatch - both committed their SMOKE-*.md + RESULT.md (exit 1 normal). Merged agy branch cleanly; codex merge in progress (RESULT.md conflict, resolving). Worktrees removed after merge.
+**Backend smokes (2026-12-31 ~12:25-12:30):** codex + agy live via `bin/dispatch --backend codex` / `--backend agy`, two rounds. Round 1: branches `dispatch/small-20261231-122331` / `-122330` (merged, RESULT.md conflict resolved). Round 2: `dispatch/small-20261231-122644` / `-122645` (agy commit `f390ccb`). Round 3: both reran clean, SMOKE-*.md + RESULT.md committed (exit 1 normal). All four backends (t3/claude/codex/agy) proven live. Remaining: Xiaomi unlock session, OpenChamber port, VPS re-verify.
