@@ -1,6 +1,28 @@
 ﻿# Handover
 
-Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — away-mode audit + delegation round
+Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — Xiaomi unlock brief (`docs/XIAOMI-BRIEF.md`)
+
+Xiaomi bootloader-unlock research + brief (2026-12-31, orchestrator):
+
+- Research phase complete: read `JoshRob297/hyperos-bl-sniper` (Python reference sniper) line by
+  line — `core/{auth,network,ntp,calibration,scheduler,migate_auth,validator}.py`, `cli.py` —
+  plus `MiForge/MiCommunityTool` docs. Confirmed: endpoints (`sgp-api.buy.mi.com` state/apply),
+  apply_result code table 1–6, `is_pass`/`button_state` semantics, deviceId = SHA1 of
+  `"Xiaomi_HyperOS_Device_{user_id}_Sniper"` as 32-hex uppercase, official app UA/versionCode
+  500439, refresh via `serviceLogin?sid=16391&_json=true` (strip `&&&START&&&`), refresh-on-100004,
+  TCP-only RTT probe (no WAF), dual TLS prewarm at T−12 s, lead = RTT/2 clamped 80–220 ms +
+  bias, double-tap 100 ms apart, NTP multi-server + HTTP Date skew calibration (bias 60→180 ms
+  steps), deep-sleep >15 min chunks, ahaUnlock verify (20036 = approved, waitHour 72, bind via
+  mobile data), schtasks/cron at 15:58 UTC.
+- Deliverable: `docs/XIAOMI-BRIEF.md` — full build brief for a separate session: Rust CLI
+  (`login/status/apply/fire/verify/schedule/unschedule`), browser cookie capture (Chrome/Edge/Brave
+  DPAPI+AES-GCM, Firefox plaintext), crates (clap/reqwest-rustls/rusqlite-bundled/sha1/
+  windows-sys/serde/anyhow), test plan (unit golden vectors + mock-server integration + dry-run),
+  scope cuts. Repo target: `C:\Users\0klxpt0\Documents\Coding\Xiaomi-Unlock`.
+- `WORK-MANIFESTO.md` Xiaomi section checked off; next up after the build: OpenChamber port,
+  tier-2/3 regression gate, VPS re-verify of Linux-only checks.
+
+Earlier: 2026-12-31 — away-mode audit + delegation round
 
 Away-mode self-check round 2026-12-31 (orchestrator + cloud workers):
 
