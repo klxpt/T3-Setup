@@ -365,3 +365,5 @@ current. Locked dir deleted after restarting the setup GUI (pid 23488 → relaun
 `RESULT.md`, commit `e53077b` on `dispatch/small-20261231-115638`. Settled-flag sweep: 4
 completed/unsettled threads, flag settable only via GUI/API — cosmetic, dropped. Next: codex/agy
 live smoke (claude closed), Xiaomi unlock Rust CLI in a fresh session, OpenChamber port.
+
+**Backend smoke - codex + agy (2026-12-31 ~12:25):** both live via `bin/dispatch --backend codex` / `--backend agy` - each created its SMOKE-*.md, committed, wrote RESULT.md (exit 1 normal). Merged evidence branches `dispatch/small-20261231-122331` / `-122330` (RESULT.md conflict resolved in merge 14e6eb1). All four backends (t3/claude/codex/agy) now proven live. Remaining: Xiaomi unlock session, OpenChamber port, VPS re-verify.
