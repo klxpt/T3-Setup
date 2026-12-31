@@ -357,9 +357,11 @@ Global rules now include a **Thinking** section (structured, concise reasoning; 
 held the handle. Killed it, wiped the dir contents, removed the empty dir, relaunched the GUI on
 8137 (listening, confirmed). `.dispatch` is clean.
 
-**Self-check ~12:00:** trial branch merged into main checkout (`0ea1243` stash conflict resolved
-upstream-wins, real merge `b023587`), `main` + `t3/opencode-hybrid-trial` pushed, in sync with
-origin. `tests/workflow.py` tier 1: 6/6 OK. runs.jsonl current. Remaining open items: codex/agy
-live backend smoke (claude closed), Xiaomi unlock session, OpenChamber port.
-
-**Self-check 2026-12-31 ~12:00 (away mode):** Main checkout merge confirmed: `b023587` merges `t3/opencode-hybrid-trial` into main, both pushed; `main...origin/main` in sync. Tier 1 (`tests/workflow.py --tier 1`) green (6/6). Locked dir `.dispatch/build-hard-20261230-220716` deleted after restarting the setup GUI (pid 23488, relaunched, listening on 8137) - the lock was its cwd handle. Trial-2 e2e (claude backend) passed: `CHANGELOG.md` + `RESULT.md`, commit `e53077b` on `dispatch/small-20261231-115638`. Settled-flag sweep: 4 completed/unsettled threads, flag settable only via GUI/API - cosmetic, dropped. Next: codex/agy live smoke, then Xiaomi unlock Rust CLI in a fresh session.
+**Self-check ~12:00 (away mode):** main checkout merge confirmed: `0ea1243` resolved the stash
+conflict (upstream-wins), real merge `b023587` puts `t3/opencode-hybrid-trial` into `main`; both
+pushed, in sync with origin. Tier 1 (`tests/workflow.py --tier 1`) green (6/6). runs.jsonl
+current. Locked dir deleted after restarting the setup GUI (pid 23488 → relaunched, listening on
+8137) — its cwd handle was the lock. Trial-2 e2e (claude backend) passed: `CHANGELOG.md` +
+`RESULT.md`, commit `e53077b` on `dispatch/small-20261231-115638`. Settled-flag sweep: 4
+completed/unsettled threads, flag settable only via GUI/API — cosmetic, dropped. Next: codex/agy
+live smoke (claude closed), Xiaomi unlock Rust CLI in a fresh session, OpenChamber port.
