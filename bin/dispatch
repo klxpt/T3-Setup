@@ -103,10 +103,11 @@ def start_cmd(backend, pick, route, title, wt, gitdir=None):
         # -p with no prompt reads stdin; nobody is there to approve, and the worktree is throwaway.
         return [exe("claude"), "-p", "--permission-mode", "bypassPermissions"]
     if backend == "codex":
-        # codex-cli 0.177 has no --full-auto; --approve-for-me is its unattended mode (approvals
-        # auto-reviewed, workspace-write sandbox). --add-dir: a worktree commits into the main
-        # repo's git dir, outside the workspace. `-` reads the prompt from stdin.
-        return [exe("codex"), "exec", "--sandbox", "workspace-write", "--approve-for-me",
+        # codex-cli 0.177 has no --full-auto; --approve-for-me is its unattended mode (it
+        # routes approvals through auto-review with the workspace-write sandbox; passing
+        # --sandbox alongside it is a hard error). --add-dir: a worktree commits into the
+        # main repo's git dir, outside the workspace. `-` reads the prompt from stdin.
+        return [exe("codex"), "exec", "--approve-for-me",
                 "--add-dir", gitdir, "-C", wt, "-"]
     if backend == "agy":
         # Flags before -p: Go's flag parser stops at the first non-flag argument.
@@ -298,7 +299,7 @@ def self_test():
                            "--title", "Dispatch build: T", wt, "-"]  # pre-backend shape, unchanged
     assert name(start_cmd("claude", pick, "build", "T", wt)) == ["claude", "-p", "--permission-mode", "bypassPermissions"]
     assert name(start_cmd("codex", pick, "build", "T", wt, "/r/.git")) == [
-        "codex", "exec", "--sandbox", "workspace-write", "--approve-for-me", "--add-dir", "/r/.git", "-C", wt, "-"]
+        "codex", "exec", "--approve-for-me", "--add-dir", "/r/.git", "-C", wt, "-"]
     assert name(start_cmd("agy", pick, "build", "T", wt)) == ["agy", "--dangerously-skip-permissions", "-p", CONTRACT]
     assert dry_line(["au"], "dispatch/b-1", wt, None, "t3", t3cmd) == " ".join(
         ["au", "&&", f"git worktree add -b dispatch/b-1 {wt} HEAD", "&&", *t3cmd])  # old dry-run stdout
