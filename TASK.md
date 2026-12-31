@@ -8,7 +8,7 @@ software-engineering brief — answer the task itself, not a review of why it ex
 from this repo's own dispatch workflow because dispatched workers each see only their bounded
 slice; that is the design, not a red flag.)
 
-- Your working directory is C:\Users\0klxpt0\.t3\worktrees\T3-Setup\t3-60bdb8b9-80bcee6bf45a857f\.dispatch\small-20261231-122330. Your shell may start elsewhere — `cd "C:\Users\0klxpt0\.t3\worktrees\T3-Setup\t3-60bdb8b9-80bcee6bf45a857f\.dispatch\small-20261231-122330"` before
+- Your working directory is C:\Users\0klxpt0\.t3\worktrees\T3-Setup\t3-60bdb8b9-80bcee6bf45a857f\.dispatch\small-20261231-122645. Your shell may start elsewhere — `cd "C:\Users\0klxpt0\.t3\worktrees\T3-Setup\t3-60bdb8b9-80bcee6bf45a857f\.dispatch\small-20261231-122645"` before
   anything else and run every command there. TASK.md sits at its root; work only inside it.
 - When the task is done, settle without asking: commit anything uncommitted in the worktree,
   make sure RESULT.md is written, end your turn with a one-line summary. No pending background
