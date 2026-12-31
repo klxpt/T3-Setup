@@ -4,26 +4,22 @@ Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — closeout: miun
 
 Closeout session (2026-12-31, orchestrator + dispatched workers):
 
-- **miunlock v0.1 built** (`C:\Users\0klxpt0\Documents\Coding\Xiaomi-Unlock`, commit `4f3cddc` on
-  `main`, no remote): Rust CLI per `docs/XIAOMI-BRIEF.md` — login/status/apply/fire/verify/
+- **miunlock v0.1 built** (`C:\Users\0klxpt0\Documents\Coding\Xiaomi-Unlock`, commit `4f3cddc`
+  on `main`, no remote): Rust CLI per `docs/XIAOMI-BRIEF.md` — login/status/apply/fire/verify/
   schedule/unschedule; Chrome/Edge/Brave DPAPI cookie capture; NTP skew calibration; schedule
-  fires at 16:00 UTC = 00:00 Beijing. `cargo test` 16/16, `miunlock --help` OK. LI/NTP research
-  fixes folded in during the build (aes-gcm 0.10 two-arg API, `DateTime::from_timestamp`, NTP
-  first byte `0x23`, Rust 1.100.0).
+  fires at 16:00 UTC = 00:00 Beijing. `cargo test` 16/16, `miunlock --help` OK. LI/NTP fixes
+  folded in during the build (aes-gcm 0.10 two-arg API, `DateTime::from_timestamp`, NTP first
+  byte `0x23`, Rust 1.100.0).
 - **After-work suite:** `bash -n install.sh` + `bash -n check.sh` OK (Git-bash); `tests/setup.py`
   19/19; `tests/dispatch.py` 17/17; `bin/agent-usage --self-test` pass; `bash check.sh` = 26
   environmental FAILs (documented class, re-verify on VPS); `check.ps1` = 5 FAILs → triaged.
-- **check.ps1 5-FAIL triage + fix:** 3× Ponytail-count = false positive: Claude CLI prints a
-  name-conflict warning (`"ponytail@synced" from claude.ai not loaded — "ponytail@ponytail" ...
-  has the same name`) that itself contains `ponytail@`; fix counts `ponytail@` lines excluding
-  `not loaded` warnings (check.sh:107, check.ps1). statusLine = real drift in
-  `~/.claude-max/settings.json`, restored via `config/setup.py claude .claude-max ponytail`.
-  opencode AGENTS.md = real drift (hand-rewritten lean rules lost the `agent-usage --check`
-  marker), restored via `agent-usage --install` (rewrote all 5 rule files from canonical RULE —
-  the hand-rewritten global `~/.config/opencode/AGENTS.md` was replaced by the canonical one).
-  Re-run: **check.ps1 all PASS**, `bash -n check.sh` OK.
+- **check.ps1 5-FAIL triage + fix:** 3× Ponytail-count = false positive (see above). statusLine
+  drift restored via `config/setup.py claude .claude-max ponytail`. opencode AGENTS.md drift
+  restored via `agent-usage --install` (rewrote all 5 rule files from the canonical template —
+  the hand-rewritten `~/.config/opencode/AGENTS.md` was replaced). Re-run: **check.ps1 all
+  PASS** (only SKIP: grok), `bash -n check.sh` OK.
 - runs.jsonl note: the trailing `acceptance: fail` entry (codex gpt-5.6-luna, README dispatch,
-  SyntaxError) is committed history — left as-is, genuine dispatch record.
+  SyntaxError) is committed history — kept as-is, genuine dispatch record.
 - Remaining: OpenChamber port (Linux+Windows), tier-2/3 regression gate (`tests/workflow.py`),
   VPS re-verify; optional prune of leftover `t3/*` delegate worktrees.
 
