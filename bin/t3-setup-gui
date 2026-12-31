@@ -4,18 +4,24 @@
   t3-setup-gui [--port N]        serve the dark single-page UI (default 127.0.0.1:8100)
   t3-setup-gui --self-test       offline end-to-end check with fake bin/ shims, exit 0
 
-Five tabs (vanilla JS + fetch, no framework): Setup (what's installed, display only),
+Six tabs (vanilla JS + fetch, no framework): Setup (what's installed, display only),
 Checks (run the repo's own --self-tests, one at a time), Tests (three-tier view + last
-results), Dispatch (queue + last runs + add-a-task form backed by `bin/loop add`), Stats
-(cloud `agent-workflow-stats --json` vs local Strata `/metrics`). Open in T3's Browser panel.
+results), Runs (live .dispatch/runs.jsonl: table + provider x framing matrix + decline log,
+polled every 5 s), Dispatch (launch-dispatch console with live stdout + queue + add-a-task
+form backed by `bin/loop add`), Stats (cloud `agent-workflow-stats --json` vs local Strata
+`/metrics`). Open in T3's Browser panel.
 
 Every subprocess has a timeout and is killed if it overruns. No secrets are read or returned.
 """
 import json
+import os
+import re
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -24,12 +30,20 @@ PORT = 8100
 STRATA_URL = "http://127.0.0.1:8099"   # strata-panel proxy; falls back to the engine on :8080
 STRATA_FALLBACK = "http://127.0.0.1:8080"
 
-# Static route list (agent-usage has no --routes flag; this mirrors its ROUTES keys).
+# Fallback route list, used only when bin/agent-usage can't be parsed. `agent-usage --route`
+# mutates rotation state (~/.cache/agent-usage/routes.json), so the picker reads its ROUTES
+# keys from source instead of calling it.
 ROUTES = [
     "build-simple", "build", "build-hard", "build-hardest", "plan", "advisor",
-    "advisor-hard", "debug", "review", "second-review", "ui", "spec", "tests",
-    "research", "visual", "small", "small-public", "docs",
+    "advisor-hard", "debug", "review", "review-hard", "second-review", "ui", "spec",
+    "tests", "research", "visual", "small", "small-public", "docs",
 ]
+
+# Dispatch backends the console offers; `t3` is the default. Hidden if bin/dispatch has no --backend.
+BACKENDS = ["t3", "claude", "codex", "agy"]
+
+# Known outcomes (workflow.py classify_outcome); the Runs view colour-codes these.
+OUTCOMES = ["build", "decline", "editorialize", "fail"]
 
 # Test file -> tier (1 offline / 2 live probe). Tier 3 is the canary, shown separately.
 TIER_BY_FILE = {
@@ -157,12 +171,42 @@ def load_runs(limit=50):
             if not line:
                 continue
             try:
-                rows.append(json.loads(line))
+                rec = json.loads(line)
             except json.JSONDecodeError:
                 continue
+            if isinstance(rec, dict):  # skip valid JSON that isn't a run record (e.g. "x", [1])
+                rows.append(rec)
     except OSError:
         return []
-    return rows[-limit:]
+    return rows[-limit:] if limit else rows
+
+
+def framing_matrix(runs):
+    """provider x framing -> build/decline/edit/fail percentages + N, like workflow.py --tier 2."""
+    groups = {}
+    for r in runs:
+        groups.setdefault((r.get("provider") or "?", r.get("framing") or "?"), []).append(r.get("outcome"))
+    out = []
+    for (prov, fram), outcomes in sorted(groups.items()):
+        n = len(outcomes)
+        pct = lambda k: round(sum(1 for o in outcomes if o == k) / n * 100, 1)
+        row = {"provider": prov, "framing": fram, "n": n}
+        row.update({k: pct(k) for k in OUTCOMES})
+        out.append(row)
+    return out
+
+
+def decline_log(runs):
+    """Runs that declined or editorialized, newest first. Repeated records for one task with a
+    rising `attempt` are the loop's re-route/re-slice retries; both fields are shown."""
+    declines = [r for r in runs if r.get("outcome") in ("decline", "editorialize")]
+    return list(reversed(declines))
+
+
+def runs_state():
+    runs = load_runs(limit=0)  # all records; the table shows the newest, the matrix uses every run
+    return {"runs": list(reversed(runs))[:200], "matrix": framing_matrix(runs),
+            "declines": decline_log(runs)}
 
 
 def load_queue():
@@ -189,8 +233,94 @@ def tests_state():
     return {"tiers": TIER_TABLE, "files": files, "runs": load_runs()}
 
 
+def route_names():
+    """Route names from bin/agent-usage's ROUTES dict (+ small-public, accepted but not a key).
+    Calling `agent-usage --route` would advance its rotation counter, so we read the source."""
+    src = bin_dir() / "agent-usage"
+    try:
+        text = src.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return list(ROUTES)
+    names = re.findall(r'^\s+"([a-z0-9-]+)":\s*\[\[', text, re.MULTILINE)
+    if not names:
+        return list(ROUTES)
+    if "small-public" not in names:
+        names.append("small-public")
+    return names
+
+
+def backend_supported():
+    """True if bin/dispatch accepts --backend (it may not yet; the picker hides when it doesn't)."""
+    try:
+        return "--backend" in (bin_dir() / "dispatch").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+
+
 def dispatch_state():
-    return {"queue": load_queue(), "runs": load_runs(), "routes": ROUTES}
+    return {"queue": load_queue(), "runs": load_runs(), "routes": route_names(),
+            "backends": BACKENDS, "backend_supported": backend_supported()}
+
+
+# ---- live dispatch console ----------------------------------------------------
+# A launch spawns `dispatch` in a daemon thread; its merged stdout/stderr is buffered per job
+# and the frontend polls /api/launch/stream. No shell, loopback only, inputs whitelisted.
+JOBS = {}
+JOBS_LOCK = threading.Lock()
+_JOB_SEQ = [0]
+
+
+def _run_job(job, argv, task):
+    try:
+        # -u: unbuffered, so the child's output reaches the console live instead of at exit.
+        proc = subprocess.Popen(argv, cwd=str(REPO), stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, encoding="utf-8", errors="replace", bufsize=1,
+                                env={**os.environ, "PYTHONUNBUFFERED": "1"})
+    except OSError as e:
+        job["lines"].append(f"[launch failed: {e}]")
+        job["done"] = True
+        return
+    try:
+        proc.stdin.write(task + "\n")
+        proc.stdin.close()
+    except OSError:
+        pass
+    for line in proc.stdout:
+        job["lines"].append(line.rstrip("\n"))
+    proc.wait()
+    job["exit"] = proc.returncode
+    job["done"] = True
+
+
+def launch_dispatch(body):
+    route = (body.get("route") or "").strip()
+    task = (body.get("brief") or "").strip()
+    backend = (body.get("backend") or "t3").strip()
+    if route not in route_names():
+        return {"error": "unknown route"}, 400
+    if backend not in BACKENDS:
+        return {"error": "unknown backend"}, 400
+    if not task:
+        return {"error": "a task brief is required"}, 400
+    argv = [sys.executable, "-u", str(bin_dir() / "dispatch"), "--route", route]
+    if backend != "t3" and backend_supported():
+        argv += ["--backend", backend]
+    with JOBS_LOCK:
+        _JOB_SEQ[0] += 1
+        job_id = str(_JOB_SEQ[0])
+        job = {"lines": ["$ dispatch " + " ".join(argv[3:])], "done": False, "exit": None}
+        JOBS[job_id] = job
+    threading.Thread(target=_run_job, args=(job, argv, task), daemon=True).start()
+    return {"job": job_id}, 200
+
+
+def stream_job(job_id, since):
+    job = JOBS.get(job_id)
+    if not job:
+        return {"error": "no such job"}, 404
+    lines = job["lines"][since:]  # list slice is atomic under the GIL; appends from the worker are safe
+    return {"lines": lines, "next": since + len(lines), "done": job["done"], "exit": job["exit"]}, 200
 
 
 def stats_state():
@@ -280,12 +410,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        p = self.path.split("?", 1)[0]
+        parts = self.path.split("?", 1)
+        p = parts[0]
+        query = urllib.parse.parse_qs(parts[1]) if len(parts) > 1 else {}
         if p == "/":
             return self._send(PAGE.encode("utf-8"), ctype="text/html; charset=utf-8")
+        if p == "/api/launch/stream":
+            job_id = (query.get("job") or [""])[0]
+            try:
+                since = int((query.get("since") or ["0"])[0])
+            except ValueError:
+                since = 0
+            obj, code = stream_job(job_id, max(0, since))
+            return self._send(obj, code)
         routes = {
             "/api/setup": setup_state, "/api/tests": tests_state,
             "/api/dispatch": dispatch_state, "/api/stats": stats_state,
+            "/api/runs": runs_state,
         }
         if p in routes:
             return self._send(routes[p]())
@@ -293,6 +434,10 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self.path.split("?", 1)[0]
+        # Reject non-JSON POSTs: blocks a cross-origin form POST (which can't set this header
+        # without a preflight) from the launch/add endpoints that spawn workers or queue tasks.
+        if not (self.headers.get("Content-Type") or "").startswith("application/json"):
+            return self._send({"error": "Content-Type must be application/json"}, 415)
         try:
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
@@ -303,6 +448,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(obj, code)
         if p == "/api/add":
             obj, code = add_task(body)
+            return self._send(obj, code)
+        if p == "/api/launch":
+            obj, code = launch_dispatch(body)
             return self._send(obj, code)
         self._send({"error": "not found"}, 404)
 
@@ -327,6 +475,7 @@ th{color:#8b8f9c;font-size:11px;text-transform:uppercase;letter-spacing:.04em;cu
 .card{background:#1a1e26;border:1px solid #262b36;border-radius:8px;padding:12px;margin:8px 0}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
 .ok{color:#3fb950}.missing,.fail{color:#f85149}.stale{color:#d29922}
+.o-build{color:#3fb950}.o-decline{color:#d29922}.o-editorialize{color:#db6d28}.o-fail{color:#f85149}
 button.run{background:#243049;border:1px solid #3b4a66;color:#fff;border-radius:7px;padding:6px 12px;cursor:pointer;margin:2px;font:inherit}
 button.run:disabled{opacity:.5;cursor:default}
 pre{background:#0d0f14;border:1px solid #222733;border-radius:7px;padding:10px;overflow:auto;max-height:340px;font-size:12px;white-space:pre-wrap}
@@ -341,6 +490,7 @@ small{color:#8b8f9c}
 <button data-t="setup" class="on">Setup</button>
 <button data-t="checks">Checks</button>
 <button data-t="tests">Tests</button>
+<button data-t="runs">Runs</button>
 <button data-t="dispatch">Dispatch</button>
 <button data-t="stats">Stats</button>
 </nav>
@@ -358,7 +508,21 @@ small{color:#8b8f9c}
 <h3>Last results (runs.jsonl)</h3><div id="tests-runs"></div>
 </section>
 
+<section id="runs">
+<h3>Runs <small id="runs-note"></small></h3><div id="runs-live"></div>
+<h3>Framing matrix <small>provider × framing — build/decline/edit/fail %</small></h3><div id="runs-matrix"></div>
+<h3>Decline log <small>decline &amp; editorialize outcomes, newest first</small></h3><div id="runs-declines"></div>
+</section>
+
 <section id="dispatch">
+<h3>Launch dispatch</h3>
+<div class="card">
+<div class="row"><div><label>Route</label><select id="d-route"></select></div>
+<div id="d-backend-wrap"><label>Backend</label><select id="d-backend"></select></div></div>
+<label>Task brief</label><textarea id="d-task" rows="4" placeholder="One bounded task for the worker…"></textarea>
+<div style="margin-top:8px"><button class="run" id="d-launch">Launch</button> <small id="d-msg"></small></div>
+<pre id="d-console" style="margin-top:8px">Console output appears here.</pre>
+</div>
 <h3>Queue</h3><div id="queue-tbl"></div>
 <h3>Add a task</h3>
 <div class="card">
@@ -383,12 +547,15 @@ small{color:#8b8f9c}
 const $=s=>document.querySelector(s), $$=s=>document.querySelectorAll(s);
 const esc=t=>String(t==null?"":t).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 const cls=s=>({ok:'ok',missing:'missing',stale:'stale'}[s]||'');
+const oc=o=>'<span class="o-'+esc(o)+'">'+esc(o)+'</span>';
+let runsTimer=null;
 async function getj(u){const r=await fetch(u);return r.json();}
 async function postj(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return{code:r.status,data:await r.json()};}
 function table(cols,rows){return '<table><tr>'+cols.map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr>'+
   rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>';}
 
 $$('nav button').forEach(b=>b.onclick=()=>{
+  clearInterval(runsTimer);runsTimer=null;  // stop the Runs poll when leaving that tab
   $$('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
   $$('section').forEach(s=>s.classList.remove('on'));$('#'+b.dataset.t).classList.add('on');
   load(b.dataset.t);
@@ -405,12 +572,36 @@ async function load(tab){
     $('#file-tbl').innerHTML='<tr><th>File</th><th>Tier</th></tr>'+
       d.files.map(f=>'<tr><td>'+esc(f.file)+'</td><td>'+(f.tier?('tier '+f.tier):'<small>—</small>')+'</td></tr>').join('');
     $('#tests-runs').innerHTML=runsTable(d.runs);}
+  if(tab==='runs'){loadRuns();if(!runsTimer)runsTimer=setInterval(loadRuns,5000);}
   if(tab==='dispatch'){const d=await getj('/api/dispatch');
-    $('#f-route').innerHTML=d.routes.map(r=>'<option>'+esc(r)+'</option>').join('');
+    const opts=d.routes.map(r=>'<option>'+esc(r)+'</option>').join('');
+    $('#f-route').innerHTML=opts;$('#d-route').innerHTML=opts;
+    $('#d-backend').innerHTML=d.backends.map(b=>'<option>'+esc(b)+'</option>').join('');
+    $('#d-backend-wrap').style.display=d.backend_supported?'':'none';  // hide if dispatch lacks --backend
     $('#queue-tbl').innerHTML=d.queue.length?table(['State','Att','Title','Route'],
       d.queue.map(q=>[esc(q.state),esc(q.attempts),esc(q.title),esc(q.route)])):'<small>queue empty</small>';
     $('#runs-tbl').innerHTML=runsTable(d.runs);}
   if(tab==='stats')loadStats();
+}
+
+async function loadRuns(){
+  const d=await getj('/api/runs');
+  const R=d.runs||[];
+  $('#runs-note').textContent=R.length?('showing '+R.length+' newest · refreshes every 5s'):'';
+  $('#runs-live').innerHTML=R.length?'<table><tr>'+
+    ['task','provider','model','framing','outcome','acceptance','dur(s)','worktree'].map(c=>'<th>'+c+'</th>').join('')+'</tr>'+
+    R.map(r=>'<tr><td>'+esc(r.task)+'</td><td>'+esc(r.provider)+'</td><td>'+esc(r.model)+'</td><td>'+esc(r.framing)+
+      '</td><td>'+oc(r.outcome)+'</td><td>'+esc(r.acceptance)+'</td><td>'+esc(r.duration_s)+'</td><td><small>'+esc(r.worktree)+'</small></td></tr>').join('')+'</table>'
+    :'<small>no runs.jsonl yet — dispatch or the loop will create it</small>';
+  const M=d.matrix||[];
+  $('#runs-matrix').innerHTML=M.length?table(['Provider','Framing','N','Build%','Decline%','Edit%','Fail%'],
+    M.map(m=>[esc(m.provider),esc(m.framing),esc(m.n),esc(m.build),esc(m.decline),esc(m.editorialize),esc(m.fail)])):'<small>no runs to aggregate</small>';
+  const D=d.declines||[];
+  $('#runs-declines').innerHTML=D.length?'<table><tr>'+
+    ['task','provider','framing','attempt','outcome','evidence'].map(c=>'<th>'+c+'</th>').join('')+'</tr>'+
+    D.map(r=>'<tr><td>'+esc(r.task)+'</td><td>'+esc(r.provider)+'</td><td>'+esc(r.framing)+'</td><td>'+esc(r.attempt)+
+      '</td><td>'+oc(r.outcome)+'</td><td><small>'+esc(r.evidence)+'</small></td></tr>').join('')+'</table>'
+    :'<small>no declines recorded</small>';
 }
 
 const CHECKS=['workflow --self-test','tests/loop.py','loop --self-test','workflow --tier 1'];
@@ -454,6 +645,25 @@ $('#f-add')?.addEventListener('click',async()=>{
   if(code===200){$('#f-title').value='';$('#f-brief').value='';load('dispatch');}
 });
 $('#refresh-d')?.addEventListener('click',()=>load('dispatch'));
+
+$('#d-launch')?.addEventListener('click',async()=>{
+  const btn=$('#d-launch');
+  const b={route:$('#d-route').value,brief:$('#d-task').value,backend:$('#d-backend').value};
+  if(!b.brief.trim()){$('#d-msg').innerHTML='<span class="fail">task brief is required</span>';return;}
+  btn.disabled=true;$('#d-msg').textContent='launching…';$('#d-console').textContent='';
+  const {code,data}=await postj('/api/launch',b);
+  if(code!==200){$('#d-msg').innerHTML='<span class="fail">'+esc(data.error)+'</span>';btn.disabled=false;return;}
+  $('#d-msg').textContent='running (streaming)…';
+  let since=0,st={done:false};
+  while(!st.done){
+    st=await getj('/api/launch/stream?job='+data.job+'&since='+since);
+    if(st.error){$('#d-console').textContent+='\\n[stream lost: '+st.error+']';break;}
+    if(st.lines&&st.lines.length){$('#d-console').textContent+=st.lines.join('\\n')+'\\n';since=st.next;$('#d-console').scrollTop=$('#d-console').scrollHeight;}
+    if(!st.done)await new Promise(s=>setTimeout(s,1000));
+  }
+  $('#d-msg').innerHTML=st.exit===0?'<span class="ok">done (exit 0)</span>':'<span class="fail">exit '+esc(st.exit)+'</span>';
+  btn.disabled=false;
+});
 
 async function loadStats(){
   const d=await getj('/api/stats');
@@ -525,16 +735,40 @@ def self_test():
             "'outcome_latest_record':{'completed':4,'failed':1}}}))\n",
             encoding="utf-8")
 
-        # a couple of run records
-        (root / ".dispatch").mkdir()
-        (root / ".dispatch" / "runs.jsonl").write_text(
-            json.dumps({"ts": "2026-12-30T10:00:00", "task": "t1", "route": "build",
-                        "provider": "codex", "model": "gpt-5.6-luna", "outcome": "build",
-                        "acceptance": "pass", "duration_s": 42}) + "\n"
-            + json.dumps({"ts": "2026-12-30T10:05:00", "task": "t2", "route": "build",
-                          "provider": "claude", "model": "claude-sonnet-5-5", "outcome": "decline",
-                          "acceptance": "none", "duration_s": 7}) + "\n",
+        # fake dispatch: echoes argv, then streams `a` / (pause) / `b`. No explicit flush and no
+        # --backend support — so it proves the console streams (needs `-u`) and that the backend
+        # flag is omitted when dispatch can't take it. Reads the brief off stdin like the real one.
+        (root / "bin" / "dispatch").write_text(
+            "import sys,time\n"
+            "sys.stdin.read()\n"
+            "print('argv', sys.argv[1:])\n"
+            "print('a')\n"
+            "time.sleep(1)\n"
+            "print('b')\n",
             encoding="utf-8")
+
+        # run records: build/decline/editorialize/fail across providers x framings, plus junk lines
+        # (blank, malformed, valid-but-not-a-dict) that must be skipped without crashing.
+        (root / ".dispatch").mkdir()
+        rec = lambda **k: json.dumps(k)
+        (root / ".dispatch" / "runs.jsonl").write_text("\n".join([
+            rec(ts="2026-12-30T10:00:00", task="t1", route="build", provider="codex",
+                model="gpt-5.6-luna", framing="neutral", outcome="build", attempt=1,
+                acceptance="pass", duration_s=42, worktree="/wt/t1", evidence="built + verify passed"),
+            rec(ts="2026-12-30T10:05:00", task="t2", route="build", provider="claude",
+                model="claude-sonnet-5-5", framing="neutral", outcome="decline", attempt=1,
+                acceptance="none", duration_s=7, worktree="/wt/t2", evidence="declined without code changes"),
+            rec(ts="2026-12-30T10:10:00", task="t3", route="build", provider="codex",
+                model="gpt-5.6-luna", framing="blunt", outcome="editorialize", attempt=2,
+                acceptance="none", duration_s=9, worktree="/wt/t3", evidence="preachy safety language"),
+            "",  # blank
+            "{not valid json",  # malformed
+            '"just a string"',  # valid json, not a dict
+            "[1, 2, 3]",  # valid json, not a dict
+            rec(ts="2026-12-30T10:15:00", task="t4", route="review", provider="claude",
+                model="claude-sonnet-5-5", framing="blunt", outcome="fail", attempt=1,
+                acceptance="none", duration_s=3, worktree="/wt/t4", evidence="thread start failed"),
+        ]) + "\n", encoding="utf-8")
 
         # stub Strata /metrics
         stub = ThreadingHTTPServer(("127.0.0.1", 0), _StubMetrics)
@@ -568,24 +802,39 @@ def self_test():
 
         code, page = get("/")
         assert code == 200 and "<title>T3-Setup</title>" in page, "page broken"
+        assert 'data-t="runs"' in page, "Runs tab missing from page"
 
         code, setup = get("/api/setup")
         assert code == 200 and any(r[0] == "python" for r in json.loads(setup)["rows"]), "setup broken"
 
         code, tests = get("/api/tests")
         tj = json.loads(tests)
-        assert code == 200 and len(tj["tiers"]) == 3 and len(tj["runs"]) == 2, "tests broken"
+        assert code == 200 and len(tj["tiers"]) == 3 and len(tj["runs"]) == 4, "tests broken"
         assert any(f["file"] == "dispatch.py" and f["tier"] == 1 for f in tj["files"]), "tier infer broken"
 
         code, disp = get("/api/dispatch")
         dj = json.loads(disp)
-        assert code == 200 and "build" in dj["routes"] and len(dj["runs"]) == 2, "dispatch broken"
+        assert code == 200 and "build" in dj["routes"] and len(dj["runs"]) == 4, "dispatch broken"
+        assert dj["backends"] and dj["backend_supported"] is False, "backend detection broken"
+
+        # Runs tab: table newest-first, framing matrix, decline log (all from runs.jsonl).
+        code, runs = get("/api/runs")
+        rj = json.loads(runs)
+        assert code == 200 and len(rj["runs"]) == 4, f"runs count: {len(rj['runs'])}"
+        assert rj["runs"][0]["task"] == "t4", "runs not newest-first"
+        mrow = next(m for m in rj["matrix"] if m["provider"] == "codex" and m["framing"] == "neutral")
+        assert mrow["build"] == 100.0 and mrow["n"] == 1, f"matrix build%: {mrow}"
+        mrow2 = next(m for m in rj["matrix"] if m["provider"] == "codex" and m["framing"] == "blunt")
+        assert mrow2["editorialize"] == 100.0, f"matrix edit%: {mrow2}"
+        assert len(rj["declines"]) == 2, f"decline log: {rj['declines']}"
+        assert {d["outcome"] for d in rj["declines"]} == {"decline", "editorialize"}, rj["declines"]
+        assert rj["declines"][0]["outcome"] == "editorialize", "declines not newest-first"
 
         code, stats = get("/api/stats")
         sj = json.loads(stats)
         assert code == 200 and sj["cloud"]["ok"] and sj["cloud"]["children"] == 5, "cloud stats broken"
         assert sj["local"]["ok"] and sj["local"]["tok_s"] == 12.5, "local stats broken"
-        assert sj["compare"]["cloud"]["runs"] == 2 and "gpt-5.6-luna" in sj["compare"]["cloud"]["models"], "compare broken"
+        assert sj["compare"]["cloud"]["runs"] == 4 and "gpt-5.6-luna" in sj["compare"]["cloud"]["models"], "compare broken"
 
         # check runner captures exit codes
         code, ok = post("/api/check", {"name": "ok"})
@@ -604,6 +853,45 @@ def self_test():
         # add validation
         code, err = post("/api/add", {"title": "", "route": "build", "brief": ""})
         assert code == 400, f"expected 400, got {code}"
+
+        # launch validation: unknown route / backend, non-JSON body
+        code, _ = post("/api/launch", {"route": "nope", "brief": "x", "backend": "t3"})
+        assert code == 400, f"bad route accepted: {code}"
+        code, _ = post("/api/launch", {"route": "build", "brief": "x", "backend": "evil"})
+        assert code == 400, f"bad backend accepted: {code}"
+        raw = urllib.request.Request(base + "/api/launch", data=b"{}",
+                                     headers={"Content-Type": "text/plain"}, method="POST")
+        try:
+            urllib.request.urlopen(raw, timeout=10)
+            raise AssertionError("non-JSON POST accepted")
+        except urllib.error.HTTPError as e:
+            assert e.code == 415, f"expected 415, got {e.code}"
+
+        # launch spawns the fake dispatch and streams its stdout live (proves `-u`); backend 'claude'
+        # is requested but dropped because the shim has no --backend.
+        code, launched = post("/api/launch", {"route": "build", "brief": "do it", "backend": "claude"})
+        assert code == 200 and launched.get("job"), f"launch failed: {launched}"
+        job, since, acc, st, saw_live = launched["job"], 0, [], {}, False
+        for _ in range(60):
+            code, raw = get(f"/api/launch/stream?job={job}&since={since}")
+            st = json.loads(raw)
+            acc += st["lines"]
+            since = st["next"]
+            if "a" in acc and not st["done"]:
+                saw_live = True
+            if st["done"]:
+                break
+            time.sleep(0.1)
+        assert saw_live, "dispatch stdout did not stream live (buffered?)"
+        assert st["done"] and st["exit"] == 0, f"job did not finish clean: {st}"
+        assert "b" in acc, "second line never arrived"
+        assert not any("--backend" in ln for ln in acc), "backend flag leaked when unsupported"
+
+        # missing runs.jsonl -> empty lists, not a crash (the GUI renders a hint instead)
+        (root / ".dispatch" / "runs.jsonl").unlink()
+        code, empty = get("/api/runs")
+        ej = json.loads(empty)
+        assert code == 200 and ej["runs"] == [] and ej["matrix"] == [] and ej["declines"] == [], "empty runs broken"
 
         srv.shutdown()
         stub.shutdown()
