@@ -4,12 +4,13 @@
   t3-setup-gui [--port N]        serve the dark single-page UI (default 127.0.0.1:8100; T3SETUP_GUI_BIND=0.0.0.0 for LAN/phone)
   t3-setup-gui --self-test       offline end-to-end check with fake bin/ shims, exit 0
 
-Six tabs (vanilla JS + fetch, no framework): Setup (what's installed, display only),
+Seven tabs (vanilla JS + fetch, no framework): Setup (what's installed, display only),
 Checks (run the repo's own --self-tests, one at a time), Tests (three-tier view + last
 results), Runs (live .dispatch/runs.jsonl: table + provider x framing matrix + decline log,
 polled every 5 s), Dispatch (launch-dispatch console with live stdout + queue + add-a-task
-form backed by `bin/loop add`), Stats (cloud `agent-workflow-stats --json` vs local Strata
-`/metrics`). Open in T3's Browser panel.
+form backed by `bin/loop add`, N parallel workers), Threads (t3 thread dashboard with
+per-thread Review/Audit/Parallelize + autonomous-until control), Stats (cloud
+`agent-workflow-stats --json` vs local Strata `/metrics`). Open in T3's Browser panel.
 
 Every subprocess has a timeout and is killed if it overruns. No secrets are read or returned.
 """
@@ -41,6 +42,10 @@ ROUTES = [
 
 # Dispatch backends the console offers; `t3` is the default. Hidden if bin/dispatch has no --backend.
 BACKENDS = ["t3", "claude", "codex", "agy"]
+
+# Per-thread actions the Threads tab offers: message sent via `t3 thread send`.
+THREAD_ACTIONS = ["Review", "Audit", "Parallelize"]
+AUTONOMOUS_UNTIL = "autonomous-until: {t}"  # sent with no end time to cancel
 
 # Known outcomes (workflow.py classify_outcome); the Runs view colour-codes these.
 OUTCOMES = ["build", "decline", "editorialize", "fail"]
@@ -262,6 +267,58 @@ def dispatch_state():
             "backends": BACKENDS, "backend_supported": backend_supported()}
 
 
+# ---- thread dashboard -----------------------------------------------------------
+
+def threads_state():
+    """`t3 thread list --json` (this project's threads, newest first), trimmed for the table."""
+    r = run_cmd(["t3", "thread", "list", "--json"], 30)
+    if r["exit"] != 0:
+        return {"error": (r["stderr"] or r["stdout"]).strip()[-300:] or f"exit {r['exit']}"}
+    try:
+        d = json.loads(r["stdout"])
+    except json.JSONDecodeError:
+        return {"error": "t3 thread list: bad json"}
+    ts = d.get("threads", d) if isinstance(d, dict) else d
+    out = []
+    for t in ts if isinstance(ts, list) else []:
+        if not isinstance(t, dict):
+            continue
+        out.append({"id": t.get("threadId", ""), "title": t.get("title", ""),
+                    "status": t.get("status", ""), "model": t.get("model", ""),
+                    "settled": t.get("settled"), "link": t.get("link", "")})
+    return {"threads": out[:100]}
+
+
+def thread_action(body):
+    """Send a message to a thread (Review/Audit/Parallelize presets or a custom message),
+    or set/cancel autonomous-until. Fire-and-forget: the thread queues it as its next turn."""
+    tid = (body.get("id") or "").strip()
+    action = (body.get("action") or "").strip()
+    if not tid:
+        return {"error": "thread id is required"}, 400
+    if action == "autonomous-until":
+        msg = AUTONOMOUS_UNTIL.format(t=(body.get("until") or "").strip()) or None
+    elif action in THREAD_ACTIONS:
+        msg = {
+            "Review": "Review this thread's work: the changes it made, what's left, and whether "
+                      "RESULT.md matches reality. Report findings; do not start new work.",
+            "Audit": "Audit this thread's work end to end: run its acceptance check, verify every "
+                     "claim in RESULT.md, list anything broken or overstated. Report findings only.",
+            "Parallelize": f"Break this thread's remaining work into {len(THREAD_ACTIONS)}+ parallel "
+                           "subagent slices where possible, and run them now. Report what each did.",
+        }[action]
+    elif action == "message":
+        msg = (body.get("message") or "").strip()
+    else:
+        return {"error": f"unknown action: {action}"}, 400
+    if not msg:
+        return {"error": "message or until is required"}, 400
+    r = run_cmd(["t3", "thread", "send", tid, msg], 60)
+    if r["exit"] != 0:
+        return {"error": (r["stderr"] or r["stdout"]).strip()[-300:] or f"exit {r['exit']}"}, 500
+    return {"ok": True, "action": action}, 200
+
+
 # ---- live dispatch console ----------------------------------------------------
 # A launch spawns `dispatch` in a daemon thread; its merged stdout/stderr is buffered per job
 # and the frontend polls /api/launch/stream. No shell, loopback only, inputs whitelisted.
@@ -426,7 +483,7 @@ class Handler(BaseHTTPRequestHandler):
         routes = {
             "/api/setup": setup_state, "/api/tests": tests_state,
             "/api/dispatch": dispatch_state, "/api/stats": stats_state,
-            "/api/runs": runs_state,
+            "/api/runs": runs_state, "/api/threads": threads_state,
         }
         if p in routes:
             return self._send(routes[p]())
@@ -451,6 +508,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(obj, code)
         if p == "/api/launch":
             obj, code = launch_dispatch(body)
+            return self._send(obj, code)
+        if p == "/api/thread":
+            obj, code = thread_action(body)
             return self._send(obj, code)
         self._send({"error": "not found"}, 404)
 
@@ -492,6 +552,7 @@ small{color:#8b8f9c}
 <button data-t="tests">Tests</button>
 <button data-t="runs">Runs</button>
 <button data-t="dispatch">Dispatch</button>
+<button data-t="threads">Threads</button>
 <button data-t="stats">Stats</button>
 </nav>
 
@@ -533,6 +594,18 @@ small{color:#8b8f9c}
 <div style="margin-top:8px"><button class="run" id="f-add">Queue task</button> <span id="f-msg"></span></div>
 </div>
 <h3>Last runs <button class="run" id="refresh-d">refresh</button></h3><div id="runs-tbl"></div>
+</section>
+
+<section id="threads">
+<h3>Threads <small id="th-note">t3 thread dashboard</small> <button class="run" id="th-refresh">refresh</button></h3>
+<div id="th-table">loading…</div>
+<div class="card" id="th-detail" style="display:none">
+<div class="row">
+<div><label>Message</label><input id="th-msg" placeholder="send a message…"></div>
+<div style="flex:0 0 auto"><label>Autonomous until</label><input id="th-until" placeholder="e.g. 2027-01-01 16:00"></div>
+</div>
+<div style="margin-top:8px"><button class="run" id="th-review">Review</button> <button class="run" id="th-audit">Audit</button> <button class="run" id="th-parallel">Parallelize</button> <button class="run" id="th-send">Send</button> <button class="run" id="th-autonomous">Autonomous-until</button> <button class="run" id="th-stop-auto">Cancel auto</button> <small id="th-msg-out"></small></div>
+</div>
 </section>
 
 <section id="stats">
@@ -581,6 +654,7 @@ async function load(tab){
     $('#queue-tbl').innerHTML=d.queue.length?table(['State','Att','Title','Route'],
       d.queue.map(q=>[esc(q.state),esc(q.attempts),esc(q.title),esc(q.route)])):'<small>queue empty</small>';
     $('#runs-tbl').innerHTML=runsTable(d.runs);}
+  if(tab==='threads')loadThreads();
   if(tab==='stats')loadStats();
 }
 
@@ -645,6 +719,39 @@ $('#f-add')?.addEventListener('click',async()=>{
   if(code===200){$('#f-title').value='';$('#f-brief').value='';load('dispatch');}
 });
 $('#refresh-d')?.addEventListener('click',()=>load('dispatch'));
+
+// ---- Threads tab ----------------------------------------------------------------
+let thSel=null;
+async function loadThreads(){
+  const d=await getj('/api/threads');
+  if(d.error){$('#th-table').innerHTML='<small class="missing">'+esc(d.error)+'</small>';return;}
+  const T=d.threads||[];
+  $('#th-note').textContent=T.length+' threads';
+  $('#th-table').innerHTML=T.length?'<table><tr>'+
+    ['Title','Status','Model','Settled','Actions'].map(c=>'<th>'+c+'</th>').join('')+'</tr>'+
+    T.map(t=>'<tr'+(thSel===t.id?' style="outline:1px solid #3b4a66"':'')+' data-id="'+esc(t.id)+'">'+
+      '<td>'+(t.link?'<a href="'+esc(t.link)+'" target="_blank" style="color:#9db4e8">'+esc(t.title||t.id)+'</a>':esc(t.title||t.id))+'</td>'+
+      '<td>'+esc(t.status)+'</td><td><small>'+esc(t.model)+'</small></td><td>'+(t.settled==null?'—':(t.settled?'yes':'no'))+'</td>'+
+      '<td><small>'+esc(t.id).slice(0,8)+'…</small></td></tr>').join('')+'</table>'
+    :'<small>no threads</small>';
+  $$('#th-table tr[data-id]').forEach(tr=>tr.onclick=()=>{thSel=tr.dataset.id;
+    $('#th-detail').style.display='';$('#th-msg-out').textContent=thSel.slice(0,8)+'…';loadThreads();});
+}
+async function thAct(action,extra){
+  if(!thSel){$('#th-msg-out').textContent='pick a thread first';return;}
+  const {code,data}=await postj('/api/thread',{id:thSel,action,...(extra||{})});
+  $('#th-msg-out').innerHTML=code===200?'<span class="ok">'+esc(action)+' sent</span>':'<span class="fail">'+esc(data.error||('exit '+code))+'</span>';
+}
+$('#th-refresh')?.addEventListener('click',loadThreads);
+$('#th-review')?.addEventListener('click',()=>thAct('Review'));
+$('#th-audit')?.addEventListener('click',()=>thAct('Audit'));
+$('#th-parallel')?.addEventListener('click',()=>thAct('Parallelize'));
+$('#th-send')?.addEventListener('click',()=>{const m=$('#th-msg').value.trim();
+  if(!m){$('#th-msg-out').textContent='message is empty';return;}
+  thAct('message',{message:m});$('#th-msg').value='';});
+$('#th-autonomous')?.addEventListener('click',()=>{const u=$('#th-until').value.trim();
+  thAct('autonomous-until',u?{until:u}:{until:''});});
+$('#th-stop-auto')?.addEventListener('click',()=>thAct('autonomous-until',{until:''}));
 
 $('#d-launch')?.addEventListener('click',async()=>{
   const btn=$('#d-launch');
