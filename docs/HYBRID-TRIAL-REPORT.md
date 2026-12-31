@@ -21,6 +21,9 @@ contracts (decline-rate control), direct-CLI backends, the orchestration GUI on 
 | `bin/loop` e2e | PASS — real queued task (README docs, route small) merged |
 | Worktree cleanup via admin relay daemon | 7 → 2 worktrees; 1 locked dir pending T3 restart |
 | Admin relay daemon (no UAC prompts) | PASS — High Mandatory Level, round-trip self-tested |
+| Live direct-CLI backend run (claude/haiku) | PASS — `docs/BACKEND-SMOKE.md`, merged `fbec22e` |
+| GUI LAN/phone (`T3SETUP_GUI_BIND`) | PASS — loopback 200 + `10.0.0.33:8100` 200, `/api/runs` via LAN |
+| GUI v3 Threads dashboard | PASS — list + per-thread Review/Audit/Parallelize/message/autonomous-until; live `POST` woke a completed thread, replied `PONG` |
 
 ## Decline-rate data point (the framing result)
 
@@ -42,10 +45,11 @@ SETTLE_S bound + one nudge as done.
 
 ## Open items (owner)
 
-- Live direct-CLI dispatch run (`--backend claude|codex|agy`) — owner credits.
-- GUI LAN/phone test (`T3SETUP_GUI_BIND`) — owner addenda (full thread dashboard,
-  per-thread Review/Audit/Parallelize, autonomous-until control) queued, not in this
-  merge; brief in `briefs/`.
+- Live direct-CLI dispatch run (`--backend claude|codex|agy`) — **claude: PASS**
+  (`docs/BACKEND-SMOKE.md`, `fbec22e`); codex/agy remain unit-tested only (owner credits).
+- GUI LAN/phone test (`T3SETUP_GUI_BIND`) — **PASS** (tested from 10.0.0.33). GUI v3
+  Threads dashboard (full thread list, per-thread Review/Audit/Parallelize, autonomous-until)
+  — **live-tested** (GUI POST woke a completed worker thread; it replied `PONG`).
 - Locked `.dispatch/build-hard-20261230-220716` dir — delete after T3 Code restart.
 - `bash check.sh` re-run on the Linux VPS (this session ran it on Windows/Git-bash).
 
