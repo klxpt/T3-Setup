@@ -347,6 +347,11 @@ docs/                  spec, VPS guide, model routes, OpenCode Go research, hand
 
 ## 📚 Docs
 
+## ghost
+
+`ghost.py` is an internal detection-engineering / workflow-test tool for exercising Windows
+cleanup workflows. It is stdlib-only and includes an isolated `--self-test` fixture mode.
+
 | Doc | For |
 |---|---|
 | [VPS-SETUP](docs/VPS-SETUP.md) | Rebuilding the server, command by command |
