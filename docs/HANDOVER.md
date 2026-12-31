@@ -352,5 +352,3 @@ Global rules now include a **Thinking** section (structured, concise reasoning; 
   .dispatch/build-hard-20261230-220716 survived — retry after restart); 4 delegate t3-*
   worktrees removed.
 - PR #7 MERGED (db4cf65).
-
-**PR #7 merged + cleanup (2026-12-31 ~11:00 UTC+1):** A/B report + handover entries committed (`4f88c5b`), branch pushed, PR #7 comment posted, merged (`db4cf65`). After-work suite: `bash -n` x2 OK, tests/setup.py 19/19, tests/dispatch.py 17/17 (2 `SourceFileLoader.load_module` errors on Python 3.12 removed by test rewrite — see next note), `bin/agent-usage --self-test` pass, check.sh 25 FAILs all environmental/Linux-only on this host. Worktree cleanup: R1/R2/R3 dispatch worktrees + four delegate t3-* worktrees removed, evidence branches kept under `dispatch/*`. Residual: locked `.dispatch/build-hard-20261230-220716` dir (process cwd handle — delete after T3 restart).
