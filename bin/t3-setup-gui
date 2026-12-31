@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """T3-Setup control panel: a tiny stdlib web server, same house style as strata-panel.
 
-  t3-setup-gui [--port N]        serve the dark single-page UI (default 127.0.0.1:8100; T3SETUP_GUI_BIND=0.0.0.0 for LAN/phone)
+  t3-setup-gui [--port N]        serve the dark single-page UI (default 127.0.0.1:8100; T3SETUP_GUI_BIND=0.0.0.0 lets the LAN/phone
+                                 view it, the controls stay loopback-only)
   t3-setup-gui --self-test       offline end-to-end check with fake bin/ shims, exit 0
 
 Seven tabs (vanilla JS + fetch, no framework): Setup (what's installed, display only),
 Checks (run the repo's own --self-tests, one at a time), Tests (three-tier view + last
 results), Runs (live .dispatch/runs.jsonl: table + provider x framing matrix + decline log,
-polled every 5 s), Dispatch (launch-dispatch console with live stdout + queue + add-a-task
+polled every 5 s; written by bin/loop and tests/workflow.py), Dispatch (launch-dispatch console with live stdout + queue + add-a-task
 form backed by `bin/loop add`, N parallel workers), Threads (t3 thread dashboard with
 per-thread Review/Audit/Parallelize + autonomous-until control), Stats (cloud
 `agent-workflow-stats --json` vs local Strata `/metrics`). Open in T3's Browser panel.
 
 Every subprocess has a timeout and is killed if it overruns. No secrets are read or returned.
 """
+import ipaddress
 import json
 import os
 import re
@@ -41,6 +43,10 @@ ROUTES = [
     "tests", "research", "visual", "small", "small-public", "docs",
 ]
 
+# Author-aware routes: agent-usage rejects them without --skip/--not, which the picker has no
+# fields for, so they are hidden rather than offered and always failing.
+AUTHOR_ROUTES = ("review", "second-review")
+
 # Dispatch backends the console offers; `t3` is the default. Hidden if bin/dispatch has no --backend.
 BACKENDS = ["t3", "claude", "codex", "agy"]
 
@@ -65,27 +71,35 @@ TIER_TABLE = [
 CHECK_LOCK = threading.Lock()
 
 
+HERE = Path(__file__).resolve().parent
+
+
 def find_repo_root():
-    """Git toplevel from this script's location, else the parent of bin/."""
-    here = Path(__file__).resolve().parent
-    try:
-        res = subprocess.run(
-            ["git", "rev-parse", "--show-toplevel"], cwd=str(here),
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
-        )
-        if res.returncode == 0 and res.stdout.strip():
-            return Path(res.stdout.strip()).resolve()
-    except OSError:
-        pass
-    return here.parent if here.name == "bin" else here
+    """(root, error). The cwd's git toplevel wins, so an installed copy launched from a checkout
+    works on that checkout; then this script's own checkout. Neither a repo: the parent of bin/
+    plus an error the GUI shows."""
+    for start in (Path.cwd(), HERE):
+        try:
+            res = subprocess.run(
+                ["git", "rev-parse", "--show-toplevel"], cwd=str(start),
+                capture_output=True, text=True, encoding="utf-8", errors="replace",
+            )
+            if res.returncode == 0 and res.stdout.strip():
+                return Path(res.stdout.strip()).resolve(), None
+        except OSError:
+            pass
+    return (HERE.parent if HERE.name == "bin" else HERE), (
+        f"not in a git checkout (cwd {Path.cwd()}): start t3-setup-gui from the repository to work on")
 
 
 # Mutable so --self-test can point everything at a temp repo + fake shims.
-REPO = find_repo_root()
+REPO, REPO_ERROR = find_repo_root()
 
 
 def bin_dir():
-    return REPO / "bin"
+    """The repo's own bin/ when it carries the tools, else the installed copies beside this script."""
+    b = REPO / "bin"
+    return b if (b / "dispatch").is_file() else HERE
 
 
 def checks_map():
@@ -96,7 +110,8 @@ def checks_map():
         "workflow --self-test": ([py, str(t / "workflow.py"), "--self-test"], 60),
         "tests/loop.py": ([py, str(t / "loop.py")], 60),
         "loop --self-test": ([py, str(bin_dir() / "loop"), "--self-test"], 60),
-        "workflow --tier 1": ([py, str(t / "workflow.py"), "--tier", "1"], 600),
+        # tests/workflow.py run_tier1 budgets: 1800s for tests/dispatch.py + 120s for each of the other 5.
+        "workflow --tier 1": ([py, str(t / "workflow.py"), "--tier", "1"], 2400),
     }
 
 
@@ -110,13 +125,10 @@ def run_cmd(argv, timeout, cwd=None, stdin_text=None):
         )
         return {"exit": res.returncode, "stdout": res.stdout, "stderr": res.stderr, "timed_out": False}
     except subprocess.TimeoutExpired as e:
-        out = e.stdout or ""
-        err = (e.stderr or "") + f"\n[killed after {timeout}s]"
-        if isinstance(out, bytes):
-            out = out.decode("utf-8", "replace")
-        if isinstance(err, bytes):
-            err = err.decode("utf-8", "replace")
-        return {"exit": None, "stdout": out, "stderr": err, "timed_out": True}
+        # The partial output of a timed-out child can be bytes even in text mode.
+        out, err = (x.decode("utf-8", "replace") if isinstance(x, bytes) else x or ""
+                    for x in (e.stdout, e.stderr))
+        return {"exit": None, "stdout": out, "stderr": err + f"\n[killed after {timeout}s]", "timed_out": True}
     except OSError as e:
         return {"exit": None, "stdout": "", "stderr": f"{argv[0]}: {e}", "timed_out": False}
 
@@ -141,8 +153,8 @@ def probe(url, timeout=1.5):
 # ---- endpoint builders --------------------------------------------------------
 
 def setup_state():
-    rows = []
-    t3 = run_cmd(["t3", "--version"], 10)
+    rows = [["repo", "missing" if REPO_ERROR else "ok", REPO_ERROR or str(REPO)]]
+    t3 = run_cmd(t3_argv() + ["--version"], 10)
     if t3["exit"] == 0:
         rows.append(["t3 CLI", "ok", (t3["stdout"] or t3["stderr"]).strip().splitlines()[0][:60] if (t3["stdout"] or t3["stderr"]).strip() else "installed"])
     else:
@@ -246,13 +258,11 @@ def route_names():
     try:
         text = src.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return list(ROUTES)
-    names = re.findall(r'^\s+"([a-z0-9-]+)":\s*\[\[', text, re.MULTILINE)
-    if not names:
-        return list(ROUTES)
+        text = ""
+    names = re.findall(r'^\s+"([a-z0-9-]+)":\s*\[\[', text, re.MULTILINE) or list(ROUTES)
     if "small-public" not in names:
         names.append("small-public")
-    return names
+    return [n for n in names if n not in AUTHOR_ROUTES]
 
 
 def backend_supported():
@@ -270,9 +280,13 @@ def dispatch_state():
 
 # ---- thread dashboard -----------------------------------------------------------
 
+def t3_argv():
+    return [shutil.which("t3") or "t3"]
+
+
 def threads_state():
     """`t3 thread list --json` (this project's threads, newest first), trimmed for the table."""
-    r = run_cmd([shutil.which("t3") or "t3", "thread", "list", "--json"], 30)
+    r = run_cmd(t3_argv() + ["thread", "list", "--json"], 30)
     if r["exit"] != 0:
         return {"error": (r["stderr"] or r["stdout"]).strip()[-300:] or f"exit {r['exit']}"}
     try:
@@ -297,6 +311,13 @@ def thread_action(body):
     action = (body.get("action") or "").strip()
     if not tid:
         return {"error": "thread id is required"}, 400
+    # On Windows t3 is a .cmd shim whose %* re-parses its arguments as shell syntax: the id must
+    # be a plain token that t3 itself listed, and the message never travels in argv.
+    known = threads_state()
+    if "error" in known:
+        return {"error": known["error"]}, 502
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", tid) or tid not in {t["id"] for t in known["threads"]}:
+        return {"error": "unknown thread id"}, 400
     if action == "autonomous-until":
         msg = AUTONOMOUS_UNTIL.format(t=(body.get("until") or "").strip()) or None
     elif action in THREAD_ACTIONS:
@@ -314,7 +335,9 @@ def thread_action(body):
         return {"error": f"unknown action: {action}"}, 400
     if not msg:
         return {"error": "message or until is required"}, 400
-    r = run_cmd([shutil.which("t3") or "t3", "thread", "send", tid, msg], 60)
+    # shortcut: needs a t3 CLI whose `thread send <id> -` reads stdin, an older one would send a
+    # literal "-"; check `t3 thread send --help` here if such a CLI has to be supported.
+    r = run_cmd(t3_argv() + ["thread", "send", tid, "-"], 60, stdin_text=msg)
     if r["exit"] != 0:
         return {"error": (r["stderr"] or r["stdout"]).strip()[-300:] or f"exit {r['exit']}"}, 500
     return {"ok": True, "action": action}, 200
@@ -324,8 +347,21 @@ def thread_action(body):
 # A launch spawns `dispatch` in a daemon thread; its merged stdout/stderr is buffered per job
 # and the frontend polls /api/launch/stream. No shell, loopback only, inputs whitelisted.
 JOBS = {}
-JOBS_LOCK = threading.Lock()
+JOBS_LOCK = threading.Lock()  # guards JOBS and every job's lines/base/done/exit
 _JOB_SEQ = [0]
+MAX_JOB_LINES = 2000  # per job; older output is dropped
+MAX_DONE_JOBS = 50
+
+
+def _job_update(job, line=None, **fields):
+    with JOBS_LOCK:
+        if line is not None:
+            job["lines"].append(line)
+            drop = len(job["lines"]) - MAX_JOB_LINES
+            if drop > 0:
+                del job["lines"][:drop]
+                job["base"] += drop  # how many lines were dropped, so `since` stays absolute
+        job.update(fields)
 
 
 def _run_job(job, argv, task):
@@ -336,8 +372,7 @@ def _run_job(job, argv, task):
                                 text=True, encoding="utf-8", errors="replace", bufsize=1,
                                 env={**os.environ, "PYTHONUNBUFFERED": "1"})
     except OSError as e:
-        job["lines"].append(f"[launch failed: {e}]")
-        job["done"] = True
+        _job_update(job, f"[launch failed: {e}]", done=True)
         return
     try:
         proc.stdin.write(task + "\n")
@@ -345,16 +380,17 @@ def _run_job(job, argv, task):
     except OSError:
         pass
     for line in proc.stdout:
-        job["lines"].append(line.rstrip("\n"))
+        _job_update(job, line.rstrip("\n"))
     proc.wait()
-    job["exit"] = proc.returncode
-    job["done"] = True
+    _job_update(job, exit=proc.returncode, done=True)
 
 
 def launch_dispatch(body):
     route = (body.get("route") or "").strip()
     task = (body.get("brief") or "").strip()
     backend = (body.get("backend") or "t3").strip()
+    if REPO_ERROR:
+        return {"error": REPO_ERROR}, 409
     if route not in route_names():
         return {"error": "unknown route"}, 400
     if backend not in BACKENDS:
@@ -367,18 +403,25 @@ def launch_dispatch(body):
     with JOBS_LOCK:
         _JOB_SEQ[0] += 1
         job_id = str(_JOB_SEQ[0])
-        job = {"lines": ["$ dispatch " + " ".join(argv[3:])], "done": False, "exit": None}
+        job = {"lines": ["$ dispatch " + " ".join(argv[3:])], "base": 0, "done": False, "exit": None}
         JOBS[job_id] = job
+        done = [k for k, j in JOBS.items() if j["done"]]
+        for k in done[:max(0, len(done) - MAX_DONE_JOBS)]:  # oldest finished jobs first
+            del JOBS[k]
     threading.Thread(target=_run_job, args=(job, argv, task), daemon=True).start()
     return {"job": job_id}, 200
 
 
 def stream_job(job_id, since):
-    job = JOBS.get(job_id)
-    if not job:
-        return {"error": "no such job"}, 404
-    lines = job["lines"][since:]  # list slice is atomic under the GIL; appends from the worker are safe
-    return {"lines": lines, "next": since + len(lines), "done": job["done"], "exit": job["exit"]}, 200
+    # One lock for lines and done: read apart, the final batch could land between the two reads
+    # and the client would stop polling without it.
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if not job:
+            return {"error": "no such job"}, 404
+        lines = job["lines"][max(0, since - job["base"]):]
+        return {"lines": lines, "next": job["base"] + len(job["lines"]),
+                "done": job["done"], "exit": job["exit"]}, 200
 
 
 def stats_state():
@@ -448,6 +491,8 @@ def add_task(body):
     framing = (body.get("framing") or "default").strip()
     if not title or not route or not brief:
         return {"error": "title, route and brief are required"}, 400
+    if REPO_ERROR:
+        return {"error": REPO_ERROR}, 409
     argv = [sys.executable, str(bin_dir() / "loop"), "add",
             "--title", title, "--route", route, "--framing", framing]
     r = run_cmd(argv, 30, stdin_text=brief + "\n")
@@ -457,6 +502,16 @@ def add_task(body):
 
 
 # ---- http ---------------------------------------------------------------------
+MAX_BODY = 1 << 20  # bytes of POST body read
+
+
+def is_loopback(host):
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return (getattr(ip, "ipv4_mapped", None) or ip).is_loopback
+
 
 class Handler(BaseHTTPRequestHandler):
     def _send(self, obj, code=200, ctype="application/json"):
@@ -492,15 +547,23 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         p = self.path.split("?", 1)[0]
+        # Every POST acts (sends to threads, launches workers, runs checks) and nothing is
+        # authenticated: with T3SETUP_GUI_BIND=0.0.0.0 the LAN can read, only this machine can act.
+        if not is_loopback(self.client_address[0]):
+            return self._send({"error": "controls only work from the machine running t3-setup-gui"}, 403)
         # Reject non-JSON POSTs: blocks a cross-origin form POST (which can't set this header
         # without a preflight) from the launch/add endpoints that spawn workers or queue tasks.
         if not (self.headers.get("Content-Type") or "").startswith("application/json"):
             return self._send({"error": "Content-Type must be application/json"}, 415)
         try:
             n = int(self.headers.get("Content-Length") or 0)
+            if not 0 <= n <= MAX_BODY:
+                return self._send({"error": "bad or too large request body"}, 413)
             body = json.loads(self.rfile.read(n).decode("utf-8")) if n else {}
-        except (ValueError, json.JSONDecodeError):
+        except ValueError:  # also JSONDecodeError and UnicodeDecodeError
             return self._send({"error": "bad request body"}, 400)
+        if not isinstance(body, dict) or not all(isinstance(v, str) for v in body.values()):
+            return self._send({"error": "body must be a JSON object of string fields"}, 400)
         if p == "/api/check":
             obj, code = run_check((body.get("name") or "").strip())
             return self._send(obj, code)
@@ -667,7 +730,7 @@ async function loadRuns(){
     ['task','provider','model','framing','outcome','acceptance','dur(s)','worktree'].map(c=>'<th>'+c+'</th>').join('')+'</tr>'+
     R.map(r=>'<tr><td>'+esc(r.task)+'</td><td>'+esc(r.provider)+'</td><td>'+esc(r.model)+'</td><td>'+esc(r.framing)+
       '</td><td>'+oc(r.outcome)+'</td><td>'+esc(r.acceptance)+'</td><td>'+esc(r.duration_s)+'</td><td><small>'+esc(r.worktree)+'</small></td></tr>').join('')+'</table>'
-    :'<small>no runs.jsonl yet — dispatch or the loop will create it</small>';
+    :'<small>no runs.jsonl yet — bin/loop run and tests/workflow.py record runs here; a standalone dispatch does not</small>';
   const M=d.matrix||[];
   $('#runs-matrix').innerHTML=M.length?table(['Provider','Framing','N','Build%','Decline%','Edit%','Fail%'],
     M.map(m=>[esc(m.provider),esc(m.framing),esc(m.n),esc(m.build),esc(m.decline),esc(m.editorialize),esc(m.fail)])):'<small>no runs to aggregate</small>';
@@ -802,6 +865,8 @@ load('setup');
 def serve(port=PORT, bind="127.0.0.1"):
     srv = ThreadingHTTPServer((bind, port), Handler)
     print(f"t3-setup-gui: http://{bind}:{port}/  (repo {REPO})")
+    if REPO_ERROR:
+        print(f"t3-setup-gui: {REPO_ERROR}", file=sys.stderr)
     srv.serve_forever()
 
 
@@ -810,7 +875,7 @@ def self_test():
     import os
     import tempfile
     import stat as _stat
-    global REPO, STRATA_URL, STRATA_FALLBACK, checks_map
+    global REPO, REPO_ERROR, STRATA_URL, STRATA_FALLBACK, checks_map, is_loopback, t3_argv
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         root = Path(tmp).resolve()
@@ -883,7 +948,19 @@ def self_test():
         threading.Thread(target=stub.serve_forever, daemon=True).start()
         stub_url = f"http://127.0.0.1:{stub.server_address[1]}"
 
-        REPO = root
+        # fake t3: lists one thread; `thread send` records its argv and stdin.
+        (root / "t3.py").write_text(
+            "import json,sys\n"
+            "from pathlib import Path\n"
+            "a=sys.argv[1:]\n"
+            "if a[:2]==['thread','list']: print(json.dumps({'threads':[{'threadId':'th-1','title':'T'}]}))\n"
+            "elif a[:2]==['thread','send']: Path(__file__).with_name('sent.json').write_text("
+            "json.dumps([a,sys.stdin.buffer.read().decode('utf-8')]),encoding='utf-8')\n"
+            "else: print('t3 fake')\n",
+            encoding="utf-8")
+        t3_argv = lambda: [sys.executable, str(root / "t3.py")]  # noqa: E731
+
+        REPO, REPO_ERROR = root, None
         STRATA_URL = stub_url
         STRATA_FALLBACK = stub_url
         checks_map = lambda: {  # noqa: E731 — inject trivial checks to test exit-code capture
@@ -924,6 +1001,7 @@ def self_test():
         dj = json.loads(disp)
         assert code == 200 and "build" in dj["routes"] and len(dj["runs"]) == 4, "dispatch broken"
         assert dj["backends"] and dj["backend_supported"] is False, "backend detection broken"
+        assert not set(AUTHOR_ROUTES) & set(dj["routes"]), "author-aware routes offered in the picker"
 
         # Runs tab: table newest-first, framing matrix, decline log (all from runs.jsonl).
         code, runs = get("/api/runs")
@@ -994,6 +1072,80 @@ def self_test():
         assert st["done"] and st["exit"] == 0, f"job did not finish clean: {st}"
         assert "b" in acc, "second line never arrived"
         assert not any("--backend" in ln for ln in acc), "backend flag leaked when unsupported"
+
+        # stream: a trimmed job keeps `since` absolute, and lines + done come from one snapshot
+        tj = {"lines": [], "base": 0, "done": False, "exit": None}
+        for i in range(MAX_JOB_LINES + 5):
+            _job_update(tj, str(i))
+        _job_update(tj, "last", exit=0, done=True)
+        JOBS["trim"] = tj
+        obj, _ = stream_job("trim", MAX_JOB_LINES)
+        assert len(tj["lines"]) == MAX_JOB_LINES and tj["base"] == 6, "job output not bounded"
+        assert obj["lines"][0] == str(MAX_JOB_LINES) and obj["lines"][-1] == "last" and obj["done"], obj
+        assert obj["next"] == MAX_JOB_LINES + 6 and stream_job("trim", obj["next"])[0]["lines"] == [], obj
+        assert stream_job("trim", 0)[0]["lines"][0] == "6", "since before the trim point broken"
+        with JOBS_LOCK:
+            JOBS.update({f"old{i}": dict(tj) for i in range(MAX_DONE_JOBS + 5)})
+        code, launched = post("/api/launch", {"route": "build", "brief": "x", "backend": "t3"})
+        assert code == 200 and "trim" not in JOBS and launched["job"] in JOBS, "old jobs not pruned"
+        assert sum(j["done"] for j in JOBS.values()) <= MAX_DONE_JOBS, "finished jobs not bounded"
+
+        # threads: the id must be one t3 listed; the message goes over stdin, never argv
+        nasty = 'a & b | "c" %PATH% ^ > x\nline two é'
+        code, sent = post("/api/thread", {"id": "th-1", "action": "message", "message": nasty})
+        assert code == 200 and sent.get("ok"), f"thread send failed: {sent}"
+        s_argv, s_stdin = json.loads((root / "sent.json").read_text(encoding="utf-8"))
+        assert s_argv == ["thread", "send", "th-1", "-"] and s_stdin.replace("\r\n", "\n") == nasty, (s_argv, s_stdin)
+        (root / "sent.json").unlink()
+        for bad_id in ("th-2", "th-1 & calc", "th-1\n"):
+            code, err = post("/api/thread", {"id": bad_id, "action": "message", "message": "x"})
+            assert (code == 400) == (bad_id.strip() != "th-1"), f"thread id {bad_id!r}: {code} {err}"
+        (root / "sent.json").unlink()  # "th-1\n" strips to the listed id and is sent
+        code, err = post("/api/thread", {"id": "th-2", "action": "Review"})
+        assert code == 400 and not (root / "sent.json").exists(), "unlisted thread id reached t3"
+
+        # body shape: non-object, non-string fields and oversized bodies are 4xx, not a 500
+        for bad in ({"id": 5, "action": "message", "message": "x"}, {"id": "th-1", "action": "message", "message": ["x"]},
+                    {"id": None, "action": "Review"}, [1], "x", 7):
+            code, err = post("/api/thread", bad)
+            assert code == 400 and "error" in err, f"bad body {bad!r} gave {code}"
+        code, _ = post("/api/check", {"name": 1})
+        assert code == 400, f"non-string check name gave {code}"
+        big = urllib.request.Request(base + "/api/add", data=b"{}", method="POST", headers={
+            "Content-Type": "application/json", "Content-Length": str(MAX_BODY + 1)})
+        try:  # refused on the declared length, before the body is read
+            urllib.request.urlopen(big, timeout=10)
+            raise AssertionError("oversized body accepted")
+        except urllib.error.HTTPError as e:
+            assert e.code == 413, f"oversized body gave {e.code}"
+
+        # controls are loopback-only (T3SETUP_GUI_BIND=0.0.0.0): a LAN client reads, never acts
+        assert is_loopback("127.0.0.1") and is_loopback("127.8.9.1") and is_loopback("::1")
+        assert is_loopback("::ffff:127.0.0.1"), "v4-mapped loopback rejected"
+        assert not any(is_loopback(h) for h in ("192.168.1.20", "10.0.0.1", "fe80::1", "::ffff:10.0.0.1", "", "x"))
+        real_loopback, is_loopback = is_loopback, lambda host: False
+        for path, obj in (("/api/thread", {"id": "th-1", "action": "Review"}), ("/api/check", {"name": "ok"}),
+                          ("/api/launch", {"route": "build", "brief": "x"}), ("/api/add", {"title": "t", "route": "build", "brief": "b"})):
+            code, err = post(path, obj)
+            assert code == 403 and "error" in err, f"non-loopback POST {path} gave {code}"
+        assert not (root / "sent.json").exists(), "non-loopback POST reached t3"
+        assert get("/api/runs")[0] == 200 and get("/")[0] == 200, "GET blocked for non-loopback"
+        is_loopback = real_loopback
+
+        # no git checkout: Setup names it and launch/queue refuse instead of working on a stray dir
+        REPO_ERROR = "not in a git checkout"
+        assert json.loads(get("/api/setup")[1])["rows"][0][:2] == ["repo", "missing"], "repo error not shown"
+        assert post("/api/launch", {"route": "build", "brief": "x"})[0] == 409, "launch without a repo"
+        assert post("/api/add", {"title": "t", "route": "build", "brief": "b"})[0] == 409, "queue without a repo"
+        REPO_ERROR = None
+        assert bin_dir() == root / "bin", "repo bin/ not preferred"
+        (root / "bin" / "dispatch").rename(root / "bin" / "dispatch.off")
+        assert bin_dir() == HERE, "no fallback to the installed tools"
+        (root / "bin" / "dispatch.off").rename(root / "bin" / "dispatch")
+
+        # timeout: partial bytes output is decoded, not concatenated with str
+        r = run_cmd([sys.executable, "-c", "import sys,time;sys.stderr.write('partial');sys.stderr.flush();time.sleep(30)"], 2)
+        assert r["timed_out"] and r["stderr"].endswith("[killed after 2s]") and isinstance(r["stdout"], str), r
 
         # missing runs.jsonl -> empty lists, not a crash (the GUI renders a hint instead)
         (root / ".dispatch" / "runs.jsonl").unlink()

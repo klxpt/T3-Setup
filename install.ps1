@@ -337,7 +337,7 @@ try {
     # Configure agent-usage and Task Scheduler watchdogs
     if (Test-Selected 'agent-usage') {
         Write-Say 'Configure agent-usage'
-        foreach ($scriptName in @('agent-usage', 'dispatch', 'agent-workflow-stats', 'mem-watchdog', 'strata-panel', 't3-setup-gui')) {
+        foreach ($scriptName in @('agent-usage', 'dispatch', 'loop', 'agent-workflow-stats', 'mem-watchdog', 'strata-panel', 't3-setup-gui')) {
             $src = Join-Path (Join-Path $Here 'bin') $scriptName
             $dst = Join-Path $BinDir $scriptName
             Copy-Item -LiteralPath $src -Destination $dst -Force
@@ -359,6 +359,8 @@ if %ERRORLEVEL%==0 (
         if ($LASTEXITCODE -ne 0) { throw 'agent-usage --self-test failed' }
         & (Join-Path $BinDir 'dispatch.cmd') --self-test
         if ($LASTEXITCODE -ne 0) { throw 'dispatch --self-test failed' }
+        & (Join-Path $BinDir 'loop.cmd') --self-test
+        if ($LASTEXITCODE -ne 0) { throw 'loop --self-test failed' }
         & (Join-Path $BinDir 'strata-panel.cmd') --self-test
         if ($LASTEXITCODE -ne 0) { throw 'strata-panel --self-test failed' }
         & (Join-Path $BinDir 't3-setup-gui.cmd') --self-test
