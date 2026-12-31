@@ -365,3 +365,5 @@ encryption is intentionally disabled.
 | [SPEC](docs/SPEC.md) Â· [HANDOVER](docs/HANDOVER.md) Â· [PROGRESS](docs/PROGRESS.md) | Scope, current state, decisions |
 | [RESTART](docs/RESTART.md) Â· [MEMORY](docs/MEMORY.md) | Restarting services; gotchas |
 | [LINUX-MODEL-REUSE](docs/LINUX-MODEL-REUSE.md) | Reuse the Strata model on CachyOS, no re-download |
+
+
