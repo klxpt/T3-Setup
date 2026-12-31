@@ -1,4 +1,5 @@
-﻿# RESULT
+# RESULT
 
-- codex smoke: docs/SMOKE-CODEX.md ("codex backend") - worktree removed.
-- agy smoke: docs/SMOKE-AGY.md - worktree removed.
+- Changed: created `docs/SMOKE-CODEX.md` with the single line `codex backend`.
+- Verify: run `Get-Content docs/SMOKE-CODEX.md` and confirm it outputs `codex backend`.
+- Open: none.
