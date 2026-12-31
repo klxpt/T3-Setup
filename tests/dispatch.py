@@ -167,6 +167,15 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("--me alice --skip codex", self.usage_argv())
         self.assertIn("--route review", self.usage_argv())
 
+    def test_framing_appended_to_task_md(self):
+        res = self.run_dispatch("--route", "build", "--file", str(self.task), "--framing", "Authorized security work.")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        task_md = (self.worktree / "TASK.md").read_text(encoding="utf-8")
+        self.assertIn("Build the widget.", task_md)
+        self.assertIn("Authorized security work.", task_md)
+        # framing sits after the task text, before the contract
+        self.assertLess(task_md.index("Build the widget."), task_md.index("Authorized security work."))
+
     def test_backend_claude_runs_cli_in_worktree(self):
         res = self.run_dispatch("--route", "build", "--backend", "claude", "--file", str(self.task))
         self.assertEqual(res.returncode, 0, res.stderr)
