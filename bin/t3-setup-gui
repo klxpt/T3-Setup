@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """T3-Setup control panel: a tiny stdlib web server, same house style as strata-panel.
 
-  t3-setup-gui [--port N]        serve the dark single-page UI (default 127.0.0.1:8100)
+  t3-setup-gui [--port N]        serve the dark single-page UI (default 127.0.0.1:8100; T3SETUP_GUI_BIND=0.0.0.0 for LAN/phone)
   t3-setup-gui --self-test       offline end-to-end check with fake bin/ shims, exit 0
 
 Six tabs (vanilla JS + fetch, no framework): Setup (what's installed, display only),
@@ -691,9 +691,9 @@ load('setup');
 """
 
 
-def serve(port=PORT):
-    srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"t3-setup-gui: http://127.0.0.1:{port}/  (repo {REPO})")
+def serve(port=PORT, bind="127.0.0.1"):
+    srv = ThreadingHTTPServer((bind, port), Handler)
+    print(f"t3-setup-gui: http://{bind}:{port}/  (repo {REPO})")
     srv.serve_forever()
 
 
@@ -922,4 +922,4 @@ if __name__ == "__main__":
         sys.exit(self_test())
     if "--port" in argv:
         PORT = int(argv[argv.index("--port") + 1])
-    serve(PORT)
+    serve(PORT, os.environ.get("T3SETUP_GUI_BIND", "127.0.0.1"))
