@@ -105,6 +105,9 @@ if selected agent-usage; then
   "$BIN/agent-usage" --self-test
   install -m 755 "$HERE/bin/dispatch" "$BIN/dispatch"
   "$BIN/dispatch" --self-test
+  # After dispatch: loop drives the dispatch beside it, and t3-setup-gui queues tasks through loop.
+  install -m 755 "$HERE/bin/loop" "$BIN/loop"
+  "$BIN/loop" --self-test
   install -m 755 "$HERE/bin/strata-panel" "$BIN/strata-panel"
   "$BIN/strata-panel" --self-test
   install -m 755 "$HERE/bin/t3-setup-gui" "$BIN/t3-setup-gui"

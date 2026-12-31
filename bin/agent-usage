@@ -16,7 +16,8 @@
                                they never return an author's provider or family, and fail when none is left;
                                reviews reject --me.
                                build: routine tier (Sonnet, Luna, Hydrogen); build-simple: GLM on
-                               OpenCode Go, Luna, Hydrogen; build-hard: Opus, Sol or Neon; build-hardest:
+                               OpenCode Go, Luna, Hydrogen; build-hard: Opus, Sol or Neon;
+                               gui: Fable 5.2 (long-horizon UI work); build-hardest:
                                Astra high (explicit only); plan and review: Sol high; review-hard: Astra or
                                Opus high (security/money reviews, no carbon); advisor: Sol;
                                advisor-hard: Neon, Sol or Opus (hard decisions only)
@@ -618,6 +619,9 @@ ROUTES = {
                   (X, "gpt-5.6-luna", {"reasoningEffort": "low"}), (G, "gemini-4-hydrogen", {"thought_level": "high"})]],
     "build-simple": [[(O, GLM, {}), (X, "gpt-5.6-luna", {"reasoningEffort": "medium"}),
                   (G, "gemini-4-hydrogen", {"thought_level": "medium"})], [(C, "claude-sonnet-5-5", {"effort": "medium"})]],
+    # GUI builds (owner, 2026-12-31): Fable 5.2 — long-horizon agentic UI work. No Opus tier: it shares
+    # Claude's usage pool, so it was only reachable when Fable itself was full (never a real fallback).
+    "gui":      [[(C, "claude-fable-5-2", {"effort": "high"})]],
 }
 ROUTE_STATE = os.path.expanduser("~/.cache/agent-usage/routes.json")
 REVIEWS, FAMILIES = ("review", "second-review"), ("claude", "gpt", "gemini", "other")
@@ -1594,6 +1598,7 @@ def self_test():
     assert models("plan") == {"gpt-6.2-sol"} and models("review") == {"gpt-6.2-sol"}
     assert route("review", {}, avoid="gpt")[2] in ("claude-opus-5-5", "gemini-4-carbon")
     assert route("review", {"codex": 1.0})[2] == "claude-opus-5-5"  # Codex full: an independent fallback
+    assert models("gui") == {"claude-fable-5-2"} and route("gui", {"claude": 1.0}) is None  # no unreachable Opus tier
     assert "gpt-6.3-astra" in models("debug") and "claude-fable-5-2" in models("spec")  # strongest deep tiers kept
     # --skip on other routes: known providers and instance aliases only, Antigravity's two pools apart
     assert skip_args({}) == set() and skip_args({"--skip": "claudeAgent"}) == {"claude"}

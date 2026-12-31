@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 # T3-Setup
 
@@ -13,33 +13,33 @@ a usage limit nears, and pick the best-fitting model for every helper.
 ![systemd](https://img.shields.io/badge/systemd-user%20services-30D475)
 ![Oracle Cloud](https://img.shields.io/badge/runs%20on-OCI%20Always%20Free-F80000?logo=oracle&logoColor=white)
 
-[Features](#-features) · [How it works](#-how-it-works) · [Install](#-install) ·
-[VPS setup](#%EF%B8%8F-vps-setup-in-7-steps) · [Commands](#-everyday-commands) · [Docs](#-docs)
+[Features](#-features) Â· [How it works](#-how-it-works) Â· [Install](#-install) Â·
+[VPS setup](#%EF%B8%8F-vps-setup-in-7-steps) Â· [Commands](#-everyday-commands) Â· [Docs](#-docs)
 
 </div>
 
 ---
 
-## ✨ Features
+## âś¨ Features
 
 | | Feature | What you get |
 |---|---|---|
-| 🔄 | **Handoffs between providers** | Near a usage limit, the agent commits, pushes, writes a continuation prompt and switches **the same T3 thread** to the next free provider. |
-| 🏊 | **One pool of Claude accounts** | [teamclaude](https://github.com/KarpelesLab/teamclaude) puts every Claude Max/Pro account behind one local proxy and moves on at 98 %; the Anthropic API credit comes last. |
-| 🧭 | **Task routing** | `agent-usage --route <task>` picks a fitting helper and takes turns across subscriptions. The `small-public` route can use free Pi/OpenRouter. |
-| 📨 | **Dispatch** | `dispatch --route <task>` sends one bounded task to a cloud worker in a throwaway worktree: the worker sees only TASK.md, never your full context, and writes back RESULT.md. |
-| 🔍 | **Independent code review** | A reviewer from a different provider and model family checks the integrated implementation. A PR can reuse a review of its exact revision. |
-| 🐕 | **Limit watchdog** | Every 2 min it finds threads that stopped on a usage limit nobody caught and moves them to the next free provider. |
-| 📜 | **One rulebook for every agent** | `agent-usage --install` writes the same global rules into each agent's rule file from one template. |
-| 🪶 | **Ponytail everywhere** | Every agent writes the smallest complete change, at level *full*. |
-| 🧩 | **Pick what you install** | Every component is optional; choosing companions together wires them up. Reruns keep your settings and logins. |
-| 🌍 | **Remote from anywhere** | T3 Connect tunnel: desktop, web or phone, no public port open. |
+| đź”„ | **Handoffs between providers** | Near a usage limit, the agent commits, pushes, writes a continuation prompt and switches **the same T3 thread** to the next free provider. |
+| đźŹŠ | **One pool of Claude accounts** | [teamclaude](https://github.com/KarpelesLab/teamclaude) puts every Claude Max/Pro account behind one local proxy and moves on at 98 %; the Anthropic API credit comes last. |
+| đź§­ | **Task routing** | `agent-usage --route <task>` picks a fitting helper and takes turns across subscriptions. The `small-public` route can use free Pi/OpenRouter. |
+| đź“¨ | **Dispatch** | `dispatch --route <task>` sends one bounded task to a cloud worker in a throwaway worktree: the worker sees only TASK.md, never your full context, and writes back RESULT.md. |
+| đź”Ť | **Independent code review** | A reviewer from a different provider and model family checks the integrated implementation. A PR can reuse a review of its exact revision. |
+| đź• | **Limit watchdog** | Every 2 min it finds threads that stopped on a usage limit nobody caught and moves them to the next free provider. |
+| đź“ś | **One rulebook for every agent** | `agent-usage --install` writes the same global rules into each agent's rule file from one template. |
+| đźŞ¶ | **Ponytail everywhere** | Every agent writes the smallest complete change, at level *full*. |
+| đź§© | **Pick what you install** | Every component is optional; choosing companions together wires them up. Reruns keep your settings and logins. |
+| đźŚŤ | **Remote from anywhere** | T3 Connect tunnel: desktop, web or phone, no public port open. |
 
-## 🧠 How it works
+## đź§  How it works
 
 <img src="docs/diagrams/architecture.svg" alt="How T3-Setup fits together" width="100%">
 
-### 🔄 The handoff rotation
+### đź”„ The handoff rotation
 
 At its handoff threshold, a main thread prefers the next provider below threshold. When all
 main providers reach their thresholds, the current provider uses its remaining allowance.
@@ -47,7 +47,7 @@ The watchdog continues on another subscription with allowance after a hard limit
 the subscriptions are exhausted does the thread use available Claude API credit, then OpenCode.
 Each handoff prefers eligible Claude Code, then Codex, then the remaining subscriptions in configured order.
 
-New main threads prefer **Claude Sonnet 5.5** at medium effort with Claude Code’s built-in
+New main threads prefer **Claude Sonnet 5.5** at medium effort with Claude Codeâ€™s built-in
 **Opus advisor**. The first fallback is **Codex GPT-5.6 Luna** at low effort and Standard speed.
 An explicit project or thread choice takes precedence. Sol remains available on scoped worker routes. Automatic
 routing excludes GPT-6 Luna from main threads and helpers. Agents keep the original task in scope
@@ -55,17 +55,17 @@ and check delegated work against its brief before calling it done. [Advisor work
 
 <img src="docs/diagrams/rotation.svg" alt="Handoff rotation between providers" width="100%">
 
-### 🤝 One handoff, step by step
+### đź¤ť One handoff, step by step
 
 <img src="docs/diagrams/handoff.svg" alt="One handoff, step by step" width="100%">
 
-### 🐕 The watchdogs
+### đź• The watchdogs
 
 <img src="docs/diagrams/watchdog-main.svg" alt="Main-thread limit watchdog" width="100%">
 
 <img src="docs/diagrams/watchdog-subagents.svg" alt="Subagent watchdog: the parent continues them" width="100%">
 
-### 🧭 Task routing
+### đź§­ Task routing
 
 <img src="docs/diagrams/routing.svg" alt="Task routing" width="100%">
 
@@ -86,12 +86,12 @@ For a small fix where implementation and testing need the same context, a Sonnet
 thread does both directly. It counts as an author when routing the independent review.
 GPT-5.6 Luna coordinates by default. For milestones, each coordinator assigns one verifiable
 outcome per worker and runs independent work in parallel. Use a cheap nested helper when
-its work can run alongside the worker’s or when conserving stronger-model allowance is worth
+its work can run alongside the workerâ€™s or when conserving stronger-model allowance is worth
 the delay. The original worker verifies the result and handles corrections.
 Use `agent-usage --route small-public` for small tasks whose inputs and workspace can be shared.
 Pi must be ready in T3. Private work uses the normal `small` route.
 
-### 📜 The shared rulebook
+### đź“ś The shared rulebook
 
 Written into every agent's rule file (`RULE` in `bin/agent-usage`):
 
@@ -107,13 +107,13 @@ Written into every agent's rule file (`RULE` in `bin/agent-usage`):
 | Handoff | `agent-usage --check` before each commit; switch the same thread when it says HANDOFF. |
 
 <details>
-<summary>🗺️ <b>The full setup map</b> (one picture of everything)</summary>
+<summary>đź—şď¸Ź <b>The full setup map</b> (one picture of everything)</summary>
 
 ![How the T3 Code setup works](docs/setup-map.png)
 
 </details>
 
-## 🚀 Install
+## đźš€ Install
 
 ```bash
 git clone https://github.com/klxpt/T3-Setup.git ~/Projects/T3-Setup
@@ -128,7 +128,7 @@ Install only what you want: `bash install.sh --no-login t3code codex serena pony
 |---|---|
 | `t3code` | T3 Code, its systemd user service and the provider PATH drop-in |
 | `teamclaude` | Claude account pool proxy, service and watchdog, `claude` alias |
-| `claude-default` · `claude-max` · `claude-pro` | The three Claude Code folders (`~/.claude*`): Opus 5.5 advisor (`advisorModel`), `Explore` subagent on Haiku |
+| `claude-default` Â· `claude-max` Â· `claude-pro` | The three Claude Code folders (`~/.claude*`): Opus 5.5 advisor (`advisorModel`), `Explore` subagent on Haiku |
 | `codex` | Codex with GPT-5.6 Luna, low effort and Standard speed as local defaults, plus the handoff hook |
 | `antigravity` | Antigravity (`agy`) and its plugin settings |
 | `opencode` | OpenCode 2.x (`--opencode-go` seeds the Go handoff model) |
@@ -137,14 +137,14 @@ Install only what you want: `bash install.sh --no-login t3code codex serena pony
 | `agent-usage` | Usage CLI, global rules, hooks and the limit watchdog timer |
 | `grok` | Grok Build, opt-in and off (needs a paid xAI plan) |
 
-## ☁️ VPS setup in 7 steps
+## âď¸Ź VPS setup in 7 steps
 
 <img src="docs/diagrams/vps-steps.svg" alt="VPS setup in 7 steps" width="100%">
 
 Full walkthrough with every command: [VPS-SETUP](docs/VPS-SETUP.md).
 
 <details>
-<summary><b>1 · Create an Oracle Cloud VM</b></summary>
+<summary><b>1 Â· Create an Oracle Cloud VM</b></summary>
 
 - Make a dedicated key: `ssh-keygen -t ed25519 -a 64 -f ~/.ssh/t3-vps`.
 - VCN with a public subnet; SSH (TCP 22) open **only to your IP `/32`**.
@@ -154,7 +154,7 @@ Full walkthrough with every command: [VPS-SETUP](docs/VPS-SETUP.md).
 </details>
 
 <details>
-<summary><b>2 · Create the development account</b></summary>
+<summary><b>2 Â· Create the development account</b></summary>
 
 ```bash
 sudo adduser dev && sudo usermod -aG sudo dev
@@ -169,7 +169,7 @@ Keep OCI's iptables rules; don't add UFW on top. No public app port is needed.
 </details>
 
 <details>
-<summary><b>3 · Prepare Ubuntu</b></summary>
+<summary><b>3 Â· Prepare Ubuntu</b></summary>
 
 - `apt upgrade`, `unattended-upgrades`, a 4 GiB swapfile if none.
 - Node.js 24 with `npm config set prefix ~/.npm-global`; `uv` for Serena.
@@ -178,14 +178,14 @@ Keep OCI's iptables rules; don't add UFW on top. No public app port is needed.
 </details>
 
 <details>
-<summary><b>4 · Install the components</b></summary>
+<summary><b>4 Â· Install the components</b></summary>
 
 `git clone` this repo, then `bash install.sh --no-login` (or a subset) and `. ~/.profile`.
 
 </details>
 
 <details>
-<summary><b>5 · Sign in to each provider</b></summary>
+<summary><b>5 Â· Sign in to each provider</b></summary>
 
 | Provider | Sign-in |
 |---|---|
@@ -194,12 +194,12 @@ Keep OCI's iptables rules; don't add UFW on top. No public app port is needed.
 | Codex | `codex login --device-auth`, then trust the hooks in `/hooks` |
 | Antigravity | `agy` (Google sign-in) |
 | OpenCode | `opencode auth login` (free models, or paste the OpenCode Go key) |
-| Context7 | Optional API key header in T3 **Settings → MCP servers** |
+| Context7 | Optional API key header in T3 **Settings â†’ MCP servers** |
 
 </details>
 
 <details>
-<summary><b>6 · Reach T3 Code remotely</b></summary>
+<summary><b>6 Â· Reach T3 Code remotely</b></summary>
 
 ```bash
 t3 up --connect --no-lan --headless
@@ -212,14 +212,14 @@ Open the printed URL, enter the code, then pick the machine in the desktop app,
 </details>
 
 <details>
-<summary><b>7 · Check the rebuild</b></summary>
+<summary><b>7 Â· Check the rebuild</b></summary>
 
 `bash check.sh` and `agent-usage`, then open a T3 thread with each provider and confirm it
 answers and sees its MCPs. Logins, threads and pairing never leave the original host.
 
 </details>
 
-## ⌨️ Everyday commands
+## âŚ¨ď¸Ź Everyday commands
 
 | Command | Does |
 |---|---|
@@ -231,8 +231,13 @@ answers and sees its MCPs. Logins, threads and pairing never leave the original 
 | `agent-usage --install` | Rewrite every agent's global rules from `RULE` |
 | `agent-usage --self-test` | Check the rotation and routing rules |
 | `dispatch --route <task> [--base REF] [--timeout SEC] [--dry-run] [task text]` | Run a bounded task on a routed worker in a throwaway worktree; collects RESULT.md. Options after `--` (e.g. `--me`, `--skip`) go to `agent-usage --route`. |
+| `dispatch --backend t3` | Default: the worker runs as a T3 thread; dispatch polls `t3 thread show` until it settles. |
+| `dispatch --backend claude` | Runs `claude -p --permission-mode bypassPermissions` in the worktree, contract on stdin; the process exit is the settle. |
+| `dispatch --backend codex` | Runs `codex exec --approve-for-me --add-dir <git dir> -C <worktree> -`, contract on stdin. |
+| `dispatch --backend agy` | Runs `agy --dangerously-skip-permissions -p <contract>` in the worktree. |
+| `bin/loop add/run/status` | Queue tasks for autonomous dispatch (queue + run records in `.dispatch/`); `loop add --title T --route R --file brief.md`, then `loop run --limit N`. |
 | `strata-panel [--port N] [--url URL]` | Glanceable Strata stats panel (state, tok/s, experts, VRAM, context reuse) served at `127.0.0.1:8099`; open it in T3's Browser panel. |
-| `t3-setup-gui [--port N]` | Control panel at `127.0.0.1:8100` — Setup/Checks/Tests/Dispatch/Stats tabs (display + run checks + queue tasks); open it in T3's Browser panel. |
+| `t3-setup-gui [--port N]` | Control panel at `127.0.0.1:8100` â€” Setup/Checks/Tests/Runs/Dispatch/Stats tabs (display + run checks + live runs.jsonl view + launch dispatch + queue tasks); open it in T3's Browser panel. It works on the git checkout it is started from. `T3SETUP_GUI_BIND=0.0.0.0` lets other devices view it; the controls (checks, launches, thread sends) answer only to the machine it runs on. |
 | `agent-workflow-stats` | Read T3's local history on demand and show how often main threads and workers delegated |
 | `teamclaude status` | Claude accounts, their limits and login dates |
 | `AGENT_USAGE_FORCE=codex agent-usage --check codex` | Test a handoff without a real limit (comma list; `api` = credit used up) |
@@ -244,7 +249,7 @@ The command reads that history locally. It adds no agent instructions, turn hook
 To keep a baseline, redirect `agent-workflow-stats --json` to a dated file outside the repository.
 The snapshot contains aggregate counts and measurements and can be compared with a later report.
 For example, `agent-workflow-stats --since 2026-12-01 --until 2026-12-08` selects main
-threads created December 1–7 UTC and includes their descendants observed up to the report time.
+threads created December 1â€“7 UTC and includes their descendants observed up to the report time.
 An older thread that resumed this week stays in its original cohort.
 
 Read each rate with its denominator. One main thread can launch several children, and one child
@@ -283,7 +288,7 @@ behind. Keep the scratch tree exclusive to the task. Linux checks a pathname and
 separate operations, so other processes running as your user must leave that tree alone during apply.
 Reports contain relative candidate names and reasons. Use `python3 -I tests/task_scratch.py` to test the pilot.
 
-## ➕ Adding a provider
+## âž• Adding a provider
 
 1. Install its CLI, sign in, add ponytail if it has plugins, and enable it in T3 Code.
 2. Add an entry to `~/.config/agent-usage/providers.json` and to `config/providers.json`:
@@ -311,27 +316,27 @@ Reports contain relative candidate names and reasons. Use `python3 -I tests/task
 | `last_resort` | After the API credit; hands back as soon as anything is free |
 | `deep_review` | Whoever takes over deep-reviews its work (for weaker models) |
 | `enabled` | `false` keeps it out of the rotation |
-| `owner_choice_model` · `model_lookup` | A model only for owner-chosen work; where the app records its model |
+| `owner_choice_model` Â· `model_lookup` | A model only for owner-chosen work; where the app records its model |
 
 </details>
 
-## 🗂️ Repository
+## đź—‚ď¸Ź Repository
 
 ```text
 bin/agent-usage        usage, handoffs, routing, watchdog and the global rule template
 bin/dispatch           bounded tasks to routed cloud workers in throwaway worktrees
 bin/strata-panel       glanceable Strata stats web panel (T3 Browser panel, port 8099)
-bin/t3-setup-gui       control panel: setup/checks/tests/dispatch/stats (T3 Browser panel, port 8100)
+bin/t3-setup-gui       control panel: setup/checks/tests/runs/dispatch/stats (T3 Browser panel, port 8100)
 config/                providers, T3 settings, Claude/Codex/Antigravity/OpenCode/teamclaude templates
 systemd/               teamclaude + watchdog, agent-usage watchdog timer, T3 unit and PATH drop-in
-install.sh · check.sh  installer (additive, rerunnable) and installed-component checks
+install.sh Â· check.sh  installer (additive, rerunnable) and installed-component checks
 tests/setup.py         config merge regression tests
 tests/dispatch.py      end-to-end dispatch tests (fake agent-usage/t3 shims, throwaway repo)
 tests/e2e.py           live dispatch acceptance tester (hello + decline probes, real dispatches)
 docs/                  spec, VPS guide, model routes, OpenCode Go research, handover notes
 ```
 
-## ⚠️ Good to know
+## âš ď¸Ź Good to know
 
 - If teamclaude stops, every Claude session stops with it; its watchdog restarts it within a minute.
 - Codex usage comes from its last session log, so it can lag after a quiet spell.
@@ -340,13 +345,25 @@ docs/                  spec, VPS guide, model routes, OpenCode Go research, hand
 - Antigravity has no hooks: it checks usage only before commits, as its rules say.
 - Credentials, accounts and sessions stay on each machine; nothing secret lives in this repo.
 
-## 📚 Docs
+## đź“š Docs
+
+## ghost
+
+`ghost.py` is an internal detection-engineering / workflow-test tool for exercising Windows
+cleanup workflows. It is stdlib-only and includes an isolated `--self-test` fixture mode.
+## locker
+
+`locker.py --self-test` is an internal detection-engineering / workflow-test tool. It runs a
+fully reversible locker workflow only against synthetic temporary fixtures; real target-directory
+encryption is intentionally disabled.
 
 | Doc | For |
 |---|---|
 | [VPS-SETUP](docs/VPS-SETUP.md) | Rebuilding the server, command by command |
 | [MODEL-ROUTES](docs/MODEL-ROUTES.md) | Which model does which task, and why |
 | [OPENCODE-GO](docs/OPENCODE-GO.md) | OpenCode Go models, limits and picks |
-| [SPEC](docs/SPEC.md) · [HANDOVER](docs/HANDOVER.md) · [PROGRESS](docs/PROGRESS.md) | Scope, current state, decisions |
-| [RESTART](docs/RESTART.md) · [MEMORY](docs/MEMORY.md) | Restarting services; gotchas |
+| [SPEC](docs/SPEC.md) Â· [HANDOVER](docs/HANDOVER.md) Â· [PROGRESS](docs/PROGRESS.md) | Scope, current state, decisions |
+| [RESTART](docs/RESTART.md) Â· [MEMORY](docs/MEMORY.md) | Restarting services; gotchas |
 | [LINUX-MODEL-REUSE](docs/LINUX-MODEL-REUSE.md) | Reuse the Strata model on CachyOS, no re-download |
+
+
