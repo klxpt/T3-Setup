@@ -371,3 +371,5 @@ live smoke (claude closed), Xiaomi unlock Rust CLI in a fresh session, OpenChamb
 **Backend smoke (2026-12-31 ~12:25):** codex and agy live via `bin/dispatch --backend codex` / `--backend agy` - both created their SMOKE-*.md, committed, wrote RESULT.md (exit 1 normal). Merged branches `dispatch/small-20261231-122331`/`-122330` (RESULT.md conflict resolved in merge `42a80ec`). All four backends (t3/claude/codex/agy) now proven live. Remaining: Xiaomi unlock session, OpenChamber port, VPS re-verify.
 
 **Backend smoke (2026-12-31 ~12:25):** codex + agy live via `bin/dispatch --backend codex` / `--backend agy`. Both created their SMOKE-*.md, committed, wrote RESULT.md (exit 1 normal). Merged branches `dispatch/small-20261231-122331` / `-122330` (RESULT.md conflict resolved, merge `42a80ec`). All four backends (t3/claude/codex/agy) now proven live. Remaining: Xiaomi unlock session, OpenChamber port, VPS re-verify.
+
+**Backend smoke, round 2 (2026-12-31 ~12:27):** codex (dispatch/small-20261231-122644) and agy (dispatch/small-20261231-122645, commit `f390ccb`) live smokes passed again; worktrees still on disk, branches kept as evidence. HANDOVER pushed.
