@@ -1,6 +1,14 @@
 # Handover
 
-Last updated: 2026-12-30 · Branch: t3/local-ai-cloud-orchestration · dispatch: bounded tasks to routed cloud workers
+Last updated: 2026-12-31 · Branch: dispatch/build-hard-20261231-072240 · dispatch `--backend`
+
+`dispatch --backend t3|claude|codex|agy` (default `t3`, unchanged behaviour and stdout):
+- `claude`, `codex`, `agy` run that CLI directly with cwd = the dispatch worktree instead of `t3 thread start`. Route pick, worktree add, gc, TASK.md, the HEAD-moved warning and the RESULT.md print are shared; the thread start and settle polling are skipped (the process exiting is the settle). `dispatch: thread <id>` becomes `dispatch: backend <name>`; `--timeout` kills the CLI and prints the usual `dispatch: timeout after Ns; ...` line. CLI output goes to stderr so stdout keeps its contract.
+- Why: direct CLI makes the harness question disappear for dispatched work, and the cwd is the worktree from the start, so it no longer depends on the contract's `cd` pin around T3's `worktreePath=null` bug.
+- Flags (checked against `--help` on 2026-12-31): claude `-p --permission-mode bypassPermissions` (prompt on stdin); codex-cli 0.177 has no `--full-auto`, so `exec --sandbox workspace-write --approve-for-me --add-dir <git common dir> -C <wt> -` (the add-dir lets a worktree commit into the main repo's `.git`); agy `--dangerously-skip-permissions -p <contract>`. claude/codex get the contract on stdin because their Windows `.cmd` shims cut a multi-line argument at its first newline.
+- Verified: `dispatch --self-test` (asserts each backend's command and the unchanged t3 command/dry-run line), `--dry-run` for all four, `tests/dispatch.py`, `tests/workflow.py --tier 1` 6/6. Live direct-CLI dispatches: not run yet (owner's credits; run after merge).
+
+Earlier: 2026-12-30 · Branch: t3/local-ai-cloud-orchestration · dispatch: bounded tasks to routed cloud workers
 
 Added `bin/dispatch` (stdlib Python, installed with the agent-usage part):
 - `dispatch --route <task> [task text] [--file F] [--base REF] [--timeout SEC] [--dry-run] [-- title opts]` — `agent-usage --route` picks the provider, dispatch creates a throwaway git worktree at `.dispatch/<task>` (branch `dispatch/<task>`), writes TASK.md there, starts a T3 thread pinned to that worktree with a short contract prompt (the worker's only context), polls `t3 thread show` until settled, then prints RESULT.md. Options after `--` pass through to `agent-usage --route` (`--me`, `--not`, `--skip`).

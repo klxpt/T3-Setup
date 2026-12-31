@@ -3,7 +3,7 @@
 
   dispatch --route <task> [--me <self>] [--not <families>] [--skip <providers>]
            [--file TASK.md | task text on stdin or as arguments]
-           [--title T] [--base REF] [--timeout SEC] [--dry-run]
+           [--title T] [--base REF] [--timeout SEC] [--backend t3|claude|codex|agy] [--dry-run]
 
   `agent-usage --route` picks the provider. Dispatch creates a throwaway git worktree
   (.dispatch/<task>, branch dispatch/<task>), writes TASK.md into it, and starts a T3
@@ -11,6 +11,8 @@
   is the worktree plus TASK.md: it sees only its slice, so constraints the owner wrote
   for the main thread never reach it, and a worker that would refuse the umbrella task
   only ever sees its own bounded one. When the thread settles, dispatch prints RESULT.md.
+  --backend claude|codex|agy runs that CLI directly in the worktree instead of a T3 thread;
+  the process exiting is the settle.
 
   dispatch --self-test    checks the parts that don't spawn anything
 
@@ -80,6 +82,42 @@ other context on purpose: this is your whole brief.
 """
 
 
+BACKENDS = ("t3", "claude", "codex", "agy")
+CONTRACT = "<contract>"  # placeholder in start_cmd() argv for the contract text
+
+
+def start_cmd(backend, pick, route, title, wt, gitdir=None):
+    """The command that starts the worker. The contract goes on stdin except for agy:
+    claude and codex are npm .cmd shims on Windows, and cmd.exe cuts a multi-line argument
+    at its first newline; agy is a real exe, so its prompt rides in argv (CONTRACT is
+    replaced by the contract text)."""
+    exe = lambda n: shutil.which(n) or n
+    if backend == "claude":
+        # -p with no prompt reads stdin; nobody is there to approve, and the worktree is throwaway.
+        return [exe("claude"), "-p", "--permission-mode", "bypassPermissions"]
+    if backend == "codex":
+        # codex-cli 0.177 has no --full-auto; --approve-for-me is its unattended mode (approvals
+        # auto-reviewed, workspace-write sandbox). --add-dir: a worktree commits into the main
+        # repo's git dir, outside the workspace. `-` reads the prompt from stdin.
+        return [exe("codex"), "exec", "--sandbox", "workspace-write", "--approve-for-me",
+                "--add-dir", gitdir, "-C", wt, "-"]
+    if backend == "agy":
+        # Flags before -p: Go's flag parser stops at the first non-flag argument.
+        return [exe("agy"), "--dangerously-skip-permissions", "-p", CONTRACT]
+    return [exe("t3"), "thread", "start", "--provider", pick["providerInstanceId"],
+            "--model", pick["model"], *[x for k, v in pick.get("options", {}).items() for x in ("--option", f"{k}={v}")],
+            "--title", f"Dispatch {route}: {title}", wt, "-"]
+
+
+
+def dry_line(route, branch, wt, base, backend, start):
+    pre = [*route, "&&", f"git worktree add -b {branch} {wt} {base or 'HEAD'}", "&&"]
+    if backend != "t3":
+        pre += ["cd", wt, "&&"]
+        start = start + ([] if CONTRACT in start else ["<", CONTRACT])
+    return " ".join(pre + start)
+
+
 def t3(*args, **kw):
     return subprocess.run([shutil.which("t3") or "t3", "thread", *args], capture_output=True, text=True, **kw)
 
@@ -112,12 +150,14 @@ def dispatch(args, task, passthrough):
     root = os.path.normpath(root)  # git prints forward slashes; keep one style in the contract
     stamp = unique_stamp(root)
     wt, branch = os.path.join(root, ".dispatch", f"{args.route}-{stamp}"), f"dispatch/{args.route}-{stamp}"
-    start = [shutil.which("t3") or "t3", "thread", "start", "--provider", pick["providerInstanceId"],
-             "--model", pick["model"], *[x for k, v in pick.get("options", {}).items() for x in ("--option", f"{k}={v}")],
-             "--title", f"Dispatch {args.route}: {title}", wt, "-"]
+    gitdir = None
+    if args.backend == "codex":
+        gitdir = os.path.normpath(subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                                                 capture_output=True, text=True, cwd=root, check=True).stdout.strip())
+    start = start_cmd(args.backend, pick, args.route, title, wt, gitdir)
     print(f"dispatch: {args.route} -> {pick['providerInstanceId']} / {pick['model']} in {wt} (branch {branch})")
     if args.dry_run:
-        print(" ".join([*route, "&&", f"git worktree add -b {branch} {wt} {args.base or 'HEAD'}", "&&"] + start))
+        print(dry_line(route, branch, wt, args.base, args.backend, start))
         return
     git = subprocess.run(["git", "worktree", "add", "-b", branch, wt, args.base or "HEAD"],
                          capture_output=True, text=True, cwd=root)
@@ -131,6 +171,34 @@ def dispatch(args, task, passthrough):
     with open(os.path.join(wt, "TASK.md"), "w", encoding="utf-8") as fh:
         framing = f"\n\n{args.framing.strip()}\n" if args.framing else ""
         fh.write(f"# Task: {title}\n\n{task}\n{framing}\n{contract(os.path.join(wt, 'TASK.md'))}")
+    if args.backend != "t3":
+        run_backend(args, start, contract(os.path.join(wt, "TASK.md")), wt)
+    else:
+        run_t3(args, start, wt)
+    finish(wt, branch, head0)
+
+
+def run_backend(args, start, text, wt):
+    """Direct CLI: the process exiting is the settle. Its output goes to stderr so stdout
+    keeps the `dispatch:` lines + RESULT.md contract. No pipes, so a timeout kill can't hang
+    on a grandchild holding one open."""
+    print(f"dispatch: backend {args.backend}")
+    sys.stdout.flush()
+    stdin = None if CONTRACT in start else text
+    cmd = [text if x == CONTRACT else x for x in start]
+    try:
+        # shortcut: on Windows the kill hits the .cmd shim, not its node child; use a job object if orphans pile up.
+        res = subprocess.run(cmd, input=stdin, stdin=subprocess.DEVNULL if stdin is None else None,
+                             stdout=sys.stderr, text=True, cwd=wt, timeout=args.timeout)
+        if res.returncode != 0:
+            print(f"dispatch: backend {args.backend} exited {res.returncode}")
+    except subprocess.TimeoutExpired:
+        print(f"dispatch: timeout after {args.timeout}s; backend {args.backend} killed")
+    except FileNotFoundError:
+        print(f"dispatch: backend {args.backend}: {start[0]} not found")
+
+
+def run_t3(args, start, wt):
     res = subprocess.run(start, input=contract(os.path.join(wt, "TASK.md")), capture_output=True, text=True, cwd=wt,
                          timeout=120)
     if res.returncode != 0:
@@ -152,6 +220,9 @@ def dispatch(args, task, passthrough):
     else:
         print(f"dispatch: timeout after {args.timeout}s; thread {tid} still running "
               f"(check with `t3 thread show {tid}`)")
+
+
+def finish(wt, branch, head0):
     result = os.path.join(wt, "RESULT.md")
     print(f"dispatch: worktree {wt} (branch {branch})")
     # The worker can ignore the cd in the contract and commit in the dispatcher's own
@@ -181,6 +252,20 @@ def self_test():
         assert stale_names(dd, keep=4) == []
         assert stale_names(dd, keep=3, newest="build-20260101-000000") == []  # newest pinned
         assert stale_names(os.path.join(d, "nope")) == []  # missing dir
+    pick, wt = {"providerInstanceId": "codex", "model": "m", "options": {"effort": "low"}}, os.path.normpath("/r/.dispatch/b-1")
+    name = lambda c: [os.path.splitext(os.path.basename(c[0]))[0].lower(), *c[1:]]  # which() may add a path/.CMD
+    t3cmd = start_cmd("t3", pick, "build", "T", wt)
+    assert name(t3cmd) == ["t3", "thread", "start", "--provider", "codex", "--model", "m", "--option", "effort=low",
+                           "--title", "Dispatch build: T", wt, "-"]  # pre-backend shape, unchanged
+    assert name(start_cmd("claude", pick, "build", "T", wt)) == ["claude", "-p", "--permission-mode", "bypassPermissions"]
+    assert name(start_cmd("codex", pick, "build", "T", wt, "/r/.git")) == [
+        "codex", "exec", "--sandbox", "workspace-write", "--approve-for-me", "--add-dir", "/r/.git", "-C", wt, "-"]
+    assert name(start_cmd("agy", pick, "build", "T", wt)) == ["agy", "--dangerously-skip-permissions", "-p", CONTRACT]
+    assert dry_line(["au"], "dispatch/b-1", wt, None, "t3", t3cmd) == " ".join(
+        ["au", "&&", f"git worktree add -b dispatch/b-1 {wt} HEAD", "&&", *t3cmd])  # old dry-run stdout
+    assert dry_line(["au"], "br", wt, "main", "codex", ["codex", "exec", "-"]).endswith(
+        f"git worktree add -b br {wt} main && cd {wt} && codex exec - < <contract>")
+    assert dry_line(["au"], "br", wt, None, "agy", ["agy", "-p", CONTRACT]).endswith(f"cd {wt} && agy -p <contract>")
     print("self-test passed")
 
 
@@ -193,6 +278,8 @@ if __name__ == "__main__":
     ap.add_argument("--base", help="worktree base ref (default HEAD)")
     ap.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the worker (default 3600)")
     ap.add_argument("--framing", help="extra framing text appended to TASK.md (bypass layer: how the brief asks)")
+    ap.add_argument("--backend", choices=BACKENDS, default="t3",
+                    help="t3 thread (default) or run the claude/codex/agy CLI directly in the worktree")
     ap.add_argument("--dry-run", action="store_true", help="print the commands")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("text", nargs="*", help="the task text")

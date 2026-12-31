@@ -231,6 +231,10 @@ answers and sees its MCPs. Logins, threads and pairing never leave the original 
 | `agent-usage --install` | Rewrite every agent's global rules from `RULE` |
 | `agent-usage --self-test` | Check the rotation and routing rules |
 | `dispatch --route <task> [--base REF] [--timeout SEC] [--dry-run] [task text]` | Run a bounded task on a routed worker in a throwaway worktree; collects RESULT.md. Options after `--` (e.g. `--me`, `--skip`) go to `agent-usage --route`. |
+| `dispatch --backend t3` | Default: the worker runs as a T3 thread; dispatch polls `t3 thread show` until it settles. |
+| `dispatch --backend claude` | Runs `claude -p --permission-mode bypassPermissions` in the worktree, contract on stdin; the process exit is the settle. |
+| `dispatch --backend codex` | Runs `codex exec --sandbox workspace-write --approve-for-me --add-dir <git dir> -C <worktree> -`, contract on stdin. |
+| `dispatch --backend agy` | Runs `agy --dangerously-skip-permissions -p <contract>` in the worktree. |
 | `strata-panel [--port N] [--url URL]` | Glanceable Strata stats panel (state, tok/s, experts, VRAM, context reuse) served at `127.0.0.1:8099`; open it in T3's Browser panel. |
 | `t3-setup-gui [--port N]` | Control panel at `127.0.0.1:8100` — Setup/Checks/Tests/Dispatch/Stats tabs (display + run checks + queue tasks); open it in T3's Browser panel. |
 | `agent-workflow-stats` | Read T3's local history on demand and show how often main threads and workers delegated |
