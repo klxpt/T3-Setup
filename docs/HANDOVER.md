@@ -1,6 +1,24 @@
 # Handover
 
-Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — GUI v3 Threads tab
+Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — away-mode audit + delegation round
+
+Away-mode self-check round 2026-12-31 (orchestrator + cloud workers):
+
+- Owner audit finding: too much local debugging, not enough cloud delegation. Response: the
+  two remaining work items went to `bin/dispatch` (claude backend for the fix, codex for the
+  review; the `review` route correctly demanded `--skip`/`--not` because claude/other authored
+  the branch).
+- `tests/setup.py` Windows fix (orchestrator, root-caused before delegating): the sanitized
+  subprocess env in `SetupTest.setUp` only carried `HOME`/`PATH`, but Windows `Path.home()`
+  → `expanduser()` reads `USERPROFILE`, not `HOME` → `RuntimeError: Could not determine home
+  directory` in every `run_setup` test. Fix: add `USERPROFILE: str(self.home)` (Unix ignores
+  it). Remaining after that: the `.cmd` hook-path assertion (test hardcoded the Unix
+  spelling) and `codex()` passing `HOME / ".codex"` (a WindowsPath) into `Path` mocked as
+  `PosixPath` → `NotImplementedError`; root-cause fix lives in `config/setup.py`. Worker:
+  dispatch "Fix Windows test failures".
+- Known-bad check: `python -I tests/setup.py` was 15 errors on Windows even from the main
+  checkout (verified against the main checkout and two old-commit worktrees) — pre-existing,
+  not a branch regression.
 
 GUI v3 addenda (2026-12-31, orchestrator, live-tested):
 
