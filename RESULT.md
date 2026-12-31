@@ -1,11 +1,5 @@
 # Result
 
-Updated the README command table with entries for `bin/loop add/run/status` and `bin/t3-setup-gui`, including their queue/autonomous-dispatch and port-8100 dashboard descriptions.
+Added `docs/BACKEND-SMOKE.md` (3 lines): what the direct-CLI backends are, verified live 2026-12-31, T3 route is default and backends bypass the T3 thread harness.
 
-Verify with:
-
-```powershell
-rg -n "bin/loop|bin/t3-setup-gui" README.md
-```
-
-Nothing remains open.
+Verify: `cat docs/BACKEND-SMOKE.md`. Nothing else touched; no checks run (docs-only). Open: none.
