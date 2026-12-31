@@ -367,3 +367,5 @@ completed/unsettled threads, flag settable only via GUI/API — cosmetic, droppe
 live smoke (claude closed), Xiaomi unlock Rust CLI in a fresh session, OpenChamber port.
 
 **Backend smokes (2026-12-31 ~12:25-12:30):** codex + agy live via `bin/dispatch --backend codex` / `--backend agy`, two rounds. Round 1: branches `dispatch/small-20261231-122331` / `-122330` (merged, RESULT.md conflict resolved). Round 2: `dispatch/small-20261231-122644` / `-122645` (agy commit `f390ccb`). Round 3: both reran clean, SMOKE-*.md + RESULT.md committed (exit 1 normal). All four backends (t3/claude/codex/agy) proven live. Remaining: Xiaomi unlock session, OpenChamber port, VPS re-verify.
+
+**Backend smokes, round 3 (2026-12-31 ~12:45):** codex + agy rerun clean - `dispatch/small-20261231-122939` (codex, `5c36efd`) and `-122941` (agy, `7415fee`) merged into the trial branch (RESULT.md conflict resolved, `70cb578`); worktrees removed, evidence branches kept. HANDOVER deduped (triplicate entries -> one). All four backends proven live. Next: Xiaomi unlock Rust CLI (fresh session), OpenChamber port, VPS re-verify.
