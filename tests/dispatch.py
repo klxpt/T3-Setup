@@ -15,11 +15,23 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import importlib.util
 from importlib.machinery import SourceFileLoader
 
 REPO = Path(__file__).resolve().parents[1]
 DISPATCH = REPO / "bin" / "dispatch"
+
+
+def _load_dispatch(name):
+    """bin/dispatch has no .py suffix, so it can't be `import`ed normally.
+    SourceFileLoader.load_module() was removed in newer Python; use exec_module instead."""
+    spec = importlib.util.spec_from_loader(name, SourceFileLoader(name, str(DISPATCH)))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 PICK = {"providerInstanceId": "fake", "model": "fake-model", "options": {"reasoningEffort": "low"}}
 # A finished run whose `settled` never flipped (the real-world case dispatch must survive).
@@ -251,7 +263,7 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("dispatch: worktree ", res.stdout)
 
     def test_reserve_collision_retries(self):
-        mod = SourceFileLoader("dispatch_mod", str(DISPATCH)).load_module()
+        mod = _load_dispatch("dispatch_mod")
         root = str(self.repo)
         now = 1_800_000_000
         s1, wt1 = mod.reserve(root, "build", now)
@@ -267,7 +279,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(s4, s1)
 
     def test_gc_keeps_unmarked_and_newest_per_route(self):
-        mod = SourceFileLoader("dispatch_mod2", str(DISPATCH)).load_module()
+        mod = _load_dispatch("dispatch_mod2")
         d = self.root / "gc"
         for n, marked in (("build-20260101-000000", True), ("build-20260102-000000", False),
                           ("build-20260103-000000", True), ("review-20260101-000000", True)):
@@ -280,6 +292,68 @@ class DispatchTest(unittest.TestCase):
         res = self.run_dispatch("--route", "build")
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("no task", res.stderr)
+
+    def fake_opencode(self, active_polls=1):
+        """Loopback OpenCode stand-in: records requests, writes RESULT.md into the session dir on prompt,
+        stays active for `active_polls` /active calls."""
+        calls, state = [], {"left": active_polls}
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                self.reply({"data": {"ses_1": {}} if state["left"] > 0 else {}})
+                state["left"] -= 1
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
+                calls.append((self.path, body, self.headers.get("Authorization")))
+                if self.path.endswith("/prompt"):
+                    Path(calls[0][1]["location"]["directory"], "RESULT.md").write_text("# Result: oc ok\n")
+                self.reply({"data": {"id": "ses_1"}} if self.path == "/api/session" else {})
+
+            def reply(self, obj):
+                raw = json.dumps(obj).encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.env = {**self.env, "OPENCODE_HOST": f"http://127.0.0.1:{srv.server_address[1]}", "OPENCODE_PASSWORD": "pw"}
+        return calls
+
+    def test_backend_opencode_session_prompt_wait_result(self):
+        calls = self.fake_opencode()
+        res = self.run_dispatch("--route", "build", "--backend", "opencode", "--file", str(self.task))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("dispatch: backend opencode", res.stdout)
+        self.assertIn("dispatch: session ses_1", res.stdout)
+        self.assertIn("# Result: oc ok", res.stdout)
+        self.assertEqual(self.t3_argv(), "")
+        self.assertEqual(calls[0][0], "/api/session")
+        self.assertEqual(os.path.normpath(calls[0][1]["location"]["directory"]), os.path.normpath(str(self.worktree)))
+        self.assertTrue(calls[0][2].startswith("Basic "))
+        self.assertEqual([c[0] for c in calls[1:3]], ["/api/session/ses_1/prompt", "/api/experimental/session/ses_1/wait"])
+        self.assertIn("RESULT.md", calls[1][1]["text"])
+        self.assertTrue(Path(str(self.worktree) + ".done").exists())
+
+    def test_backend_opencode_timeout_interrupts(self):
+        calls = self.fake_opencode(active_polls=10**6)
+        res = self.run_dispatch("--route", "build", "--backend", "opencode", "--timeout", "1", "--file", str(self.task))
+        self.assertEqual(res.returncode, 124)
+        self.assertIn("session ses_1 interrupted", res.stdout)
+        self.assertEqual(calls[-1][0], "/api/session/ses_1/interrupt")
+
+    def test_backend_opencode_unreachable(self):
+        self.env = {**self.env, "OPENCODE_HOST": "http://127.0.0.1:1"}
+        res = self.run_dispatch("--route", "build", "--backend", "opencode", "--file", str(self.task))
+        self.assertEqual(res.returncode, 127)
+        self.assertIn("unreachable", res.stdout)
 
     def test_missing_route_errors(self):
         res = self.run_dispatch("--file", str(self.task))

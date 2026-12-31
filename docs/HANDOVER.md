@@ -1,6 +1,31 @@
 ﻿# Handover
 
-Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — closeout: miunlock v0.1 + check.ps1 gate green
+Last updated: 2026-12-31 - Branch: t3/openchamber-port - PR #9 open (checks green), owner to merge
+
+- **Deep review of the OpenCode agent's commits (8ef4500, ac344bf):** docs-only; HANDOVER matched reality, nothing to fix.
+- **Port built (Claude Sonnet 5.5):** `bin/dispatch --backend opencode`, `bin/loop` `model_family()` keys, offline tests (dispatch 20/20, loop 8/8, tier 1 6/6, setup 19/19). Live run needs a local `opencode serve` (not run). Next: independent review (codex gpt-6.2-sol), PR, then tier-2/3 gate and VPS re-verify.
+- **Independent review (codex gpt-6.2-sol, 2026-12-31 20:33):** one High finding - `oc_call`'s `urlopen` would follow a 3xx redirect and replay the `Authorization: Basic` header (OpenCode password) cross-origin. Fixed (`bin/dispatch`): a dedicated opener with `HTTPRedirectHandler.redirect_request` returning `None` so any redirect surfaces as an `HTTPError` instead of being followed; `oc_call` now opens through it. Also fixed `tests/dispatch.py`'s `SourceFileLoader.load_module()` (removed on this Python) with a tiny `_load_dispatch()` helper using `importlib.util` - the 2 affected tests now pass. `tests/dispatch.py` 20/20, `tests/workflow.py --tier 1` 6/6, `agent-usage --self-test` green. Decision made while the owner was away: apply both fixes directly rather than ask (small, reviewer-confirmed/test-only, no API change) - recorded in PROGRESS.md. **PR #9 opened** (https://github.com/klxpt/T3-Setup/pull/9, base `main`). Next: owner merge, then tier-2/3 regression gate, VPS re-verify, stale-worktree prune.
+
+Earlier: 2026-12-31 20:20 - handoff to claude, port scoped
+
+- **20:15-20:20 hourly self-check:** tier 1 6/6 (ran twice), dispatch state clean (all
+  `.dispatch/*` marked `.done`, runs.jsonl unchanged), HANDOVER current.
+- **Handoff to claude (agent-usage --check opencode: HANDOFF):** OpenChamber port scoped from
+  the round-3 report — `opencode` backend for `bin/dispatch` (OpenCode HTTP API via
+  `OPENCODE_HOST`; §1.2), `bin/loop` unchanged but for `model_family()` keys (§1.3), tests +
+  PR. Continuation prompt: `docs/prompts/2026-12-31-openchamber-port.md`. Away mode on.
+
+Earlier: 2026-12-31 - PR #8 MERGED, next milestone: OpenChamber port
+
+
+**PR #8 MERGED (2026-12-31 19:09 UTC, owner):** `db81960` merge commit puts the whole
+`t3/opencode-hybrid-trial` branch into `main` (verified: `426c186` is an ancestor of
+`origin/main`). Worktree switched to a fresh `t3/openchamber-port` branch off `origin/main`
+for the next milestone. Milestones still open: OpenChamber port (Linux+Windows), tier-2/3
+regression gate (`tests/workflow.py`), VPS re-verify of Linux-only checks; optional prune of
+leftover `t3/*` delegate worktrees.
+
+Earlier: 2026-12-31 - Closeout: miunlock v0.1 + check.ps1 gate green
 
 Closeout session (2026-12-31, orchestrator + dispatched workers):
 
