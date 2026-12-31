@@ -1,6 +1,15 @@
 ﻿# Handover
 
-Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — closeout: miunlock v0.1 + check.ps1 gate green
+Last updated: 2026-12-31 - Branch: t3/openchamber-port - PR #8 MERGED, next milestone: OpenChamber port
+
+**PR #8 MERGED (2026-12-31 19:09 UTC, owner):** `db81960` merge commit puts the whole
+`t3/opencode-hybrid-trial` branch into `main` (verified: `426c186` is an ancestor of
+`origin/main`). Worktree switched to a fresh `t3/openchamber-port` branch off `origin/main`
+for the next milestone. Milestones still open: OpenChamber port (Linux+Windows), tier-2/3
+regression gate (`tests/workflow.py`), VPS re-verify of Linux-only checks; optional prune of
+leftover `t3/*` delegate worktrees.
+
+Earlier: 2026-12-31 - Closeout: miunlock v0.1 + check.ps1 gate green
 
 Closeout session (2026-12-31, orchestrator + dispatched workers):
 
