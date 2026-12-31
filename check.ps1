@@ -340,7 +340,9 @@ foreach ($dir in @('.claude', '.claude-max', '.claude-pro')) {
         try {
             $env:CLAUDE_CONFIG_DIR = Join-Path $HomeDir $dir
             $list = (& claude plugin list 2>$null) -join "`n"
-            $pluginCount = ([regex]::Matches($list, 'ponytail@')).Count
+            # Claude prints a "ponytail@synced ... not loaded" conflict warning that
+            # also contains ponytail@; count plugin lines, not warning text.
+            $pluginCount = @($list -split "`n" | Where-Object { $_ -match 'ponytail@' -and $_ -notmatch 'not loaded' }).Count
         }
         finally {
             if ($null -eq $prevClaudeCfg) {

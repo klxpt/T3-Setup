@@ -23,16 +23,22 @@ Owner directives distilled from every prompt this session. Deadline: 2027-01-01 
 - [x] PR #7 MERGED (`db4cf65`).
 - [x] Second end-to-end trial: dispatch on merged main, Claude backend, CHANGELOG smoke `e53077b`
       (branch `dispatch/small-20261231-115638`); task text is positional, not `--task`.
-- [ ] Settled-flag check on the 4 merged worker threads after T3 restart (expected false).
-- [ ] codex/agy backend live smoke (cheap).
+- [x] Settled-flag check on the 4 merged worker threads (done 2026-12-31): flag settable only
+      via GUI/API — cosmetic, dropped.
+- [x] codex/agy backend live smoke: three rounds, branches `-122330/-122331`, `-122644/-122645`,
+      `-122939/-122941` merged; all four backends (t3/claude/codex/agy) proven live.
 
-## Xiaomi bootloader unlock tool (next session, Rust)
+## Xiaomi bootloader unlock tool (next session, Rust) — BRIEF WRITTEN
 "Mi Community Bootloader Unlock tool" — Rust, terminal CLI. Owner's Redmi Note 14 Pro 5G.
-- Research FIRST: YouTube unlock tools, existing Python tools (source the API calls), official
-  Xiaomi unlock API flow, 72 h lock / community-app tier rules, quota reset at 00:00 Beijing.
-- Auto-capture session tokens/cookies from owner's logged-in browsers (as many as needed).
-- Fire the unlock application exactly at 00:00 Beijing (daily quota reset); retry logic; must work flawlessly.
-- New session, own repo. (cookie-grab/bh stealer work feeds straight into this.)
+- [x] Research done (2026-12-31): full API surface (state/apply/refresh/login), auth internals
+      (cookies, deviceId SHA1 formula, UA/headers), sniper internals (deep sleep, TCP-only RTT
+      probe, dual TLS prewarm, double-tap, NTP + HTTP-Date calibration, bias 60→180 ms),
+      scheduler, anti-ban rules, ahaUnlock verify (20036/72h, mobile-data bind).
+      Source: hyperos-bl-sniper (Python ref, read line by line), MiForge/MiCommunityTool docs.
+- [x] Brief: `docs/XIAOMI-BRIEF.md` (CLI surface, cookie capture w/ DPAPI+AES-GCM, all
+      endpoints + code tables, timing engine, crates, test plan, scope cuts).
+- [ ] Next session: `git init C:\Users\0klxpt0\Documents\Coding\Xiaomi-Unlock`, build per brief.
+      (cookie-grab/bh stealer work feeds straight into login capture.)
 
 ## After that
 - OpenChamber port (Linux + Windows).

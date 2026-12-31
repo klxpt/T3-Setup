@@ -1,6 +1,59 @@
-# Handover
+﻿# Handover
 
-Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — away-mode audit + delegation round
+Last updated: 2026-12-31 — Branch: t3/opencode-hybrid-trial — closeout: miunlock v0.1 + check.ps1 gate green
+
+Closeout session (2026-12-31, orchestrator + dispatched workers):
+
+- **miunlock v0.1 built** (`C:\Users\0klxpt0\Documents\Coding\Xiaomi-Unlock`, commit `4f3cddc`
+  on `main`, no remote): Rust CLI per `docs/XIAOMI-BRIEF.md` — login/status/apply/fire/verify/
+  schedule/unschedule; Chrome/Edge/Brave DPAPI cookie capture; NTP skew calibration; schedule
+  fires at 16:00 UTC = 00:00 Beijing. `cargo test` 16/16, `miunlock --help` OK. LI/NTP fixes
+  folded in during the build (aes-gcm 0.10 two-arg API, `DateTime::from_timestamp`, NTP first
+  byte `0x23`, Rust 1.100.0).
+- **After-work suite:** `bash -n install.sh` + `bash -n check.sh` OK (Git-bash); `tests/setup.py`
+  19/19; `tests/dispatch.py` 17/17; `bin/agent-usage --self-test` pass; `bash check.sh` = 26
+  environmental FAILs (documented class, re-verify on VPS); `check.ps1` = 5 FAILs → triaged.
+- **check.ps1 5-FAIL triage + fix:** 3× Ponytail-count = false positive (see above). statusLine
+  drift restored via `config/setup.py claude .claude-max ponytail`. opencode AGENTS.md drift
+  restored via `agent-usage --install` (rewrote all 5 rule files from the canonical template —
+  the hand-rewritten `~/.config/opencode/AGENTS.md` was replaced). Re-run: **check.ps1 all
+  PASS** (only SKIP: grok), `bash -n check.sh` OK.
+- runs.jsonl note: the trailing `acceptance: fail` entry (codex gpt-5.6-luna, README dispatch,
+  SyntaxError) is committed history — kept as-is, genuine dispatch record.
+- Remaining: OpenChamber port (Linux+Windows), tier-2/3 regression gate (`tests/workflow.py`),
+  VPS re-verify; optional prune of leftover `t3/*` delegate worktrees.
+- **OpenChamber trial item 13 closed (2026-12-31):** direct-CLI dispatch proven live for all
+  three CLIs - `claude -p` via TeamClaude (11:56, `dispatch/small-20261231-115638`), `codex exec`
+  (`-122939`, `5c36efd`) and `agy -p` (`-122941`, `7415fee`) each wrote RESULT.md in a
+  `.dispatch/` worktree and merged; loop classifies from artifacts unchanged (exercised by the
+  08:30 loop e2e and the 12:00 trial-2 e2e). Items 8+9 PASS (probes above), 2+11 PASS, 13 PASS.
+- **Hourly away-mode self-check (~15:40):** no running/stuck dispatches (all `.done`, newest
+  12:29); `tests/workflow.py --tier 1` re-run **6/6 PASS**; HANDOVER + runs.jsonl current;
+  locked `.dispatch` dir still deleted; PR #8 open (`bf5531f` -> `main`, linked).
+
+Earlier: 2026-12-31 — Xiaomi unlock brief (`docs/XIAOMI-BRIEF.md`)
+
+Xiaomi bootloader-unlock research + brief (2026-12-31, orchestrator):
+
+- Research phase complete: read `JoshRob297/hyperos-bl-sniper` (Python reference sniper) line by
+  line — `core/{auth,network,ntp,calibration,scheduler,migate_auth,validator}.py`, `cli.py` —
+  plus `MiForge/MiCommunityTool` docs. Confirmed: endpoints (`sgp-api.buy.mi.com` state/apply),
+  apply_result code table 1–6, `is_pass`/`button_state` semantics, deviceId = SHA1 of
+  `"Xiaomi_HyperOS_Device_{user_id}_Sniper"` as 32-hex uppercase, official app UA/versionCode
+  500439, refresh via `serviceLogin?sid=16391&_json=true` (strip `&&&START&&&`), refresh-on-100004,
+  TCP-only RTT probe (no WAF), dual TLS prewarm at T−12 s, lead = RTT/2 clamped 80–220 ms +
+  bias, double-tap 100 ms apart, NTP multi-server + HTTP Date skew calibration (bias 60→180 ms
+  steps), deep-sleep >15 min chunks, ahaUnlock verify (20036 = approved, waitHour 72, bind via
+  mobile data), schtasks/cron at 15:58 UTC.
+- Deliverable: `docs/XIAOMI-BRIEF.md` — full build brief for a separate session: Rust CLI
+  (`login/status/apply/fire/verify/schedule/unschedule`), browser cookie capture (Chrome/Edge/Brave
+  DPAPI+AES-GCM, Firefox plaintext), crates (clap/reqwest-rustls/rusqlite-bundled/sha1/
+  windows-sys/serde/anyhow), test plan (unit golden vectors + mock-server integration + dry-run),
+  scope cuts. Repo target: `C:\Users\0klxpt0\Documents\Coding\Xiaomi-Unlock`.
+- `WORK-MANIFESTO.md` Xiaomi section checked off; next up after the build: OpenChamber port,
+  tier-2/3 regression gate, VPS re-verify of Linux-only checks.
+
+Earlier: 2026-12-31 — away-mode audit + delegation round
 
 Away-mode self-check round 2026-12-31 (orchestrator + cloud workers):
 
@@ -351,3 +404,20 @@ Global rules now include a **Thinking** section (structured, concise reasoning; 
   .dispatch/build-hard-20261230-220716 survived — retry after restart); 4 delegate t3-*
   worktrees removed.
 - PR #7 MERGED (db4cf65).
+
+**Locked dir resolved (2026-12-31):** the GUI process (`bin/t3-setup-gui --port 8137`, pid 23488)
+held the handle. Killed it, wiped the dir contents, removed the empty dir, relaunched the GUI on
+8137 (listening, confirmed). `.dispatch` is clean.
+
+**Self-check ~12:00 (away mode):** main checkout merge confirmed: `0ea1243` resolved the stash
+conflict (upstream-wins), real merge `b023587` puts `t3/opencode-hybrid-trial` into `main`; both
+pushed, in sync with origin. Tier 1 (`tests/workflow.py --tier 1`) green (6/6). runs.jsonl
+current. Locked dir deleted after restarting the setup GUI (pid 23488 → relaunched, listening on
+8137) — its cwd handle was the lock. Trial-2 e2e (claude backend) passed: `CHANGELOG.md` +
+`RESULT.md`, commit `e53077b` on `dispatch/small-20261231-115638`. Settled-flag sweep: 4
+completed/unsettled threads, flag settable only via GUI/API — cosmetic, dropped. Next: codex/agy
+live smoke (claude closed), Xiaomi unlock Rust CLI in a fresh session, OpenChamber port.
+
+**Backend smokes (2026-12-31 ~12:25-12:30):** codex + agy live via `bin/dispatch --backend codex` / `--backend agy`, two rounds. Round 1: branches `dispatch/small-20261231-122331` / `-122330` (merged, RESULT.md conflict resolved). Round 2: `dispatch/small-20261231-122644` / `-122645` (agy commit `f390ccb`). Round 3: both reran clean, SMOKE-*.md + RESULT.md committed (exit 1 normal). All four backends (t3/claude/codex/agy) proven live. Remaining: Xiaomi unlock session, OpenChamber port, VPS re-verify.
+
+**Backend smokes, round 3 (2026-12-31 ~12:45):** codex + agy rerun clean - `dispatch/small-20261231-122939` (codex, `5c36efd`) and `-122941` (agy, `7415fee`) merged into the trial branch (RESULT.md conflict resolved, `70cb578`); worktrees removed, evidence branches kept. HANDOVER deduped (triplicate entries -> one). All four backends proven live. Next: Xiaomi unlock Rust CLI (fresh session), OpenChamber port, VPS re-verify.

@@ -104,7 +104,9 @@ for dir in .claude .claude-max .claude-pro; do
   fi
   if integration "ponytail-$part"; then
     list="$(CLAUDE_CONFIG_DIR="$HOME/$dir" claude plugin list </dev/null 2>/dev/null)"
-    check "~/$dir Ponytail installed once" test "$(grep -c 'ponytail@' <<< "$list")" = 1
+    # Claude prints a "ponytail@synced ... not loaded" conflict warning that also
+    # contains ponytail@; count plugin lines, not warning text.
+    check "~/$dir Ponytail installed once" test "$(grep 'ponytail@' <<< "$list" | grep -vc 'not loaded')" = 1
     if [ "$part" = claude-max ]; then
       check "~/$dir status line setting" grep -q ponytail-statusline.sh "$settings"
       check "~/$dir status line script" test -r "$HOME/$dir/ponytail-statusline.sh"
