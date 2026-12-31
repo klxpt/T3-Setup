@@ -352,3 +352,5 @@ Global rules now include a **Thinking** section (structured, concise reasoning; 
   .dispatch/build-hard-20261230-220716 survived — retry after restart); 4 delegate t3-*
   worktrees removed.
 - PR #7 MERGED (db4cf65).
+
+**Self-check 2026-12-31 ~12:00 (away mode):** Main checkout merge confirmed: `b023587` merges `t3/opencode-hybrid-trial` into main, both pushed; `main...origin/main` in sync. Tier 1 (`tests/workflow.py --tier 1`) green (6/6). Locked dir `.dispatch/build-hard-20261230-220716` deleted after restarting the setup GUI (pid 23488, relaunched, listening on 8137) - the lock was its cwd handle. Trial-2 e2e (claude backend) passed: `CHANGELOG.md` + `RESULT.md`, commit `e53077b` on `dispatch/small-20261231-115638`. Settled-flag sweep: 4 completed/unsettled threads, flag settable only via GUI/API - cosmetic, dropped. Next: codex/agy live smoke, then Xiaomi unlock Rust CLI in a fresh session.
