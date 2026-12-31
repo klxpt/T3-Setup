@@ -18,10 +18,20 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import importlib.util
 from importlib.machinery import SourceFileLoader
 
 REPO = Path(__file__).resolve().parents[1]
 DISPATCH = REPO / "bin" / "dispatch"
+
+
+def _load_dispatch(name):
+    """bin/dispatch has no .py suffix, so it can't be `import`ed normally.
+    SourceFileLoader.load_module() was removed in newer Python; use exec_module instead."""
+    spec = importlib.util.spec_from_loader(name, SourceFileLoader(name, str(DISPATCH)))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 PICK = {"providerInstanceId": "fake", "model": "fake-model", "options": {"reasoningEffort": "low"}}
 # A finished run whose `settled` never flipped (the real-world case dispatch must survive).
@@ -253,7 +263,7 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("dispatch: worktree ", res.stdout)
 
     def test_reserve_collision_retries(self):
-        mod = SourceFileLoader("dispatch_mod", str(DISPATCH)).load_module()
+        mod = _load_dispatch("dispatch_mod")
         root = str(self.repo)
         now = 1_800_000_000
         s1, wt1 = mod.reserve(root, "build", now)
@@ -269,7 +279,7 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(s4, s1)
 
     def test_gc_keeps_unmarked_and_newest_per_route(self):
-        mod = SourceFileLoader("dispatch_mod2", str(DISPATCH)).load_module()
+        mod = _load_dispatch("dispatch_mod2")
         d = self.root / "gc"
         for n, marked in (("build-20260101-000000", True), ("build-20260102-000000", False),
                           ("build-20260103-000000", True), ("review-20260101-000000", True)):
