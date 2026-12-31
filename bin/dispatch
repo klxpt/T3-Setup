@@ -20,7 +20,7 @@ The local caller keeps the full context; each worker gets one outcome, one accep
 check, and nothing else. Review the worktree when done, then merge or discard it
 (`git worktree remove .dispatch/<task> && git branch -D dispatch/<task>`).
 """
-import json, os, re, shutil, subprocess, sys, tempfile, time
+import json, os, re, shutil, signal, subprocess, sys, tempfile, time
 
 # RESULT.md echoes worker text; Windows consoles can be cp1250 and die on non-ASCII.
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -180,22 +180,40 @@ def dispatch(args, task, passthrough):
 
 def run_backend(args, start, text, wt):
     """Direct CLI: the process exiting is the settle. Its output goes to stderr so stdout
-    keeps the `dispatch:` lines + RESULT.md contract. No pipes, so a timeout kill can't hang
-    on a grandchild holding one open."""
+    keeps the `dispatch:` lines + RESULT.md contract."""
     print(f"dispatch: backend {args.backend}")
     sys.stdout.flush()
     stdin = None if CONTRACT in start else text
     cmd = [text if x == CONTRACT else x for x in start]
     try:
-        # shortcut: on Windows the kill hits the .cmd shim, not its node child; use a job object if orphans pile up.
-        res = subprocess.run(cmd, input=stdin, stdin=subprocess.DEVNULL if stdin is None else None,
-                             stdout=sys.stderr, text=True, cwd=wt, timeout=args.timeout)
-        if res.returncode != 0:
-            print(f"dispatch: backend {args.backend} exited {res.returncode}")
-    except subprocess.TimeoutExpired:
-        print(f"dispatch: timeout after {args.timeout}s; backend {args.backend} killed")
+        # utf-8: the contract has em dashes and the locale codepage would mangle them.
+        p = subprocess.Popen(cmd, stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
+                             stdout=sys.stderr, encoding="utf-8", cwd=wt, start_new_session=os.name != "nt")
     except FileNotFoundError:
         print(f"dispatch: backend {args.backend}: {start[0]} not found")
+        return
+    try:
+        p.communicate(stdin, timeout=args.timeout)
+        if p.returncode:
+            print(f"dispatch: backend {args.backend} exited {p.returncode}")
+    except subprocess.TimeoutExpired:
+        print(f"dispatch: timeout after {args.timeout}s; backend {args.backend} killed")
+    finally:
+        if p.poll() is None:
+            kill_tree(p)
+
+
+def kill_tree(p):
+    """Kill the CLI and its children: on Windows p is the .cmd shim, and a surviving node
+    child would keep committing and hold the caller's stderr pipe open."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+    else:
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    p.wait()
 
 
 def run_t3(args, start, wt):
