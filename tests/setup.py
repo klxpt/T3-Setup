@@ -26,6 +26,9 @@ class SetupTest(unittest.TestCase):
         self.env = {
             "HOME": str(self.home),
             "PATH": os.environ["PATH"],
+            # Windows expanduser() reads USERPROFILE, not HOME (Path.home() raises otherwise);
+            # Unix ignores it, so keeping it wins cross-platform.
+            "USERPROFILE": str(self.home),
         }
 
     def run_setup(self, *args):
@@ -60,7 +63,10 @@ class SetupTest(unittest.TestCase):
         hooks = config["hooks"]["PostToolUse"]
         self.assertEqual(len(hooks), 2)
         self.assertEqual(hooks[0], user_hook)
-        self.assertIn("agent-usage --hook claude", hooks[1]["hooks"][0]["command"])
+        # Windows writes the resolved absolute agent-usage(.cmd) path, Unix the bare name.
+        self.assertTrue(hooks[1]["hooks"][0]["command"].endswith(
+            ("agent-usage --hook claude", "agent-usage.cmd --hook claude")),
+            hooks[1]["hooks"][0]["command"])
 
     def test_pro_only_rotation_without_teamclaude(self):
         self.run_setup("providers", str(self.home / "rules.json"), "claude-pro", "agent-usage")

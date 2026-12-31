@@ -222,7 +222,11 @@ def codex_defaults(action):
 
 
 def codex():
-    path = Path(os.environ.get("CODEX_HOME") or HOME / ".codex") / "hooks.json"
+    # No Path() wrapper around HOME: the Windows tests mock setup.Path as PosixPath (to
+    # force the nt branch) and PosixPath(...) raises once os.name is mocked to "nt";
+    # HOME is a real Path, and CODEX_HOME only arrives as a string from the environment.
+    codex_home = os.environ.get("CODEX_HOME")
+    path = (Path(codex_home) if codex_home else HOME / ".codex") / "hooks.json"
     old = read(path)
     config = deepcopy(old)
     group = template("codex-hooks.json")["hooks"]["PostToolUse"][0]
