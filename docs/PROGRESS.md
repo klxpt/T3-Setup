@@ -9,6 +9,7 @@
 - [~] Add the /tmp cleaner and memory watchdog (hardened; awaiting independent re-review and reinstall).
 - [x] Add native Windows port (`install.ps1`, `check.ps1`, Task Scheduler, Python portability, `docs/WINDOWS-SETUP.md`; owner-verified 2026-12-14 with the later fixes: pythonw windowless tasks, OpenCode via npm, hook/regex fixes).
 - [x] Add `bin/dispatch`: bounded tasks to routed cloud workers in throwaway worktrees (built 2026-12-30; live refusal trial done — slicing beats persuasion; `tests/dispatch.py` covers the flow offline, `tests/e2e.py` live; plan: `docs/PLAN.md`).
+- [~] OpenChamber port: `bin/dispatch --backend opencode` + `bin/loop` `model_family()` keys built, reviewed (redirect/auth-header fix), all suites green, PR #9 open (2026-12-31). Not done: live run against a real `opencode serve`, tier-1 dry-run case.
 
 ## Decisions
 - 2026-12-14 · Build a full native Windows port with PowerShell 5.1+ (`install.ps1`, `check.ps1`, Task Scheduler) and stdlib Python portability; do not start T3 Code or watchdogs on Windows startup/logon, only run watchdogs while T3 Code is running (`--if-t3-running`) (owner, 2026-12-14).
