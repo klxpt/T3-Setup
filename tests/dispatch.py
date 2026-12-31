@@ -54,18 +54,33 @@ type "%DISPATCH_LOG%\\pick.json"
 USAGE_SH = '#!/bin/sh\necho "$*" >> "$DISPATCH_LOG/usage-argv.txt"\ncat "$DISPATCH_LOG/pick.json"\n'
 
 
+# Fake direct CLI (claude): saves stdin, writes RESULT.md; FAKE_CLI_HANG spawns a long-sleeping
+# child and waits on it, so a timeout must kill the whole tree (shim -> python -> python).
+FAKE_CLI_PY = """import os, subprocess, sys
+log = os.environ["DISPATCH_LOG"]
+open(os.path.join(log, "claude-stdin.txt"), "wb").write(sys.stdin.buffer.read())
+open(os.path.join(log, "claude-argv.txt"), "w").write(" ".join(sys.argv[1:]))
+if os.environ.get("FAKE_CLI_HANG"):
+    subprocess.run([sys.executable, "-c", "import time; time.sleep(120)"])
+open("RESULT.md", "w").write("# Result: cli ok\\n")
+"""
+
+
 def write_shims(bin_dir, log):
     bin_dir.mkdir(parents=True, exist_ok=True)
     log.mkdir(parents=True, exist_ok=True)
     (log / "pick.json").write_text(json.dumps(PICK))
     (log / "show.json").write_text(json.dumps(SETTLED_FALSE))
-    for name, script in (("t3", T3_SH), ("agent-usage", USAGE_SH)):
+    (log / "fake_cli.py").write_text(FAKE_CLI_PY, encoding="utf-8")
+    claude_sh = '#!/bin/sh\nexec "$DISPATCH_PY" "$DISPATCH_LOG/fake_cli.py" "$@"\n'
+    for name, script in (("t3", T3_SH), ("agent-usage", USAGE_SH), ("claude", claude_sh)):
         sh = bin_dir / name
         sh.write_text(script, encoding="utf-8")
         sh.chmod(sh.stat().st_mode | stat.S_IEXEC)
     if os.name == "nt":
         (bin_dir / "t3.cmd").write_text(T3_CMD, encoding="utf-8")
         (bin_dir / "agent-usage.cmd").write_text(USAGE_CMD, encoding="utf-8")
+        (bin_dir / "claude.cmd").write_text('@"%DISPATCH_PY%" "%DISPATCH_LOG%\\fake_cli.py" %*\n', encoding="utf-8")
 
 
 class DispatchTest(unittest.TestCase):
@@ -84,7 +99,7 @@ class DispatchTest(unittest.TestCase):
         self.task = self.root / "task.md"
         self.task.write_text("Build the widget.\n")
         self.env = {**os.environ, "PATH": f"{self.root / 'bin'}{os.pathsep}{os.environ['PATH']}",
-                    "DISPATCH_LOG": str(self.log), "DISPATCH_POLL_S": "0"}
+                    "DISPATCH_LOG": str(self.log), "DISPATCH_POLL_S": "0", "DISPATCH_PY": sys.executable}
 
     def run_dispatch(self, *args, **kw):
         return subprocess.run([sys.executable, str(DISPATCH), *args], cwd=self.repo,
@@ -149,6 +164,27 @@ class DispatchTest(unittest.TestCase):
         self.run_dispatch("--route", "review", "--file", str(self.task), "--", "--me", "alice", "--skip", "codex")
         self.assertIn("--me alice --skip codex", self.usage_argv())
         self.assertIn("--route review", self.usage_argv())
+
+    def test_backend_claude_runs_cli_in_worktree(self):
+        res = self.run_dispatch("--route", "build", "--backend", "claude", "--file", str(self.task))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("dispatch: backend claude", res.stdout)
+        self.assertNotIn("dispatch: thread", res.stdout)
+        self.assertEqual(self.t3_argv(), "")  # no T3 thread
+        self.assertIn("# Result: cli ok", res.stdout)  # RESULT.md written in the worktree cwd
+        contract = (self.log / "claude-stdin.txt").read_bytes().decode("utf-8")
+        self.assertIn(f'cd "{os.path.normpath(str(self.worktree))}"', contract)
+        self.assertIn("\u2014", contract)  # em dash survived stdin as utf-8
+        self.assertIn("-p --permission-mode bypassPermissions", (self.log / "claude-argv.txt").read_text())
+
+    def test_backend_timeout_kills_process_tree(self):
+        env = {**self.env, "FAKE_CLI_HANG": "1"}
+        res = subprocess.run([sys.executable, str(DISPATCH), "--route", "build", "--backend", "claude",
+                              "--timeout", "2", "--file", str(self.task)], cwd=self.repo, capture_output=True,
+                             text=True, env=env, stdin=subprocess.DEVNULL, timeout=60)  # a live grandchild would hang this
+        self.assertIn("dispatch: timeout after 2s; backend claude killed", res.stdout)
+        self.assertIn("dispatch: worktree ", res.stdout)  # finish section still runs
+        self.assertIn("dispatch: worker wrote no RESULT.md", res.stdout)
 
     def test_missing_task_errors(self):
         res = self.run_dispatch("--route", "build")
