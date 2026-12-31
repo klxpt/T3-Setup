@@ -260,3 +260,12 @@ double-tap → `std::thread` + channels is enough, no async runtime.
   is a later addition).
 - No multi-account.
 - No Android-side automation (no MiUnlockApp.apk path) — fastboot audit + manual `flashing unlock`.
+
+## 12. Deliverable definition of done
+
+- `cargo build --release` clean (no warnings), `cargo test` green on Windows.
+- README with: setup (login via captured cookies), usage per subcommand, anti-ban rules,
+  fastboot post-unlock steps.
+- `Xiaomi-Unlock` repo: `git init`, initial commit, README. GitHub remote optional (owner's call).
+- Smoke acceptance (owner, once): `login` (cookies found + decrypted + `status` shows
+  account name/quota), `fire --dry-run` prints the whole scheduled sequence.
