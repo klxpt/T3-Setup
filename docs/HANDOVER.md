@@ -1,6 +1,11 @@
 ﻿# Handover
 
-Last updated: 2026-12-31 20:20 - Branch: t3/openchamber-port - handoff to claude, port scoped
+Last updated: 2026-12-31 - Branch: t3/openchamber-port - opencode backend built, review + PR pending
+
+- **Deep review of the OpenCode agent's commits (8ef4500, ac344bf):** docs-only; HANDOVER matched reality, nothing to fix.
+- **Port built (Claude Sonnet 5.5):** `bin/dispatch --backend opencode`, `bin/loop` `model_family()` keys, offline tests (dispatch 20/20, loop 8/8, tier 1 6/6, setup 19/19). Live run needs a local `opencode serve` (not run). Next: independent review (codex gpt-6.2-sol), PR, then tier-2/3 gate and VPS re-verify.
+
+Earlier: 2026-12-31 20:20 - handoff to claude, port scoped
 
 - **20:15-20:20 hourly self-check:** tier 1 6/6 (ran twice), dispatch state clean (all
   `.dispatch/*` marked `.done`, runs.jsonl unchanged), HANDOVER current.

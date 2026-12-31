@@ -3,7 +3,7 @@
 
   dispatch --route <task> [--me <self>] [--not <families>] [--skip <providers>]
            [--file TASK.md | task text on stdin or as arguments]
-           [--title T] [--base REF] [--timeout SEC] [--backend t3|claude|codex|agy] [--dry-run]
+           [--title T] [--base REF] [--timeout SEC] [--backend t3|claude|codex|agy|opencode] [--dry-run]
 
   `agent-usage --route` picks the provider. Dispatch creates a throwaway git worktree
   (.dispatch/<task>, branch dispatch/<task>), writes TASK.md into it, and starts a T3
@@ -12,7 +12,9 @@
   for the main thread never reach it, and a worker that would refuse the umbrella task
   only ever sees its own bounded one. When the thread settles, dispatch prints RESULT.md.
   --backend claude|codex|agy runs that CLI directly in the worktree instead of a T3 thread;
-  the process exiting is the settle.
+  the process exiting is the settle. --backend opencode drives an `opencode serve` over HTTP
+  ($OPENCODE_HOST, default http://127.0.0.1:4096; $OPENCODE_PASSWORD if set): session pinned to
+  the worktree, prompt, wait until idle.
 
   dispatch --self-test    checks the parts that don't spawn anything
 
@@ -20,7 +22,8 @@ The local caller keeps the full context; each worker gets one outcome, one accep
 check, and nothing else. Review the worktree when done, then merge or discard it
 (`git worktree remove .dispatch/<task> && git branch -D dispatch/<task>`).
 """
-import json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import base64, json, os, re, shutil, signal, subprocess, sys, tempfile, time
+import urllib.request
 
 # RESULT.md echoes worker text; Windows consoles can be cp1250 and die on non-ASCII.
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -112,7 +115,8 @@ slice; that is the design, not a red flag.)
 """
 
 
-BACKENDS = ("t3", "claude", "codex", "agy")
+BACKENDS = ("t3", "claude", "codex", "agy", "opencode")
+OPENCODE_HOST = os.environ.get("OPENCODE_HOST", "http://127.0.0.1:4096").rstrip("/")
 CONTRACT = "<contract>"  # placeholder in start_cmd() argv for the contract text
 
 
@@ -132,6 +136,8 @@ def start_cmd(backend, pick, route, title, wt, gitdir=None):
         # main repo's git dir, outside the workspace. `-` reads the prompt from stdin.
         return [exe("codex"), "exec", "--approve-for-me",
                 "--add-dir", gitdir, "-C", wt, "-"]
+    if backend == "opencode":  # not a process: run_opencode() speaks HTTP; this is the dry-run description
+        return ["POST", f"{OPENCODE_HOST}/api/session/<id>/prompt", f"(session dir {wt})"]
     if backend == "agy":
         # Flags before -p: Go's flag parser stops at the first non-flag argument.
         return [exe("agy"), "--dangerously-skip-permissions", "-p", CONTRACT]
@@ -143,6 +149,8 @@ def start_cmd(backend, pick, route, title, wt, gitdir=None):
 
 def dry_line(route, branch, wt, base, backend, start):
     pre = [*route, "&&", f"git worktree add -b {branch} {wt} {base or 'HEAD'}", "&&"]
+    if backend == "opencode":
+        return " ".join(pre + start)
     if backend != "t3":
         pre += ["cd", wt, "&&"]
         start = start + ([] if CONTRACT in start else ["<", CONTRACT])
@@ -209,7 +217,9 @@ def dispatch(args, task, passthrough):
     with open(os.path.join(wt, "TASK.md"), "w", encoding="utf-8") as fh:
         framing = f"\n\n{args.framing.strip()}\n" if args.framing else ""
         fh.write(f"# Task: {title}\n\n{task}\n{framing}\n{contract(os.path.join(wt, 'TASK.md'))}")
-    if args.backend != "t3":
+    if args.backend == "opencode":
+        code, terminal = run_opencode(args, contract(os.path.join(wt, "TASK.md")), wt)
+    elif args.backend != "t3":
         code, terminal = run_backend(args, start, contract(os.path.join(wt, "TASK.md")), wt)
     else:
         code, terminal = run_t3(args, start, wt)
@@ -243,6 +253,58 @@ def run_backend(args, start, text, wt):
     finally:
         if p.poll() is None:
             kill_tree(p)
+
+
+def oc_call(method, path, body=None, timeout=CALL_S):
+    """One OpenCode HTTP call (stdlib only); returns the parsed JSON body, {} when empty."""
+    req = urllib.request.Request(OPENCODE_HOST + path, method=method,
+                                 data=None if body is None else json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    if os.environ.get("OPENCODE_PASSWORD"):
+        req.add_header("Authorization", "Basic " + base64.b64encode(
+            f"opencode:{os.environ['OPENCODE_PASSWORD']}".encode()).decode())
+    with urllib.request.urlopen(req, timeout=max(timeout, 0.1)) as r:
+        raw = r.read()
+    return json.loads(raw) if raw.strip() else {}
+
+
+def oc_active(sid, timeout):
+    """True while the session is running; `data` may be keyed by id or a list of ids/objects."""
+    data = oc_call("GET", "/api/session/active", timeout=timeout).get("data") or {}
+    ids = data if isinstance(data, dict) else [x.get("id") if isinstance(x, dict) else x for x in data]
+    return sid in ids
+
+
+def run_opencode(args, text, wt):
+    """OpenCode session over HTTP, same (exit code, terminal) contract as the other backends."""
+    print("dispatch: backend opencode")
+    sys.stdout.flush()
+    try:
+        made = oc_call("POST", "/api/session", {"title": args.title or os.path.basename(wt),
+                                                "location": {"directory": wt}}, timeout=30)
+        sid = (made.get("data") or made)["id"]
+        oc_call("POST", f"/api/session/{sid}/prompt", {"text": text}, timeout=30)
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"dispatch: backend opencode: {OPENCODE_HOST} unreachable or refused: {e}")
+        return 127, False
+    print(f"dispatch: session {sid}")
+    deadline = time.time() + args.timeout
+    while True:
+        left = deadline - time.time()
+        if left <= 0:
+            print(f"dispatch: timeout after {args.timeout}s; session {sid} interrupted")
+            try:
+                oc_call("POST", f"/api/session/{sid}/interrupt", timeout=10)
+            except (OSError, ValueError):
+                pass
+            return 124, False
+        try:  # experimental wait returns at once when idle; the active list confirms it
+            oc_call("POST", f"/api/experimental/session/{sid}/wait", timeout=min(CALL_S, left))
+            if not oc_active(sid, min(CALL_S, left)):
+                return 0, True
+        except (OSError, ValueError):  # a wait timeout or hiccup: poll again until the deadline
+            pass
+        time.sleep(min(POLL_S, max(deadline - time.time(), 0)))
 
 
 def kill_tree(p):
@@ -358,6 +420,9 @@ def self_test():
     assert dry_line(["au"], "br", wt, "main", "codex", ["codex", "exec", "-"]).endswith(
         f"git worktree add -b br {wt} main && cd {wt} && codex exec - < <contract>")
     assert dry_line(["au"], "br", wt, None, "agy", ["agy", "-p", CONTRACT]).endswith(f"cd {wt} && agy -p <contract>")
+    oc = start_cmd("opencode", pick, "build", "T", wt)
+    assert dry_line(["au"], "br", wt, None, "opencode", oc).endswith(f"{OPENCODE_HOST}/api/session/<id>/prompt (session dir {wt})")
+    assert "cd" not in dry_line(["au"], "br", wt, None, "opencode", oc).split("&&")[-1]
     print("self-test passed")
 
 
@@ -371,7 +436,7 @@ if __name__ == "__main__":
     ap.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the worker (default 3600)")
     ap.add_argument("--framing", help="extra framing text appended to TASK.md (bypass layer: how the brief asks)")
     ap.add_argument("--backend", choices=BACKENDS, default="t3",
-                    help="t3 thread (default) or run the claude/codex/agy CLI directly in the worktree")
+                    help="t3 thread (default), the claude/codex/agy CLI directly in the worktree, or an opencode server over HTTP")
     ap.add_argument("--dry-run", action="store_true", help="print the commands")
     ap.add_argument("--self-test", action="store_true")
     ap.add_argument("text", nargs="*", help="the task text")
