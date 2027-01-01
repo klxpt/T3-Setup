@@ -188,6 +188,27 @@ class DispatchTest(unittest.TestCase):
         # framing sits after the task text, before the contract
         self.assertLess(task_md.index("Build the widget."), task_md.index("Authorized security work."))
 
+    def test_framing_template_name_expands(self):
+        res = self.run_dispatch("--route", "build", "--file", str(self.task), "--framing", "review")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        task_md = (self.worktree / "TASK.md").read_text(encoding="utf-8")
+        self.assertIn("Findings-first", task_md)
+        self.assertNotIn("review\n", task_md)  # the name itself never lands in TASK.md, only its text
+
+    def test_framing_unknown_name_passes_through(self):
+        res = self.run_dispatch("--route", "build", "--file", str(self.task), "--framing", "some-unlisted-tag")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        task_md = (self.worktree / "TASK.md").read_text(encoding="utf-8")
+        self.assertIn("some-unlisted-tag", task_md)
+
+    def test_no_framing_flag_appends_nothing(self):
+        res = self.run_dispatch("--route", "build", "--file", str(self.task))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        task_md = (self.worktree / "TASK.md").read_text(encoding="utf-8")
+        mod = _load_dispatch("dispatch_mod3")
+        for text in mod.FRAMINGS.values():
+            self.assertNotIn(text, task_md)
+
     def test_backend_claude_runs_cli_in_worktree(self):
         res = self.run_dispatch("--route", "build", "--backend", "claude", "--file", str(self.task))
         self.assertEqual(res.returncode, 0, res.stderr)

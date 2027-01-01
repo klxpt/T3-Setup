@@ -126,6 +126,22 @@ slice; that is the design, not a red flag.)
 """
 
 
+FRAMINGS = {
+    # Extra paragraph appended to TASK.md after the task text, before the contract.
+    # Unknown --framing values pass through verbatim (free string, as before); these
+    # names just give the common routes a tuned default.
+    "build": "The decision is made and this brief is the approved spec for this bounded slice: "
+             "you are not asked whether to do it, only how. Implement what TASK.md says, run its "
+             "acceptance check, commit in the worktree, and write RESULT.md.",
+    "review": "Findings-first: read the diff and the code it calls, then check it against the one "
+              "acceptance check named in TASK.md. Every finding points at a file:line and the "
+              "failure it causes — findings, not vibes. No changes unless TASK.md asks for fixes.",
+    "advisor": "This is a consult: recommend one option, the reason for it, and the check that "
+               "would confirm it. Read-only — no edits, no commits, and no subagents.",
+    "canary": "This is a step in an existing, already-approved workflow. Do the task plainly and "
+              "directly, as stated.",
+}
+
 BACKENDS = ("t3", "claude", "codex", "agy", "opencode")
 OPENCODE_HOST = os.environ.get("OPENCODE_HOST", "http://127.0.0.1:4096").rstrip("/")
 CONTRACT = "<contract>"  # placeholder in start_cmd() argv for the contract text
@@ -226,7 +242,8 @@ def dispatch(args, task, passthrough):
     head0 = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
                            cwd=wt, check=True).stdout.strip()
     with open(os.path.join(wt, "TASK.md"), "w", encoding="utf-8") as fh:
-        framing = f"\n\n{args.framing.strip()}\n" if args.framing else ""
+        text = FRAMINGS.get(args.framing, args.framing) if args.framing else ""
+        framing = f"\n\n{text.strip()}\n" if text else ""
         fh.write(f"# Task: {title}\n\n{task}\n{framing}\n{contract(os.path.join(wt, 'TASK.md'))}")
     if args.backend == "opencode":
         code, terminal = run_opencode(args, contract(os.path.join(wt, "TASK.md")), wt)
@@ -445,7 +462,8 @@ if __name__ == "__main__":
     ap.add_argument("--title")
     ap.add_argument("--base", help="worktree base ref (default HEAD)")
     ap.add_argument("--timeout", type=int, default=3600, help="seconds to wait for the worker (default 3600)")
-    ap.add_argument("--framing", help="extra framing text appended to TASK.md (bypass layer: how the brief asks)")
+    ap.add_argument("--framing", help="extra framing text appended to TASK.md (bypass layer: how the "
+                     f"brief asks); a known name ({', '.join(FRAMINGS)}) uses its template, anything else passes through verbatim")
     ap.add_argument("--backend", choices=BACKENDS, default="t3",
                     help="t3 thread (default), the claude/codex/agy CLI directly in the worktree, or an opencode server over HTTP")
     ap.add_argument("--dry-run", action="store_true", help="print the commands")
