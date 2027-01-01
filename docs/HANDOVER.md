@@ -1,6 +1,8 @@
 ﻿# Handover
 
-Last updated: 2027-01-01 12:25 - Branch: t3/framing-templates - **PR #12 OPEN** (framing templates, review PASS, awaiting owner merge) - PR #11 OPEN (migate bridge login + wake-lock closeout) - PR #10 previously merged (`c65bca0`)
+Last updated: 2027-01-01 13:25 - Branch: t3/framing-templates - **PR #12 OPEN** (framing templates, review PASS, awaiting owner merge) - PR #11 OPEN (migate bridge login + wake-lock closeout) - PR #10 previously merged (`c65bca0`)
+
+- **Hourly self-check 2027-01-01 13:25:** idle state — tree clean at `8c8457f` on `t3/framing-templates` in sync with origin, no dispatch workers or processes, `.dispatch` unchanged since the settled `rat-lab-blunt` pass (20:36 UTC 2026-12-31), tier 1 6/6. Shell activity log shows only self-check commands this hour; parallel session idle. PR #12 still open (~3 h old), PR #11 still open (~10.5 h old).
 
 - **Hourly self-check 2027-01-01 12:25:** idle state — tree clean at `065835a` on `t3/framing-templates` in sync with origin, no dispatch workers or processes, `.dispatch` unchanged since the settled `rat-lab-blunt` pass (20:36 UTC 2026-12-31), tier 1 6/6. Shell activity log shows only self-check commands this hour; parallel session idle. PR #12 still open (~2 h old), PR #11 still open (~9.5 h old).
 
