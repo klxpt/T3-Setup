@@ -1,6 +1,8 @@
 ﻿# Handover
 
-Last updated: 2027-01-01 11:25 - Branch: t3/framing-templates - **PR #12 OPEN** (framing templates, review PASS, awaiting owner merge) - PR #11 OPEN (migate bridge login + wake-lock closeout) - PR #10 previously merged (`c65bca0`)
+Last updated: 2027-01-01 12:25 - Branch: t3/framing-templates - **PR #12 OPEN** (framing templates, review PASS, awaiting owner merge) - PR #11 OPEN (migate bridge login + wake-lock closeout) - PR #10 previously merged (`c65bca0`)
+
+- **Hourly self-check 2027-01-01 12:25:** idle state — tree clean at `065835a` on `t3/framing-templates` in sync with origin, no dispatch workers or processes, `.dispatch` unchanged since the settled `rat-lab-blunt` pass (20:36 UTC 2026-12-31), tier 1 6/6. Shell activity log shows only self-check commands this hour; parallel session idle. PR #12 still open (~2 h old), PR #11 still open (~9.5 h old).
 
 - **Hourly self-check 2027-01-01 11:25:** tree clean at `7754dee` on `t3/framing-templates` in sync with origin, dispatch idle (`.dispatch` = `queue/` + `runs.jsonl`, no entries since 20:36 UTC 2026-12-31, no processes), tier 1 6/6 on the branch. **PR #12 OPEN** (opened 10:11 UTC, review PASS by antigravity Gemini Hydrogen) — the framing-templates work is complete and awaiting owner merge; PR #11 still open on `t3/post-port-cleanup`. Two PRs now stack: #11 (docs, base `08918fb`… post-merge commits) and #12 (framing, base `08918fb`) — both cut from the same base, owner merges in either order.
 
