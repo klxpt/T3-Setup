@@ -1,8 +1,10 @@
 ﻿# Handover
 
-Last updated: 2027-01-01 00:30 - Branch: t3/post-port-cleanup - PR #10 MERGED (`c65bca0`, head `08918fb`); PR #9 merged; TechOffice exe analysis done (REPORT.md + ENDPOINT-FARM.md, 244 routes mapped, Mi Unlock engine corrected to MiForge MiUnlockTool 1.7.5); tier-2/3 gate green; worktrees pruned; docs closeout; check.ps1 ALL PASS
+Last updated: 2027-01-01 03:25 - Branch: t3/post-port-cleanup - PR #10 MERGED (`c65bca0`, head `08918fb`); PR #9 merged; TechOffice exe analysis done (REPORT.md + ENDPOINT-FARM.md, 244 routes mapped, Mi Unlock engine corrected to MiForge MiUnlockTool 1.7.5); tier-2/3 gate green; worktrees pruned; docs closeout; check.ps1 ALL PASS
 
 - **PR #10 MERGED (2027-01-01 21:50 UTC, owner):** `c65bca0` merge commit puts `t3/post-port-cleanup` (`08918fb` — head at merge time: `7a20c57` cleanup + `18cc8e8` PR link + `08918fb` check.ps1 ALL PASS) into `main` — post-port cleanup (agent-usage `--check <self> [<model>]` + `tracked()`, tier-2/3 gate, worktree prune) and the TechOffice docs closeout. `5b10bda`/`2635fec` (TechOffice closeout + PR #10 merge log + miunlock session) were committed *after* the merge and live only on the branch — kept for the record; next work cuts a fresh branch off `origin/main` and can cherry-pick them. Unmerged leftover from the earlier prune: branch `t3/browser-vault-cli` (`6564fa1`), kept deliberately; owner may delete it or the branch.
+
+- **Hourly self-check 2027-01-01 03:25:** clean idle state — tree at `0dbd9c2` in sync with origin, no dispatch workers (`.dispatch` = `queue/` + `runs.jsonl`, no entries since 20:36 UTC 2026-12-31), tier 1 6/6 re-run. A parallel session worked the Xiaomi/miunlock upgrade in the separate `Xiaomi-Unlock` repo (`9f5c7a8`, MiForge survey, cargo test 17/17) — no T3-Setup source changes from it; its docs already landed in `2635fec`. Open items unchanged: fresh branch off `origin/main`, VPS re-verify, live `opencode serve`, miunlock fires 16:00 UTC today.
 
 - **Hourly self-check 2027-01-01 00:25:** no dispatch workers running (a `tier 1` run + one `--route build --not claude,gpt` polite-decline probe were mid-flight at 00:18; both finished, `.dispatch` back to `queue/`+`runs.jsonl`, no new runs.jsonl entries). Tier 1 6/6 (twice). HANDOVER/PROGRESS current. One finding acted on: the `install.sh agent-usage` flock silent-fail recorded in BACKLOG.
 
