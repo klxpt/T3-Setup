@@ -1,5 +1,7 @@
 # Backlog
 
+- 2027-01-01 · `install.sh agent-usage` on Git-bash exits silently (RC=0, nothing installed) because `flock` is missing on Windows. Found while installing the `--check <model>` change: deployed by hand with `install -m 755 bin/agent-usage ~/.local/bin/agent-usage` + `--self-test`, same steps install.sh runs. Fix: use install.sh's own copy path when flock is unavailable, or skip the lock on non-Linux. Linux/VPS unaffected.
+
 - 2026-12-09 · Verify rescue delivery, narrow quota detection, bound hook overhead and report missing lineage. The [workflow review](WORKFLOW-REVIEW.md#findings-still-open) records affected paths and acceptance cases.
 
 - 2026-12-09 · After a week on Codex Pro $100: compare weekly usage on a similar mix of
