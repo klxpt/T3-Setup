@@ -194,6 +194,9 @@ class DispatchTest(unittest.TestCase):
         task_md = (self.worktree / "TASK.md").read_text(encoding="utf-8")
         self.assertIn("Findings-first", task_md)
         self.assertNotIn("review\n", task_md)  # the name itself never lands in TASK.md, only its text
+        # the expanded template sits between the task text and the contract (order check)
+        self.assertLess(task_md.index("Build the widget."), task_md.index("Findings-first"))
+        self.assertLess(task_md.index("Findings-first"), task_md.index("dispatched worker"))
 
     def test_framing_unknown_name_passes_through(self):
         res = self.run_dispatch("--route", "build", "--file", str(self.task), "--framing", "some-unlisted-tag")
