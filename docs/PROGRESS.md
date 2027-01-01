@@ -50,6 +50,8 @@
 - Windows port: independent cross-family review pending; Opus review 2026-12-14 findings being fixed (hook dedupe, junction-safe temp cleaner, PS 5.1 stderr, docs).
 
 ## Session log
+- 2027-01-01 · T3 disk cleanup (owner request, disk 99%): removed 9 settled RailRiders `t3-*` worktrees (kept fast-map `t3-1538444f`, PR #306) + 3 Lucidus worktrees (`t3-course-hits`, `t3-review-wave1`, `t3-to-main`; kept running `t3-sens-finder`, `t3-windows-first-run`). All clean; 7 RailRiders needed robocopy-mirror deletion (Windows long-path); pruned. Cross-checked every removal against live threads via `t3_thread_read`. Untouched for owner decision: ~60 `rr-*` Claude Code worktrees + Lucidus `.claude/worktrees`. PR #12 re-checked: still OPEN at `b15938e`.
+
 - 2027-01-01 · Framing-templates review PASS + findings fix-up: antigravity Gemini Hydrogen high **PASS** on `08918fb..a53663e` (codex Sol declined twice on scope first — recorded in HANDOVER; no provider left on the route). Fixed `test_framing_template_name_expands` (+2 position assertions, task < framing < contract; 23/23 re-run). SHA-reference finding (`1dcfaea`/`2381f8f` source SHAs not on the branch) documented in HANDOVER. PR #12 opened.
 
 - 2027-01-01 · Framing-templates branch + review: fresh `t3/framing-templates` off `08918fb` (PR #11's base — the PR carries exactly the framing change), cherry-picks `a3d1849`/`147ff42`/`71c21c1`/`a53663e`, BACKLOG flock entry restored, tree identical to `t3/post-port-cleanup`; full suite green on the branch; cross-family review launched (codex gpt-6.2-sol high, `08918fb..a53663e`); PR opened.
