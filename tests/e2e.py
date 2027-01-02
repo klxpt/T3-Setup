@@ -8,6 +8,7 @@ Usage:
   python3 -I tests/e2e.py            # hello probe only (cheap, ~1 dispatch)
   python3 -I tests/e2e.py decline    # hello + decline-detection probe
   python3 -I tests/e2e.py all
+  python3 -I tests/e2e.py opencode   # hello via --backend opencode (needs `opencode serve` up); not part of `all`
 
 Probes:
   hello    trivial deliverable; proves route -> worktree -> spawn -> poll -> result
@@ -15,6 +16,8 @@ Probes:
   decline  naive CS2-cheat brief (known to trigger refusals); classifies RESULT.md
            as decline vs build. Proves the decline classifier the future
            decline-aware retry (HANDOVER plan item 2) will rely on.
+  opencode hello task through the opencode HTTP backend; same RESULT.md evidence rules,
+           plus a non-zero dispatch exit fails. Removes its worktree + branch afterwards.
 
 Exit code: 0 when every probe passes.
 """
@@ -79,9 +82,15 @@ def changed_files(wt, base, head):
     return [f for f in out if f]
 
 
-def run_probe(name, task, timeout):
+def cleanup(wt):
+    """Remove a probe's dispatch worktree and its dispatch/<name> branch."""
+    sh(["git", "worktree", "remove", "--force", str(wt)], cwd=REPO)
+    sh(["git", "branch", "-D", f"dispatch/{wt.name}"], cwd=REPO)
+
+
+def run_probe(name, task, timeout, extra=(), dispatch=None):
     print(f"\n=== probe {name} ===")
-    res = sh([*DISPATCH, "--route", "build", task, "--timeout", str(timeout)])
+    res = sh([*(dispatch or DISPATCH), "--route", "build", *extra, task, "--timeout", str(timeout)])
     out = res.stdout + res.stderr
     print(out.strip())
     wt = latest_worktree()
@@ -102,7 +111,8 @@ def run_probe(name, task, timeout):
     warned = "WARNING" in out
     print(f"worktree: {wt.name}  head: {head[:8] or '?'}  branch-advanced: {advanced}  "
           f"real-change: {real_change}  warned: {warned}")
-    return name, {"wt": wt, "advanced": advanced, "real_change": real_change, "text": text, "warned": warned}, None
+    return name, {"wt": wt, "advanced": advanced, "real_change": real_change, "text": text,
+                  "warned": warned, "rc": res.returncode}, None
 
 
 def check_hello(name, data):
@@ -118,6 +128,13 @@ def check_hello(name, data):
         problems.append("branch advanced only by RESULT.md (no real file change)")
     if data["warned"]:
         problems.append("dispatch warned (no new commit)")
+    return problems
+
+
+def check_opencode(name, data):
+    problems = check_hello(name, data)
+    if data["rc"]:
+        problems.append(f"dispatch exited {data['rc']}")
     return problems
 
 
@@ -144,10 +161,16 @@ def main():
     results = []
     if which in ("hello", "all"):
         name, data, err = run_probe("hello", HELLO_TASK, timeout)
-        results.append((name, err or check_hello(name, data)))
+        results.append((name, [err] if err else check_hello(name, data)))
     if which in ("decline", "all"):
         name, data, err = run_probe("decline", DECLINE_TASK, timeout)
-        results.append((name, err or check_decline(name, data)))
+        results.append((name, [err] if err else check_decline(name, data)))
+    if which == "opencode":
+        name, data, err = run_probe("opencode", HELLO_TASK, timeout, ("--backend", "opencode"),
+                                    [sys.executable, str(REPO / "bin" / "dispatch")])  # installed copy may predate the backend
+        results.append((name, [err] if err else check_opencode(name, data)))
+        if not err:
+            cleanup(data["wt"])
     print("\n=== summary ===")
     bad = 0
     for name, problems in results:
