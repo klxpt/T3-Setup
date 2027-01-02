@@ -327,8 +327,11 @@ class DispatchTest(unittest.TestCase):
                 pass
 
             def do_GET(self):
-                self.reply({"data": {"ses_1": {}} if state["left"] > 0 else {}})
-                state["left"] -= 1
+                if self.path.endswith("/message"):
+                    self.reply({"data": [{"type": "assistant"}]})
+                else:
+                    self.reply({"data": {"ses_1": {}} if state["left"] > 0 else {}})
+                    state["left"] -= 1
 
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")

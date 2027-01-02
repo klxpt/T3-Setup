@@ -66,7 +66,8 @@ def latest_worktree():
     d = REPO / ".dispatch"
     if not d.exists():
         return None
-    found = sorted(d.glob("build-*"))
+    # is_dir: dispatch also writes a build-<name>.done marker, which sorts after the worktree.
+    found = sorted(p for p in d.glob("build-*") if p.is_dir())
     return found[-1] if found else None
 
 
