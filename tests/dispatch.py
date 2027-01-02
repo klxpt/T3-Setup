@@ -598,6 +598,17 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("session ses_1 interrupted", res.stdout)
         self.assertFalse(Path(str(self.worktree) + ".done").exists())
 
+    def test_opencode_truncated_transient_wait_503_times_out_and_interrupts(self):
+        calls = self.fake_oc(lambda m, p, n: (503, b"partial", {"X-Truncate": "1"})
+                             if p.endswith("/wait") else None)
+        res = self.oc_run("--timeout", "1")
+        self.assertEqual(res.returncode, 124, res.stdout + res.stderr)
+        self.assertGreater(sum(1 for c in calls if c[1].endswith("/wait")), 1)
+        self.assertEqual(calls[-1][1], "/api/session/ses_1/interrupt")
+        self.assertIn("session ses_1 interrupted", res.stdout)
+        self.assertNotIn("Traceback", res.stdout + res.stderr)
+        self.assertFalse(Path(str(self.worktree) + ".done").exists())
+
     def test_opencode_transient_wait_error_then_done(self):
         calls = self.fake_oc(lambda m, p, n: (503, {"message": "busy"}) if p.endswith("/wait") and n == 0 else None)
         res = self.oc_run("--timeout", "20")

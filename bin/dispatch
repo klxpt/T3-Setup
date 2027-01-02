@@ -321,11 +321,15 @@ def oc_call(method, path, body=None, timeout=CALL_S):
         with _OC_OPENER.open(req, timeout=max(timeout, 0.1)) as r:
             raw = r.read()
     except urllib.error.HTTPError as e:
+        status = e.code
         try:
-            detail = e.read().decode("utf-8", "replace").strip()
+            try:
+                detail = e.read().decode("utf-8", "replace").strip()
+            except (http.client.IncompleteRead, OSError) as read_error:
+                detail = getattr(read_error, "partial", b"").decode("utf-8", "replace").strip()
         finally:
             e.close()
-        raise _OCHTTPError(e.code, detail) from e
+        raise _OCHTTPError(status, detail) from e
     except http.client.HTTPException as e:
         # A dropped or truncated response is a transient network failure, not a
         # valid application response. Polling can retry it until its deadline.
