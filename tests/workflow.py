@@ -263,6 +263,17 @@ def tier1_commands() -> list[tuple[str, list[str], Path | None]]:
         ("bin/dispatch --self-test", [sys.executable, str(REPO / "bin" / "dispatch"), "--self-test"], None),
         ("bin/strata-panel --self-test", [sys.executable, str(REPO / "bin" / "strata-panel"), "--self-test"], None),
         ("bin/agent-usage --self-test", [sys.executable, str(REPO / "bin" / "agent-usage"), "--self-test"], None),
+        # Offline: prints the opencode HTTP plan, needs no live server; asserts the plan is the HTTP one.
+        (
+            "bin/dispatch --backend opencode --dry-run",
+            [sys.executable, "-I", "-c",
+             "import subprocess,sys;"
+             "r=subprocess.run([sys.executable,sys.argv[1],'--route','build','--backend','opencode','--dry-run','t'],"
+             "capture_output=True,text=True);print(r.stdout+r.stderr);"
+             "sys.exit(r.returncode or ('/api/session/' not in r.stdout))",
+             str(REPO / "bin" / "dispatch")],
+            None,
+        ),
         ("tests/dispatch.py", [sys.executable, str(REPO / "tests" / "dispatch.py")], None),
         ("tests/loop.py", [sys.executable, str(REPO / "tests" / "loop.py")], REPO / "tests" / "loop.py"),
         (
