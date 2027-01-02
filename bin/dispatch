@@ -241,6 +241,9 @@ def dispatch(args, task, passthrough):
         print(f"dispatch: gc removed {len(removed)} old worktree(s): {', '.join(removed)}")
     head0 = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True,
                            cwd=wt, check=True).stdout.strip()
+    # A RESULT.md tracked on the base (an earlier worker's merged result) would be printed as this run's.
+    if os.path.exists(os.path.join(wt, "RESULT.md")):
+        os.remove(os.path.join(wt, "RESULT.md"))
     with open(os.path.join(wt, "TASK.md"), "w", encoding="utf-8") as fh:
         text = FRAMINGS.get(args.framing, args.framing) if args.framing else ""
         framing = f"\n\n{text.strip()}\n" if text else ""
