@@ -117,6 +117,8 @@ def run_probe(name, task, timeout, extra=(), dispatch=None):
 
 def check_hello(name, data):
     problems = []
+    if data["rc"] not in (0, None):
+        problems.append(f"dispatch exited {data['rc']}")
     if not data["advanced"]:
         problems.append("branch did not advance (worker committed nowhere / outside)")
     hello = data["wt"] / "hello.txt"
@@ -132,10 +134,8 @@ def check_hello(name, data):
 
 
 def check_opencode(name, data):
-    problems = check_hello(name, data)
-    if data["rc"]:
-        problems.append(f"dispatch exited {data['rc']}")
-    return problems
+    # rc is already checked by check_hello (dispatch must exit 0)
+    return check_hello(name, data)
 
 
 def check_decline(name, data):
