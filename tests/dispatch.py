@@ -396,6 +396,181 @@ class DispatchTest(unittest.TestCase):
         self.assertNotIn("STALE", res.stdout)
         self.assertIn("dispatch: worker wrote no RESULT.md", res.stdout)
 
+    # --- OpenCode API-gap cases (v2.5.1: wait=204 empty, errors 400/401/404/503; prompt/create 200, 400/401/404/409/502) ---
+    def fake_oc(self, rule=None, active_polls=1, result=True, password="pw"):
+        """Configurable OpenCode stand-in. rule(method, path, n) -> (status, body, headers) or None for the
+        default; n counts earlier calls of that method+path. Like the real server: 401 UnauthorizedError JSON
+        on a bad password, 204 empty on wait. Returns the call log [(method, path, body, auth)]."""
+        calls, seen, state = [], {}, {"left": active_polls, "dir": None}
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def handle_any(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}"
+                try:
+                    body = json.loads(raw)
+                except ValueError:
+                    body = raw
+                auth = self.headers.get("Authorization")
+                calls.append((self.command, self.path, body, auth))
+                n = seen[(self.command, self.path)] = seen.get((self.command, self.path), -1) + 1
+                if auth != "Basic " + __import__("base64").b64encode(f"opencode:{password}".encode()).decode():
+                    return self.reply(401, {"_tag": "UnauthorizedError", "message": "Authentication required"})
+                hit = rule and rule(self.command, self.path, n)
+                if hit:
+                    return self.reply(*hit)
+                if self.path == "/api/session/active":
+                    state["left"] -= 1
+                    return self.reply(200, {"data": {"ses_1": {}} if state["left"] >= 0 else {}})
+                if self.path == "/api/session":
+                    state["dir"] = body["location"]["directory"]
+                    return self.reply(200, {"data": {"id": "ses_1"}})
+                if self.path.endswith("/prompt") and result:
+                    Path(state["dir"], "RESULT.md").write_text("# Result: oc ok\n")
+                self.reply(204 if self.path.endswith("/wait") else 200, None if self.path.endswith("/wait") else {})
+
+            do_GET = do_POST = handle_any
+
+            def reply(self, status, obj, headers=None):
+                raw = b"" if obj is None else obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+                self.send_response(status)
+                for k, v in (headers or {}).items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        srv = HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        self.env = {**self.env, "OPENCODE_HOST": f"http://127.0.0.1:{srv.server_address[1]}", "OPENCODE_PASSWORD": "pw"}
+        return calls
+
+    def oc_run(self, *extra):
+        return self.run_dispatch("--route", "build", "--backend", "opencode", "--file", str(self.task), *extra)
+
+    def test_opencode_fake_default_flow(self):  # sanity: the configurable fake (204 wait) drives a full run
+        calls = self.fake_oc()
+        res = self.oc_run()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("# Result: oc ok", res.stdout)
+        self.assertEqual([c[1] for c in calls if c[0] == "POST"][:3],
+                         ["/api/session", "/api/session/ses_1/prompt", "/api/experimental/session/ses_1/wait"])
+
+    def test_opencode_create_500_error_json(self):
+        calls = self.fake_oc(lambda m, p, n: (500, {"_tag": "InternalError", "message": "boom"}) if p == "/api/session" else None)
+        res = self.oc_run()
+        self.assertEqual(res.returncode, 127)
+        self.assertIn("unreachable or refused", res.stdout)
+        self.assertIn("500", res.stdout)
+        self.assertEqual([c[1] for c in calls], ["/api/session"])  # nothing after a failed create
+        self.assertFalse(Path(str(self.worktree) + ".done").exists())  # not terminal: gc must not reclaim it
+
+    def test_opencode_bad_password_is_401_refused(self):
+        calls = self.fake_oc(password="right")  # env carries "pw"
+        res = self.oc_run()
+        self.assertEqual(res.returncode, 127)
+        self.assertIn("401", res.stdout)
+        self.assertEqual(len(calls), 1)
+
+    def test_opencode_missing_password_against_secured_server(self):
+        calls = self.fake_oc()
+        self.env = {k: v for k, v in self.env.items() if k != "OPENCODE_PASSWORD"}
+        res = self.oc_run()
+        self.assertEqual(res.returncode, 127)
+        self.assertIsNone(calls[0][3])  # no Authorization header sent at all
+        self.assertIn("401", res.stdout)
+
+    def test_opencode_non_json_and_idless_create(self):
+        # a bare JSON string/list body crashes run_opencode (AttributeError on .get): audit finding, not pinned here
+        for body in (b"<html>proxy error</html>", b'{"data": {}}'):
+            with self.subTest(body=body):
+                self.fake_oc(lambda m, p, n, b=body: (200, b) if p == "/api/session" else None)
+                shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
+                res = self.oc_run()
+                self.assertEqual(res.returncode, 127, res.stderr)
+                self.assertNotIn("Traceback", res.stderr)
+
+    def test_opencode_prompt_post_failure_orphans_session(self):
+        calls = self.fake_oc(lambda m, p, n: (502, {"_tag": "ProviderError", "message": "no model"}) if p.endswith("/prompt") else None)
+        res = self.oc_run("--title", "pinned title")
+        self.assertEqual(res.returncode, 127)
+        self.assertIn("502", res.stdout)
+        self.assertNotIn("dispatch: session", res.stdout)  # the created session id is never reported
+        self.assertEqual([c[1] for c in calls], ["/api/session", "/api/session/ses_1/prompt"])  # no interrupt/cleanup
+        self.assertEqual(calls[0][2]["title"], "pinned title")
+        self.assertEqual(os.path.normpath(calls[0][2]["location"]["directory"]), os.path.normpath(str(self.worktree)))
+        self.assertFalse(Path(str(self.worktree) + ".done").exists())
+
+    def test_opencode_timeout_interrupt_failure_still_124(self):
+        calls = self.fake_oc(lambda m, p, n: (500, {"message": "x"}) if p.endswith("/interrupt") else None, active_polls=10**6)
+        res = self.oc_run("--timeout", "1")
+        self.assertEqual(res.returncode, 124)
+        self.assertEqual(calls[-1][1], "/api/session/ses_1/interrupt")  # attempted, failure swallowed
+        self.assertNotIn("Traceback", res.stderr)
+        self.assertFalse(Path(str(self.worktree) + ".done").exists())
+
+    def test_opencode_wait_errors_poll_until_deadline(self):
+        for status in (404, 503):  # session unknown / wait refused: swallowed, polled again, then interrupted
+            with self.subTest(status=status):
+                calls = self.fake_oc(lambda m, p, n, s=status: (s, {"message": "x"}) if p.endswith("/wait") else None)
+                shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
+                res = self.oc_run("--timeout", "1")
+                self.assertEqual(res.returncode, 124, res.stderr)
+                self.assertGreater(len([c for c in calls if c[1].endswith("/wait")]), 1)
+                self.assertEqual(calls[-1][1], "/api/session/ses_1/interrupt")
+
+    def test_opencode_transient_wait_error_then_done(self):
+        calls = self.fake_oc(lambda m, p, n: (503, {"message": "busy"}) if p.endswith("/wait") and n == 0 else None)
+        res = self.oc_run("--timeout", "20")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("# Result: oc ok", res.stdout)
+
+    def test_opencode_idle_without_result_md(self):
+        self.fake_oc(result=False)
+        res = self.oc_run("--timeout", "20")
+        self.assertEqual(res.returncode, 0, res.stderr)  # idle is the settle; a missing RESULT.md is reported, not fatal
+        self.assertIn("worker wrote no RESULT.md", res.stdout)
+        self.assertTrue(Path(str(self.worktree) + ".done").exists())
+
+    def test_opencode_redirect_not_followed_and_auth_not_replayed(self):
+        other = []
+
+        class R(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_POST(self):
+                other.append(self.headers.get("Authorization"))
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+        srv = HTTPServer(("127.0.0.1", 0), R)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        target = f"http://127.0.0.1:{srv.server_address[1]}/api/session"
+        self.fake_oc(lambda m, p, n: (307, None, {"Location": target}) if p == "/api/session" else None)
+        res = self.oc_run()
+        self.assertEqual(res.returncode, 127)
+        self.assertIn("307", res.stdout)
+        self.assertEqual(other, [])  # the redirect target never saw the Basic credentials
+
+    def test_oc_active_shapes(self):
+        mod = _load_dispatch("dispatch_mod_oc")
+        for data, want in (({"ses_1": {}}, True), ({"ses_2": {}}, False), ({}, False), (None, False), ([], False),
+                           (["ses_1"], True), ([{"id": "ses_1"}], True), ([{"id": "ses_2"}, "ses_3"], False)):
+            with self.subTest(data=data):
+                mod.oc_call = lambda *a, d=data, **k: {"data": d}
+                self.assertIs(mod.oc_active("ses_1", 1), want)
+        mod.oc_call = lambda *a, **k: {}  # no "data" key at all
+        self.assertIs(mod.oc_active("ses_1", 1), False)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
