@@ -411,7 +411,7 @@ class DispatchTest(unittest.TestCase):
             subprocess.run([*git, *a], cwd=self.repo, check=True, capture_output=True)
         calls = self.fake_opencode(writes_result=False)
         res = self.run_dispatch("--route", "build", "--backend", "opencode", "--file", str(self.task))
-        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(res.returncode, 1, res.stderr)
         self.assertIn("dispatch: session ses_1", res.stdout)
         self.assertIn("/api/session/ses_1/prompt", [c[0] for c in calls])
         self.assertTrue(Path(str(self.worktree) + ".done").exists())
@@ -508,26 +508,27 @@ class DispatchTest(unittest.TestCase):
     def test_opencode_create_500_error_json(self):
         calls = self.fake_oc(lambda m, p, n: (500, {"_tag": "InternalError", "message": "boom"}) if p == "/api/session" else None)
         res = self.oc_run()
-        self.assertEqual(res.returncode, 127)
-        self.assertIn("unreachable or refused", res.stdout)
-        self.assertIn("500", res.stdout)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("HTTP 500", res.stdout)
+        self.assertIn("boom", res.stdout)
         self.assertEqual([c[1] for c in calls], ["/api/session"])  # nothing after a failed create
         self.assertFalse(Path(str(self.worktree) + ".done").exists())  # not terminal: gc must not reclaim it
 
     def test_opencode_bad_password_is_401_refused(self):
         calls = self.fake_oc(password="right")  # env carries "pw"
         res = self.oc_run()
-        self.assertEqual(res.returncode, 127)
-        self.assertIn("401", res.stdout)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("HTTP 401", res.stdout)
         self.assertEqual(len(calls), 1)
 
     def test_opencode_missing_password_against_secured_server(self):
         calls = self.fake_oc()
         self.env = {k: v for k, v in self.env.items() if k != "OPENCODE_PASSWORD"}
         res = self.oc_run()
-        self.assertEqual(res.returncode, 127)
+        self.assertEqual(res.returncode, 1)
         self.assertIsNone(calls[0][3])  # no Authorization header sent at all
-        self.assertIn("401", res.stdout)
+        self.assertIn("HTTP 401", res.stdout)
+        self.assertIn("OPENCODE_PASSWORD", res.stdout)
 
     def test_opencode_non_json_and_idless_create(self):
         for body in (b"<html>proxy error</html>", b'{"data": {}}', b"[]", b'"oops"',
@@ -536,17 +537,18 @@ class DispatchTest(unittest.TestCase):
                 self.fake_oc(lambda m, p, n, b=body: (200, b) if p == "/api/session" else None)
                 shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
                 res = self.oc_run()
-                self.assertEqual(res.returncode, 127, res.stderr)
-                self.assertIn("unreachable or refused", res.stdout)
+                self.assertEqual(res.returncode, 1, res.stderr)
+                self.assertIn("application error", res.stdout)
                 self.assertNotIn("Traceback", res.stderr)
 
     def test_opencode_prompt_post_failure_orphans_session(self):
         calls = self.fake_oc(lambda m, p, n: (502, {"_tag": "ProviderError", "message": "no model"}) if p.endswith("/prompt") else None)
         res = self.oc_run("--title", "pinned title")
-        self.assertEqual(res.returncode, 127)
-        self.assertIn("502", res.stdout)
-        self.assertNotIn("dispatch: session", res.stdout)  # the created session id is never reported
-        self.assertEqual([c[1] for c in calls], ["/api/session", "/api/session/ses_1/prompt"])  # no interrupt/cleanup
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("HTTP 502", res.stdout)
+        self.assertIn("dispatch: session ses_1", res.stdout)
+        self.assertEqual([c[1] for c in calls], ["/api/session", "/api/session/ses_1/prompt",
+                                                   "/api/session/ses_1/interrupt"])
         self.assertEqual(calls[0][2]["title"], "pinned title")
         self.assertEqual(os.path.normpath(calls[0][2]["location"]["directory"]), os.path.normpath(str(self.worktree)))
         self.assertFalse(Path(str(self.worktree) + ".done").exists())
@@ -556,30 +558,31 @@ class DispatchTest(unittest.TestCase):
         res = self.oc_run("--timeout", "1")
         self.assertEqual(res.returncode, 124)
         self.assertEqual(calls[-1][1], "/api/session/ses_1/interrupt")  # attempted, failure swallowed
+        self.assertIn("interrupt failed", res.stdout)
         self.assertNotIn("Traceback", res.stderr)
         self.assertFalse(Path(str(self.worktree) + ".done").exists())
 
-    def test_opencode_wait_errors_poll_until_deadline(self):
+    def test_opencode_wait_http_errors_fail_fast(self):
         for status in (404, 503):  # session unknown / wait refused: swallowed, polled again, then interrupted
             with self.subTest(status=status):
                 calls = self.fake_oc(lambda m, p, n, s=status: (s, {"message": "x"}) if p.endswith("/wait") else None)
                 shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
                 res = self.oc_run("--timeout", "1")
-                self.assertEqual(res.returncode, 124, res.stderr)
-                self.assertGreater(len([c for c in calls if c[1].endswith("/wait")]), 1)
-                self.assertEqual(calls[-1][1], "/api/session/ses_1/interrupt")
+                self.assertEqual(res.returncode, 1, res.stderr)
+                self.assertEqual(len([c for c in calls if c[1].endswith("/wait")]), 1)
+                self.assertNotEqual(calls[-1][1], "/api/session/ses_1/interrupt")
 
     def test_opencode_transient_wait_error_then_done(self):
         calls = self.fake_oc(lambda m, p, n: (503, {"message": "busy"}) if p.endswith("/wait") and n == 0 else None)
         res = self.oc_run("--timeout", "20")
-        self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("# Result: oc ok", res.stdout)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertIn("HTTP 503", res.stdout)
 
     def test_opencode_idle_without_result_md(self):
         self.fake_oc(result=False)
         res = self.oc_run("--timeout", "20")
-        self.assertEqual(res.returncode, 0, res.stderr)  # idle is the settle; a missing RESULT.md is reported, not fatal
-        self.assertIn("worker wrote no RESULT.md", res.stdout)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertIn("idle session wrote no RESULT.md", res.stdout)
         self.assertTrue(Path(str(self.worktree) + ".done").exists())
 
     def test_opencode_redirect_not_followed_and_auth_not_replayed(self):
@@ -606,7 +609,7 @@ class DispatchTest(unittest.TestCase):
         # 302 on POST is followed (as GET + replayed auth) by urllib's default handler; _NoRedirect blocks it.
         self.fake_oc(lambda m, p, n: (302, None, {"Location": target}) if p == "/api/session" else None)
         res = self.oc_run()
-        self.assertEqual(res.returncode, 127)
+        self.assertEqual(res.returncode, 1)
         self.assertIn("302", res.stdout)
         self.assertEqual(other, [])  # the redirect target never saw the Basic credentials
 
@@ -615,10 +618,9 @@ class DispatchTest(unittest.TestCase):
         mod = _load_dispatch("dispatch_mod_redir")
         mod.OPENCODE_HOST = self.env["OPENCODE_HOST"]
         with mock.patch.dict(os.environ, {"OPENCODE_PASSWORD": "pw"}):
-            with self.assertRaises(urllib.error.HTTPError) as ctx:
+            with self.assertRaises(mod._OCHTTPError) as ctx:
                 mod.oc_call("GET", "/api/session/active", timeout=5)
-        self.assertEqual(ctx.exception.code, 307)
-        ctx.exception.close()
+        self.assertEqual(ctx.exception.status, 307)
         self.assertEqual(other, [])
 
     def test_oc_active_shapes(self):
@@ -627,7 +629,11 @@ class DispatchTest(unittest.TestCase):
             with self.subTest(data=data):
                 mod.oc_call = lambda *a, d=data, **k: {"data": d}
                 self.assertIs(mod.oc_active("ses_1", 1), want)
-        for bad in ({}, {"error": False}, {"data": None}, {"data": []}, {"data": ["ses_1"]}, {"error": "boom"},
+        for data, want in ((["ses_1"], True), ([{"id": "ses_1"}], True), (["ses_2"], False)):
+            with self.subTest(data=data):
+                mod.oc_call = lambda *a, d=data, **k: {"data": d}
+                self.assertIs(mod.oc_active("ses_1", 1), want)
+        for bad in ({}, {"error": False}, {"data": None}, {"data": [1]}, {"error": "boom"},
                     {"data": 123}, {"data": 0}, {"data": "bad"}, []):
             with self.subTest(bad=bad):
                 mod.oc_call = lambda *a, b=bad, **k: b
@@ -759,18 +765,18 @@ class DispatchTest(unittest.TestCase):
         self.assertTrue(Path(str(self.worktree) + ".done").exists())
 
     def test_opencode_2xx_error_envelopes_and_malformed_poll_bodies(self):
-        # 2xx error envelope on /prompt must fail fast with 127 (never accepted as success)
+        # 2xx error envelope on /prompt must fail fast with 1 (never accepted as success)
         self.fake_oc(lambda m, p, n: (200, {"error": {"message": "bad prompt"}}) if p.endswith("/prompt") else None)
         res = self.oc_run()
-        self.assertEqual(res.returncode, 127, res.stdout + res.stderr)
+        self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
         self.assertFalse(Path(str(self.worktree) + ".done").exists())
 
-        # 2xx error envelope on /wait once -> retried, then succeeds cleanly
+        # 2xx error envelope on /wait is a reachable application failure.
         shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
         calls = self.fake_oc(lambda m, p, n: (200, {"error": "wait hiccup"}) if p.endswith("/wait") and n == 0 else None)
         res = self.oc_run("--timeout", "20")
-        self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertGreaterEqual(sum(1 for c in calls if c[1].endswith("/wait")), 2)
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual(sum(1 for c in calls if c[1].endswith("/wait")), 1)
 
         # /active error envelope or malformed /message bodies (JSON array, numeric data) must not crash or look idle/done
         bad_poll_cases = (
@@ -789,9 +795,10 @@ class DispatchTest(unittest.TestCase):
                 shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
                 self.fake_oc(rule=rule, active_polls=0)
                 res = self.oc_run("--timeout", "1")
-                self.assertEqual(res.returncode, 124, res.stdout + res.stderr)
+                self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+                self.assertIn("poll failed", res.stdout)
                 self.assertNotIn("Traceback", res.stderr)
-                self.assertFalse(Path(str(self.worktree) + ".done").exists())
+                self.assertTrue(Path(str(self.worktree) + ".done").exists())
 
     def test_opencode_poll_deadline_recalculated_per_call(self):
         mod = _load_dispatch("dispatch_mod_deadline")
