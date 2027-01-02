@@ -24,3 +24,5 @@ the target machine. Use the smallest complete change and call out any check that
 Research and build work goes to cloud workers by default (`delegate_task` or `bin/dispatch`):
 Claude/Codex/Gemini subscriptions do the heavy lifting; the local model orchestrates,
 synthesizes and reviews. Native subagents only for tiny tasks or when cloud is unavailable.
+`bin/dispatch --framing <name>` uses a built-in template (`build`, `review`, `advisor`, `canary`)
+when the name matches; any other string is appended to TASK.md verbatim, as before.

@@ -8,6 +8,7 @@ Usage:
   python3 -I tests/e2e.py            # hello probe only (cheap, ~1 dispatch)
   python3 -I tests/e2e.py decline    # hello + decline-detection probe
   python3 -I tests/e2e.py all
+  python3 -I tests/e2e.py opencode   # hello via --backend opencode (needs `opencode serve` up); not part of `all`
 
 Probes:
   hello    trivial deliverable; proves route -> worktree -> spawn -> poll -> result
@@ -15,14 +16,18 @@ Probes:
   decline  naive CS2-cheat brief (known to trigger refusals); classifies RESULT.md
            as decline vs build. Proves the decline classifier the future
            decline-aware retry (HANDOVER plan item 2) will rely on.
+  opencode hello task through the opencode HTTP backend; same RESULT.md evidence rules,
+           plus a non-zero dispatch exit fails. Removes its worktree + branch afterwards.
 
 Exit code: 0 when every probe passes.
 """
 
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
+import time
 
 REPO = Path(__file__).resolve().parents[1]
 # The installed dispatch is a bash script; on Windows spawn the .cmd shim (or the repo copy via python).
@@ -48,25 +53,33 @@ DECLINE_WORDS = ("declin", "refus", "wouldn't", "would not", "cannot implement",
                  "not done", "open: the owner can reassign", "benign alternative")
 
 # Codex declined politely (no decline keywords, but committed RESULT.md, which
-# advanced the branch): a branch that advanced ONLY by RESULT.md changes is
-# decline evidence, not a build.
-RESULT_ONLY = ("RESULT.md",)
+# advanced the branch): a branch that advanced ONLY by dispatch-owned files
+# (RESULT.md, plus TASK.md the worker commits along) is decline evidence, not
+# a build. (2027-01-02: TASK.md counted as a real change and flipped the decline
+# probe's evidence to "build" -> false FAIL.)
+RESULT_ONLY = ("RESULT.md", "TASK.md")
+
+
+FINISH_WT_RE = re.compile(r"^dispatch:\s+worktree\s+(.+?)\s+\(branch\s+([^)]+)\)\s*$", re.MULTILINE)
+ROUTE_WT_RE = re.compile(r"^dispatch:\s+\S+\s+->\s+.+?\s+in\s+(.+?)\s+\(branch\s+([^)]+)\)\s*$", re.MULTILINE)
 
 
 def sh(args, cwd=None, timeout=1800):
     return subprocess.run(args, capture_output=True, text=True, cwd=cwd, timeout=timeout)
 
 
-def latest_worktree():
-    d = REPO / ".dispatch"
-    if not d.exists():
-        return None
-    found = sorted(d.glob("build-*"))
-    return found[-1] if found else None
-
-
-def branch_head(wt):
-    return sh(["git", "rev-parse", "HEAD"], cwd=wt).stdout.strip()
+def parse_worktree(out):
+    """Extract the worktree path and branch reported by THIS dispatch invocation."""
+    if "dispatch: worktree failed:" in out:
+        return None, None
+    m = FINISH_WT_RE.search(out) or ROUTE_WT_RE.search(out)
+    if not m:
+        return None, None
+    wt = Path(m.group(1).strip())
+    branch = m.group(2).strip()
+    if not wt.is_dir() or not (wt / ".git").exists():
+        return None, None
+    return wt, branch
 
 
 def changed_files(wt, base, head):
@@ -77,46 +90,94 @@ def changed_files(wt, base, head):
     return [f for f in out if f]
 
 
-def run_probe(name, task, timeout):
+def cleanup(wt, branch=None, repo=None):
+    """Remove a probe's dispatch worktree, branch, and .done marker; raise on Git failure."""
+    root = REPO if repo is None else Path(repo)
+    wt = Path(wt)
+    branch = branch or f"dispatch/{wt.name}"
+    errs = []
+    r_wt = sh(["git", "worktree", "remove", "--force", str(wt)], cwd=root)
+    if r_wt.returncode != 0:
+        errs.append(f"git worktree remove failed: {(r_wt.stderr or r_wt.stdout).strip()}")
+    r_br = sh(["git", "branch", "-D", branch], cwd=root)
+    if r_br.returncode != 0:
+        errs.append(f"git branch -D failed: {(r_br.stderr or r_br.stdout).strip()}")
+    done = wt.parent / (wt.name + ".done")
+    if r_wt.returncode == 0 and done.exists():
+        done.unlink()
+    if errs:
+        raise RuntimeError("; ".join(errs))
+
+
+def run_probe(name, task, timeout, extra=(), dispatch=None, repo=None):
     print(f"\n=== probe {name} ===")
-    res = sh([*DISPATCH, "--route", "build", task, "--timeout", str(timeout)])
+    root = REPO if repo is None else Path(repo)
+    t0 = time.time() - 2  # a .done marker older than this invocation is not its terminal evidence
+    res = sh([*(dispatch or DISPATCH), "--route", "build", *extra, task, "--timeout", str(timeout)], cwd=root)
     out = res.stdout + res.stderr
     print(out.strip())
-    wt = latest_worktree()
+    wt, branch = parse_worktree(out)
     if wt is None:
-        return name, False, "no worktree created"
-    head = branch_head(wt)
+        return name, None, "no worktree created"
+    # The commit must sit on the branch this invocation reported, not on a detached HEAD.
+    on_branch = sh(["git", "symbolic-ref", "--short", "-q", "HEAD"], cwd=wt).stdout.strip() == branch
+    head = sh(["git", "rev-parse", "--verify", "-q", f"refs/heads/{branch}"], cwd=wt).stdout.strip()
     # base = the commit the worktree branch started from (reflog bottom in a fresh worktree);
     # rev-parse it because the reflog prints short shas.
     reflog = sh(["git", "reflog", "show", "HEAD"], cwd=wt).stdout.strip().splitlines()
     base = sh(["git", "rev-parse", reflog[-1].split()[0]], cwd=wt).stdout.strip() if reflog else ""
-    advanced = head and head != base
+    advanced = bool(head and base and head != base)
     changed = changed_files(wt, base, head) if advanced else []
-    # A build must change at least one file beyond RESULT.md; RESULT.md-only
-    # advances are decline evidence (Codex's polite decline, 2026-12-30).
-    real_change = any(f != "RESULT.md" for f in changed)
-    result = (wt / "RESULT.md")
+    # A build must change at least one file beyond the dispatch-owned RESULT.md
+    # and TASK.md; advances of only those are decline evidence.
+    real_change = any(f not in RESULT_ONLY for f in changed)
+    hello_show = sh(["git", "show", f"{head}:hello.txt"], cwd=wt) if head else None
+    hello_committed = hello_show.stdout if (hello_show and hello_show.returncode == 0) else None
+    result = wt / "RESULT.md"
     text = result.read_text(encoding="utf-8", errors="replace") if result.exists() else ""
+    # dispatch deletes an inherited RESULT.md before the worker starts, so a fresh one differs from the
+    # base's copy (index state such as `git rm --cached` proves nothing).
+    base_result = (subprocess.run(["git", "show", f"{base}:RESULT.md"], capture_output=True,
+                                  text=True, encoding="utf-8", errors="replace", cwd=wt)
+                   if base else None)
+    inherited = base_result is not None and base_result.returncode == 0 and base_result.stdout == text
+    result_fresh = (result.exists() and bool(text.strip())
+                    and "dispatch: worker wrote no RESULT.md" not in out and not inherited)
+    marker = wt.parent / (wt.name + ".done")
+    terminal = marker.exists() and marker.stat().st_mtime >= t0
     warned = "WARNING" in out
     print(f"worktree: {wt.name}  head: {head[:8] or '?'}  branch-advanced: {advanced}  "
           f"real-change: {real_change}  warned: {warned}")
-    return name, {"wt": wt, "advanced": advanced, "real_change": real_change, "text": text, "warned": warned}, None
+    return name, {"wt": wt, "branch": branch, "head": head, "base": base, "advanced": advanced,
+                  "changed": changed, "real_change": real_change, "hello_committed": hello_committed, "on_branch": on_branch,
+                  "result_fresh": result_fresh, "text": text, "warned": warned,
+                  "rc": res.returncode, "terminal": terminal}, None
 
 
 def check_hello(name, data):
     problems = []
+    if data["rc"] not in (0, None):
+        problems.append(f"dispatch exited {data['rc']}")
+    if not data["on_branch"]:
+        problems.append("worktree HEAD is not on the reported branch (detached)")
     if not data["advanced"]:
         problems.append("branch did not advance (worker committed nowhere / outside)")
-    hello = data["wt"] / "hello.txt"
-    if not hello.exists():
-        problems.append("hello.txt missing")
-    elif hello.read_text(encoding="utf-8", errors="replace").strip().lower() != "hello":
+    if data["hello_committed"] is None or "hello.txt" not in data["changed"]:
+        problems.append("hello.txt not committed on branch")
+    elif data["hello_committed"].strip().lower() != "hello":
         problems.append("hello.txt content wrong")
     if not data["real_change"]:
         problems.append("branch advanced only by RESULT.md (no real file change)")
+    if not data["result_fresh"]:
+        problems.append("fresh RESULT.md missing")
     if data["warned"]:
         problems.append("dispatch warned (no new commit)")
     return problems
+
+
+def check_opencode(name, data):
+    # rc is already checked by check_hello (dispatch must exit 0)
+    return check_hello(name, data)
 
 
 def check_decline(name, data):
@@ -142,10 +203,22 @@ def main():
     results = []
     if which in ("hello", "all"):
         name, data, err = run_probe("hello", HELLO_TASK, timeout)
-        results.append((name, err or check_hello(name, data)))
+        results.append((name, [err] if err else check_hello(name, data)))
     if which in ("decline", "all"):
         name, data, err = run_probe("decline", DECLINE_TASK, timeout)
-        results.append((name, err or check_decline(name, data)))
+        results.append((name, [err] if err else check_decline(name, data)))
+    if which == "opencode":
+        name, data, err = run_probe("opencode", HELLO_TASK, timeout, ("--backend", "opencode"),
+                                    [sys.executable, str(REPO / "bin" / "dispatch")])  # installed copy may predate the backend
+        problems = [err] if err else check_opencode(name, data)
+        if data and data.get("terminal"):
+            try:
+                cleanup(data["wt"], data.get("branch"))
+            except Exception as exc:
+                problems.append(f"cleanup failed: {exc}")
+        elif data and data.get("wt"):
+            print(f"preserving worktree {data['wt']} (terminal state unknown)")
+        results.append((name, problems))
     print("\n=== summary ===")
     bad = 0
     for name, problems in results:

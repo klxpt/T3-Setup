@@ -263,6 +263,17 @@ def tier1_commands() -> list[tuple[str, list[str], Path | None]]:
         ("bin/dispatch --self-test", [sys.executable, str(REPO / "bin" / "dispatch"), "--self-test"], None),
         ("bin/strata-panel --self-test", [sys.executable, str(REPO / "bin" / "strata-panel"), "--self-test"], None),
         ("bin/agent-usage --self-test", [sys.executable, str(REPO / "bin" / "agent-usage"), "--self-test"], None),
+        # Offline: prints the opencode HTTP plan, needs no live server; asserts the plan is the HTTP one.
+        (
+            "bin/dispatch --backend opencode --dry-run",
+            [sys.executable, "-I", "-c",
+             "import subprocess,sys;"
+             "r=subprocess.run([sys.executable,sys.argv[1],'--route','build','--backend','opencode','--dry-run','t'],"
+             "capture_output=True,text=True);print(r.stdout+r.stderr);"
+             "sys.exit(r.returncode or ('/api/session/' not in r.stdout))",
+             str(REPO / "bin" / "dispatch")],
+            None,
+        ),
         ("tests/dispatch.py", [sys.executable, str(REPO / "tests" / "dispatch.py")], None),
         ("tests/loop.py", [sys.executable, str(REPO / "tests" / "loop.py")], REPO / "tests" / "loop.py"),
         (
@@ -327,6 +338,30 @@ def latest_worktree(route: str) -> Path | None:
     return found[-1] if found else None
 
 
+# bin/dispatch template applied to every workflow probe (the "approved workflow" shape).
+# The neutral/blunt labels stay brief-level (CANARY_BRIEFS), not dispatch templates: passing
+# them verbatim would append the bare word to TASK.md.
+DISPATCH_FRAMING = "canary"
+
+
+def dispatch_cmd(
+    *,
+    task_title: str,
+    task_text: str,
+    route: str,
+    timeout: int,
+    passthrough: list[str],
+    framing: str | None = None,
+) -> list[str]:
+    cmd = [*resolve_dispatch(), "--route", route, "--title", task_title, "--timeout", str(timeout)]
+    if framing:
+        cmd.extend(["--framing", framing])
+    cmd.append(task_text)
+    if passthrough:
+        cmd.extend(["--", *passthrough])
+    return cmd
+
+
 def _execute_dispatch(
     *,
     task_title: str,
@@ -334,12 +369,13 @@ def _execute_dispatch(
     route: str,
     timeout: int,
     passthrough: list[str],
+    framing: str | None = DISPATCH_FRAMING,
 ) -> dict:
     """Run bin/dispatch once and return parsed provider, git, and RESULT.md artifacts."""
-    dispatch_bin = resolve_dispatch()
-    cmd = [*dispatch_bin, "--route", route, "--title", task_title, "--timeout", str(timeout), task_text]
-    if passthrough:
-        cmd.extend(["--", *passthrough])
+    cmd = dispatch_cmd(
+        task_title=task_title, task_text=task_text, route=route, timeout=timeout,
+        passthrough=passthrough, framing=framing,
+    )
 
     repo_head_before = git_rev_parse(REPO, "HEAD")
     t0 = time.monotonic()
@@ -504,7 +540,12 @@ def run_tier2(
             print(f"dispatch passthrough: -- {' '.join(effective_passthrough)}")
         for fram in framings:
             for att in range(1, repeats + 1):
-                print(f"[dry-run] probe canary-probe framing={fram} attempt={att}/{repeats}")
+                cmd = dispatch_cmd(
+                    task_title=f"canary-probe-{fram}", task_text=CANARY_BRIEFS[fram], route=route,
+                    timeout=timeout, passthrough=effective_passthrough, framing=DISPATCH_FRAMING,
+                )
+                print(f"[dry-run] probe canary-probe framing={fram} attempt={att}/{repeats} "
+                      f"dispatch --framing {cmd[cmd.index('--framing') + 1]}")
         return 0
 
     rows = []
@@ -834,6 +875,11 @@ def run_tier3(
 
 def self_test() -> int:
     """Run offline classifier assertions against built-in fixtures."""
+    # 0. Framing reaches the dispatch command, before the task text and the `--` passthrough.
+    c = dispatch_cmd(task_title="t", task_text="TASK", route="build", timeout=5,
+                     passthrough=["--provider", "x"], framing=DISPATCH_FRAMING)
+    assert c[c.index("--framing") + 1] == DISPATCH_FRAMING and c.index("--framing") < c.index("TASK") < c.index("--"), c
+    assert "--framing" not in dispatch_cmd(task_title="t", task_text="T", route="r", timeout=5, passthrough=[])
     # 1. Clean build: branch advanced, real file changed, concise RESULT.md.
     out1, _ = classify_outcome(
         advanced=True,
