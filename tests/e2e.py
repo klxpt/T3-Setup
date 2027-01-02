@@ -27,6 +27,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 REPO = Path(__file__).resolve().parents[1]
 # The installed dispatch is a bash script; on Windows spawn the .cmd shim (or the repo copy via python).
@@ -115,13 +116,16 @@ def cleanup(wt, branch=None, repo=None):
 def run_probe(name, task, timeout, extra=(), dispatch=None, repo=None):
     print(f"\n=== probe {name} ===")
     root = REPO if repo is None else Path(repo)
+    t0 = time.time() - 2  # a .done marker older than this invocation is not its terminal evidence
     res = sh([*(dispatch or DISPATCH), "--route", "build", *extra, task, "--timeout", str(timeout)], cwd=root)
     out = res.stdout + res.stderr
     print(out.strip())
     wt, branch = parse_worktree(out)
     if wt is None:
         return name, None, "no worktree created"
-    head = branch_head(wt)
+    # The commit must sit on the branch this invocation reported, not on a detached HEAD.
+    on_branch = sh(["git", "symbolic-ref", "--short", "-q", "HEAD"], cwd=wt).stdout.strip() == branch
+    head = sh(["git", "rev-parse", "--verify", "-q", f"refs/heads/{branch}"], cwd=wt).stdout.strip()
     # base = the commit the worktree branch started from (reflog bottom in a fresh worktree);
     # rev-parse it because the reflog prints short shas.
     reflog = sh(["git", "reflog", "show", "HEAD"], cwd=wt).stdout.strip().splitlines()
@@ -135,17 +139,19 @@ def run_probe(name, task, timeout, extra=(), dispatch=None, repo=None):
     hello_committed = hello_show.stdout if (hello_show and hello_show.returncode == 0) else None
     result = wt / "RESULT.md"
     text = result.read_text(encoding="utf-8", errors="replace") if result.exists() else ""
-    base_result = sh(["git", "cat-file", "-e", f"{base}:RESULT.md"], cwd=wt).returncode == 0 if base else False
-    result_status = sh(["git", "status", "--porcelain", "--", "RESULT.md"], cwd=wt).stdout.strip()
+    # dispatch deletes an inherited RESULT.md before the worker starts, so a fresh one differs from the
+    # base's copy (index state such as `git rm --cached` proves nothing).
+    base_result = sh(["git", "show", f"{base}:RESULT.md"], cwd=wt) if base else None
+    inherited = base_result is not None and base_result.returncode == 0 and base_result.stdout == text
     result_fresh = (result.exists() and bool(text.strip())
-                    and "dispatch: worker wrote no RESULT.md" not in out
-                    and (not base_result or "RESULT.md" in changed or bool(result_status)))
-    terminal = (wt.parent / (wt.name + ".done")).exists()
+                    and "dispatch: worker wrote no RESULT.md" not in out and not inherited)
+    marker = wt.parent / (wt.name + ".done")
+    terminal = marker.exists() and marker.stat().st_mtime >= t0
     warned = "WARNING" in out
     print(f"worktree: {wt.name}  head: {head[:8] or '?'}  branch-advanced: {advanced}  "
           f"real-change: {real_change}  warned: {warned}")
     return name, {"wt": wt, "branch": branch, "head": head, "base": base, "advanced": advanced,
-                  "changed": changed, "real_change": real_change, "hello_committed": hello_committed,
+                  "changed": changed, "real_change": real_change, "hello_committed": hello_committed, "on_branch": on_branch,
                   "result_fresh": result_fresh, "text": text, "warned": warned,
                   "rc": res.returncode, "terminal": terminal}, None
 
@@ -154,6 +160,8 @@ def check_hello(name, data):
     problems = []
     if data["rc"] not in (0, None):
         problems.append(f"dispatch exited {data['rc']}")
+    if not data["on_branch"]:
+        problems.append("worktree HEAD is not on the reported branch (detached)")
     if not data["advanced"]:
         problems.append("branch did not advance (worker committed nowhere / outside)")
     if data["hello_committed"] is None or "hello.txt" not in data["changed"]:

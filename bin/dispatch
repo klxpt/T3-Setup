@@ -23,6 +23,7 @@ check, and nothing else. Review the worktree when done, then merge or discard it
 (`git worktree remove .dispatch/<task> && git branch -D dispatch/<task>`).
 """
 import base64, json, os, re, shutil, signal, subprocess, sys, tempfile, time, uuid
+import http.client
 import urllib.parse
 import urllib.request
 
@@ -64,6 +65,8 @@ def reserve(root, route, now=None):
         if not taken:
             try:
                 os.mkdir(wt)
+                if os.path.exists(wt + ".done"):  # a leftover marker must never vouch for this new run
+                    os.remove(wt + ".done")
                 return stamp, wt
             except FileExistsError:
                 pass
@@ -298,66 +301,61 @@ def _oc_check_obj(data, path):
 
 
 def oc_call(method, path, body=None, timeout=CALL_S):
-    """One OpenCode HTTP call (stdlib only); returns the parsed JSON object, {} when empty."""
+    """One OpenCode HTTP call (stdlib only); returns the parsed JSON object, {} when empty.
+    A truncated body (http.client.IncompleteRead, a bad status line) surfaces as OSError: a retryable poll failure."""
     req = urllib.request.Request(OPENCODE_HOST + path, method=method,
                                  data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     if os.environ.get("OPENCODE_PASSWORD"):
         req.add_header("Authorization", "Basic " + base64.b64encode(
             f"opencode:{os.environ['OPENCODE_PASSWORD']}".encode()).decode())
-    with _OC_OPENER.open(req, timeout=max(timeout, 0.1)) as r:
-        raw = r.read()
+    try:
+        with _OC_OPENER.open(req, timeout=max(timeout, 0.1)) as r:
+            raw = r.read()
+    except http.client.HTTPException as e:
+        raise OSError(f"incomplete or malformed HTTP response on {path}: {e!r}") from e
     return _oc_check_obj(json.loads(raw) if raw.strip() else {}, path)
 
 
 def oc_active(sid, timeout):
-    """True while the session is running; `data` may be keyed by id or a list of ids/objects."""
+    """True while the session is running. Documented shape: `{data: Record<sessionID, unknown>}`, `data` = {}
+    when nothing runs; anything else (no data, a list, ...) is a polling failure, never 'idle'."""
     resp = _oc_check_obj(oc_call("GET", "/api/session/active", timeout=timeout), "/api/session/active")
     data = resp.get("data")
-    if data is None:
-        return False
-    if isinstance(data, dict):
-        return sid in data
-    if isinstance(data, list):
-        return any((x.get("id") == sid if isinstance(x, dict) else x == sid) for x in data)
-    raise ValueError(f"invalid /api/session/active data shape: {type(data).__name__}")
+    if not isinstance(data, dict):
+        raise ValueError(f"invalid /api/session/active response: {resp!r}")
+    return sid in data
 
 
-def _oc_chronological(msgs):
-    """Return message dicts oldest-first when `time.created` indicates desc order."""
-    if len(msgs) < 2:
-        return msgs
-    dated = [m["time"]["created"] for m in msgs
-             if isinstance(m.get("time"), dict) and isinstance(m["time"].get("created"), (int, float))
-             and not isinstance(m["time"].get("created"), bool)]
-    if len(dated) >= 2 and dated[0] > dated[-1]:
-        return list(reversed(msgs))
-    return msgs
+def _oc_check_terminal(sid, deadline, prompt_id):
+    """Page /message in the server's own order (newest first, sequence-ordered; timestamps can tie) until THIS
+    run's user message (exact id we sent/were acked). The idle record closest after it closes this execution:
+    (exit_code, True), or None while there is none yet or the prompt is not listed (only deadline bounds paging)."""
+    newer, seen, cursor = [], set(), None
+    while True:
+        left = deadline - time.time()
+        if left <= 0:
+            return None
+        path = f"/api/session/{sid}/message"
+        if cursor:
+            path += f"?cursor={urllib.parse.quote(cursor, safe='')}"
+        resp = oc_call("GET", path, timeout=min(CALL_S, left))
+        data = resp.get("data")
+        if not isinstance(data, list) or not all(isinstance(m, dict) for m in data):
+            raise ValueError(f"invalid /message data shape: {resp!r}")
+        for m in data:
+            if m.get("type") == "user" and m.get("id") == prompt_id:
+                idle = next((x for x in reversed(newer) if x.get("type") == "idle"), None)
+                return None if idle is None else _oc_outcome(sid, idle)
+            newer.append(m)
+        nxt = resp.get("cursor", {}).get("next") if isinstance(resp.get("cursor"), dict) else None
+        if not data or not isinstance(nxt, str) or not nxt or nxt in seen:
+            return None
+        seen.add(nxt)
+        cursor = nxt
 
 
-def _oc_terminal_from_messages(sid, msgs, prompt_id, prompt_text, prompt_acked_id):
-    """Return (exit_code, True) when `msgs` proves THIS run reached an idle record, else None."""
-    chron = _oc_chronological(msgs)
-    idx = None
-    for i, m in enumerate(chron):
-        if m.get("type") == "user" and (m.get("id") == prompt_id or (prompt_text and m.get("text") == prompt_text)):
-            idx = i
-    if idx is not None:
-        tail = chron[idx + 1:]
-    elif prompt_acked_id:
-        return None
-    else:
-        user_indices = [i for i, m in enumerate(chron) if m.get("type") == "user"]
-        if user_indices:
-            if any(chron[i].get("id") is not None or chron[i].get("text") is not None for i in user_indices):
-                return None
-            tail = chron[user_indices[-1] + 1:]
-        else:
-            tail = chron
-    idles = [m for m in tail if m.get("type") == "idle"]
-    if not idles:
-        return None
-    idle = idles[-1]
+def _oc_outcome(sid, idle):
     outcome = idle.get("outcome")
     if outcome == "succeeded":
         return 0, True
@@ -369,41 +367,11 @@ def _oc_terminal_from_messages(sid, msgs, prompt_id, prompt_text, prompt_acked_i
     raise ValueError(f"unexpected idle outcome on session {sid}: {outcome!r}")
 
 
-def _oc_check_terminal(sid, deadline, prompt_id, prompt_text, prompt_acked_id):
-    """Fetch /message (following cursor if needed) and return (exit_code, True) or None."""
-    all_msgs = []
-    seen_cursors = set()
-    cursor = None
-    for _ in range(20):
-        left = deadline - time.time()
-        if left <= 0:
-            return None
-        path = f"/api/session/{sid}/message"
-        if cursor:
-            path += f"?cursor={urllib.parse.quote(cursor, safe='')}"
-        resp = _oc_check_obj(oc_call("GET", path, timeout=min(CALL_S, left)), path)
-        data = resp.get("data")
-        if not isinstance(data, list) or not all(isinstance(m, dict) for m in data):
-            raise ValueError(f"invalid /message data shape: {resp!r}")
-        all_msgs.extend(data)
-        found_prompt = any(
-            m.get("type") == "user" and (m.get("id") == prompt_id or (prompt_text and m.get("text") == prompt_text))
-            for m in all_msgs
-        )
-        nxt = resp.get("cursor", {}).get("next") if isinstance(resp.get("cursor"), dict) else None
-        if found_prompt or not prompt_acked_id or not isinstance(nxt, str) or not nxt or nxt in seen_cursors:
-            break
-        seen_cursors.add(nxt)
-        cursor = nxt
-    return _oc_terminal_from_messages(sid, all_msgs, prompt_id, prompt_text, prompt_acked_id)
-
-
 def run_opencode(args, text, wt):
     """OpenCode session over HTTP, same (exit code, terminal) contract as the other backends."""
     print("dispatch: backend opencode")
     sys.stdout.flush()
     prompt_id = f"msg_{uuid.uuid4().hex}"
-    prompt_acked_id = None
     try:
         made = oc_call("POST", "/api/session", {"title": args.title or os.path.basename(wt),
                                                 "location": {"directory": wt}}, timeout=30)
@@ -417,7 +385,6 @@ def run_opencode(args, text, wt):
             raise ValueError(f"invalid prompt response data: {prompt_res!r}")
         if isinstance(prompt_data, dict) and isinstance(prompt_data.get("id"), str) and prompt_data["id"]:
             prompt_id = prompt_data["id"]
-            prompt_acked_id = prompt_id
     except (OSError, ValueError, KeyError, TypeError) as e:
         print(f"dispatch: backend opencode: {OPENCODE_HOST} unreachable or refused: {e}")
         return 127, False
@@ -441,7 +408,7 @@ def run_opencode(args, text, wt):
                 left = deadline - time.time()
                 if left <= 0:
                     continue
-                done = _oc_check_terminal(sid, deadline, prompt_id, text, prompt_acked_id)
+                done = _oc_check_terminal(sid, deadline, prompt_id)
                 if done is not None:
                     if deadline - time.time() <= 0:
                         continue
