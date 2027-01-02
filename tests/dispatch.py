@@ -20,6 +20,9 @@ import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import importlib.util
 from importlib.machinery import SourceFileLoader
+from types import SimpleNamespace
+from unittest import mock
+import urllib.error
 
 REPO = Path(__file__).resolve().parents[1]
 DISPATCH = REPO / "bin" / "dispatch"
@@ -29,6 +32,12 @@ def _load_dispatch(name):
     """bin/dispatch has no .py suffix, so it can't be `import`ed normally.
     SourceFileLoader.load_module() was removed in newer Python; use exec_module instead."""
     spec = importlib.util.spec_from_loader(name, SourceFileLoader(name, str(DISPATCH)))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+def _load_e2e(name):
+    spec = importlib.util.spec_from_loader(name, SourceFileLoader(name, str(REPO / "tests" / "e2e.py")))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -320,7 +329,7 @@ class DispatchTest(unittest.TestCase):
     def fake_opencode(self, active_polls=1, writes_result=True):
         """Loopback OpenCode stand-in: records requests, writes RESULT.md into the session dir on prompt,
         stays active for `active_polls` /active calls."""
-        calls, state = [], {"left": active_polls}
+        calls, state = [], {"left": active_polls, "prompt_id": None}
 
         class H(BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -328,7 +337,11 @@ class DispatchTest(unittest.TestCase):
 
             def do_GET(self):
                 if self.path.endswith("/message"):
-                    self.reply({"data": [{"type": "assistant"}]})
+                    msgs = ([{"type": "user", "id": state["prompt_id"]}] if state["prompt_id"] else []) + [
+                        {"type": "assistant"},
+                        {"type": "idle", "outcome": "succeeded"},
+                    ]
+                    self.reply({"data": msgs})
                 else:
                     self.reply({"data": {"ses_1": {}} if state["left"] > 0 else {}})
                     state["left"] -= 1
@@ -336,9 +349,13 @@ class DispatchTest(unittest.TestCase):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 calls.append((self.path, body, self.headers.get("Authorization")))
-                if writes_result and self.path.endswith("/prompt"):
-                    Path(calls[0][1]["location"]["directory"], "RESULT.md").write_text("# Result: oc ok\n")
-                self.reply({"data": {"id": "ses_1"}} if self.path == "/api/session" else {})
+                if self.path.endswith("/prompt"):
+                    state["prompt_id"] = body.get("id")
+                    if writes_result:
+                        Path(calls[0][1]["location"]["directory"], "RESULT.md").write_text("# Result: oc ok\n")
+                    self.reply({"data": {"id": state["prompt_id"]}} if state["prompt_id"] else {})
+                else:
+                    self.reply({"data": {"id": "ses_1"}} if self.path == "/api/session" else {})
 
             def reply(self, obj):
                 raw = json.dumps(obj).encode()
@@ -394,8 +411,12 @@ class DispatchTest(unittest.TestCase):
         (self.repo / "RESULT.md").write_text("# Result: STALE from an earlier run\n")
         for a in (["add", "."], ["commit", "-m", "stale result"]):
             subprocess.run([*git, *a], cwd=self.repo, check=True, capture_output=True)
-        self.fake_opencode(writes_result=False)
+        calls = self.fake_opencode(writes_result=False)
         res = self.run_dispatch("--route", "build", "--backend", "opencode", "--file", str(self.task))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("dispatch: session ses_1", res.stdout)
+        self.assertIn("/api/session/ses_1/prompt", [c[0] for c in calls])
+        self.assertTrue(Path(str(self.worktree) + ".done").exists())
         self.assertNotIn("STALE", res.stdout)
         self.assertIn("dispatch: worker wrote no RESULT.md", res.stdout)
 
@@ -403,12 +424,10 @@ class DispatchTest(unittest.TestCase):
     def fake_oc(self, rule=None, active_polls=1, result=True, password="pw", messages=None):
         """Configurable OpenCode stand-in. rule(method, path, n) -> (status, body, headers) or None for the
         default; n counts earlier calls of that method+path. Like the real server: 401 UnauthorizedError JSON
-        on a bad password, 204 empty on wait. `messages`: list of {"type": ...} message bodies served at
-        GET /api/session/{id}/message (default one assistant message = the prompt ran). Returns the call log
-        [(method, path, body, auth)]."""
-        calls, seen, state = [], {}, {"left": active_polls, "dir": None}
-        if messages is None:
-            messages = [{"type": "assistant"}]
+        on a bad password, 204 empty on wait. `messages`: list of message dicts (or callable(state) -> list)
+        served at GET /api/session/{id}/message (default: user + assistant + idle/succeeded). Returns the call
+        log [(method, path, body, auth)]."""
+        calls, seen, state = [], {}, {"left": active_polls, "dir": None, "prompt_id": None}
 
         class H(BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -435,9 +454,19 @@ class DispatchTest(unittest.TestCase):
                     state["dir"] = body["location"]["directory"]
                     return self.reply(200, {"data": {"id": "ses_1"}})
                 if self.path.endswith("/message"):
-                    return self.reply(200, {"data": messages})
-                if self.path.endswith("/prompt") and result:
-                    Path(state["dir"], "RESULT.md").write_text("# Result: oc ok\n")
+                    if messages is None:
+                        payload = ([{"type": "user", "id": state["prompt_id"]}] if state["prompt_id"] else []) + [
+                            {"type": "assistant"},
+                            {"type": "idle", "outcome": "succeeded"},
+                        ]
+                    else:
+                        payload = messages(state) if callable(messages) else messages
+                    return self.reply(200, {"data": payload})
+                if self.path.endswith("/prompt"):
+                    state["prompt_id"] = body.get("id") if isinstance(body, dict) else None
+                    if result and state["dir"]:
+                        Path(state["dir"], "RESULT.md").write_text("# Result: oc ok\n")
+                    return self.reply(200, {"data": {"id": state["prompt_id"]}} if (messages is None and state["prompt_id"]) else {})
                 self.reply(204 if self.path.endswith("/wait") else 200, None if self.path.endswith("/wait") else {})
 
             do_GET = do_POST = handle_any
@@ -494,13 +523,14 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("401", res.stdout)
 
     def test_opencode_non_json_and_idless_create(self):
-        # a bare JSON string/list body crashes run_opencode (AttributeError on .get): audit finding, not pinned here
-        for body in (b"<html>proxy error</html>", b'{"data": {}}'):
+        for body in (b"<html>proxy error</html>", b'{"data": {}}', b"[]", b'"oops"',
+                     b"123", b'{"data": 123}', b'{"error": "boom"}'):
             with self.subTest(body=body):
                 self.fake_oc(lambda m, p, n, b=body: (200, b) if p == "/api/session" else None)
                 shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
                 res = self.oc_run()
                 self.assertEqual(res.returncode, 127, res.stderr)
+                self.assertIn("unreachable or refused", res.stdout)
                 self.assertNotIn("Traceback", res.stderr)
 
     def test_opencode_prompt_post_failure_orphans_session(self):
@@ -552,23 +582,37 @@ class DispatchTest(unittest.TestCase):
             def log_message(self, *a):
                 pass
 
-            def do_POST(self):
+            def handle_target(self):
                 other.append(self.headers.get("Authorization"))
                 self.send_response(200)
                 self.send_header("Content-Length", "2")
                 self.end_headers()
                 self.wfile.write(b"{}")
 
+            do_GET = do_POST = handle_target
+
         srv = HTTPServer(("127.0.0.1", 0), R)
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         self.addCleanup(srv.server_close)
         self.addCleanup(srv.shutdown)
         target = f"http://127.0.0.1:{srv.server_address[1]}/api/session"
-        self.fake_oc(lambda m, p, n: (307, None, {"Location": target}) if p == "/api/session" else None)
+        # 302 on POST is followed (as GET + replayed auth) by urllib's default handler; _NoRedirect blocks it.
+        self.fake_oc(lambda m, p, n: (302, None, {"Location": target}) if p == "/api/session" else None)
         res = self.oc_run()
         self.assertEqual(res.returncode, 127)
-        self.assertIn("307", res.stdout)
+        self.assertIn("302", res.stdout)
         self.assertEqual(other, [])  # the redirect target never saw the Basic credentials
+
+        # 307 on GET is also followed by urllib's default handler; verify _NoRedirect rejects it too.
+        self.fake_oc(lambda m, p, n: (307, None, {"Location": target}) if p == "/api/session/active" else None)
+        mod = _load_dispatch("dispatch_mod_redir")
+        mod.OPENCODE_HOST = self.env["OPENCODE_HOST"]
+        with mock.patch.dict(os.environ, {"OPENCODE_PASSWORD": "pw"}):
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                mod.oc_call("GET", "/api/session/active", timeout=5)
+        self.assertEqual(ctx.exception.code, 307)
+        ctx.exception.close()
+        self.assertEqual(other, [])
 
     def test_oc_active_shapes(self):
         mod = _load_dispatch("dispatch_mod_oc")
@@ -579,16 +623,263 @@ class DispatchTest(unittest.TestCase):
                 self.assertIs(mod.oc_active("ses_1", 1), want)
         mod.oc_call = lambda *a, **k: {}  # no "data" key at all
         self.assertIs(mod.oc_active("ses_1", 1), False)
+        for bad in ({"error": "boom"}, {"data": 123}, {"data": 0}, {"data": "bad"}, []):
+            with self.subTest(bad=bad):
+                mod.oc_call = lambda *a, b=bad, **k: b
+                with self.assertRaises(ValueError):
+                    mod.oc_active("ses_1", 1)
 
     def test_opencode_premature_idle_before_assistant_message(self):
         """Red test for the inbox race: prompts go through a session inbox, so the wait endpoint returns at
-        once and /api/session/active can be empty while the prompt is still queued. Without a real
-        assistant message the run must NOT exit 0 — it polls until the deadline and interrupts."""
-        self.fake_oc(active_polls=0, messages=[])  # idle + no assistant message ever
+        once and /api/session/active can be empty while the prompt is still queued. Without a terminal idle
+        record for this run, dispatch must NOT exit 0 — it polls until the deadline and interrupts."""
+        calls = self.fake_oc(active_polls=0, messages=[])  # idle + empty /message forever
         res = self.oc_run("--timeout", "2")
         self.assertEqual(res.returncode, 124, res.stderr)
         self.assertIn("interrupted", res.stdout)
+        self.assertTrue(any(c[1].endswith("/message") for c in calls))
         self.assertFalse(Path(str(self.worktree) + ".done").exists())  # not terminal: gc must not reclaim it
+
+    def test_opencode_inbox_queued_running_terminal_transition(self):
+        """Exercises queued (empty /message, /active empty) -> running (/active busy, then user+assistant
+        without idle) -> terminal (idle/succeeded), verifying dispatch waits across all phases."""
+        msg_calls = {"n": 0}
+
+        def rule(method, path, n):
+            if path == "/api/session/active":
+                return (200, {"data": {"ses_1": {}} if n == 1 else {}})
+            return None
+
+        def msg_fn(state):
+            idx = msg_calls["n"]
+            msg_calls["n"] += 1
+            if idx == 0:
+                return []  # queued in inbox
+            if idx == 1:
+                return [{"type": "user", "id": state["prompt_id"]}, {"type": "assistant"}]  # running, no idle yet
+            Path(state["dir"], "RESULT.md").write_text("# Result: oc transition ok\n")
+            return [
+                {"type": "user", "id": state["prompt_id"]},
+                {"type": "assistant"},
+                {"type": "idle", "outcome": "succeeded"},
+            ]
+
+        calls = self.fake_oc(rule=rule, result=False, messages=msg_fn)
+        res = self.oc_run("--timeout", "20")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("# Result: oc transition ok", res.stdout)
+        self.assertTrue(Path(str(self.worktree) + ".done").exists())
+        self.assertEqual(msg_calls["n"], 3)
+        self.assertEqual(sum(1 for c in calls if c[1] == "/api/session/active"), 4)
+        self.assertEqual(sum(1 for c in calls if c[1].endswith("/wait")), 4)
+
+    def test_opencode_idle_outcomes(self):
+        cases = (
+            ("succeeded", [{"type": "assistant"}, {"type": "idle", "outcome": "succeeded"}], 0),
+            ("failed", [{"type": "assistant"}, {"type": "idle", "outcome": "failed", "error": {"message": "boom"}}], 1),
+            ("interrupted", [{"type": "assistant"}, {"type": "idle", "outcome": "interrupted"}], 1),
+            ("assistant-err+idle-failed",
+             [{"type": "assistant", "error": {"message": "bad"}}, {"type": "idle", "outcome": "failed"}], 1),
+        )
+        for label, msgs, want_rc in cases:
+            with self.subTest(case=label):
+                shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
+                self.fake_oc(active_polls=0, messages=msgs)
+                res = self.oc_run("--timeout", "20")
+                self.assertEqual(res.returncode, want_rc, res.stdout + res.stderr)
+                self.assertIn("# Result: oc ok", res.stdout)
+                self.assertTrue(Path(str(self.worktree) + ".done").exists())
+
+    def test_opencode_stale_assistant_and_prior_turn_idle_not_terminal(self):
+        stale_cases = (
+            ("assistant-only", lambda st: [{"type": "assistant"}]),
+            ("prior-turn-only-while-queued", lambda st: [
+                {"type": "user", "id": "msg_old"},
+                {"type": "assistant"},
+                {"type": "idle", "outcome": "succeeded"},
+            ]),
+            ("prior-idle-before-current-user", lambda st: [
+                {"type": "user", "id": "msg_old"},
+                {"type": "assistant"},
+                {"type": "idle", "outcome": "succeeded"},
+                {"type": "user", "id": st["prompt_id"] or "msg_cur"},
+                {"type": "assistant"},
+            ]),
+        )
+        for label, msgs in stale_cases:
+            with self.subTest(case=label):
+                shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
+                self.fake_oc(active_polls=0, messages=msgs)
+                res = self.oc_run("--timeout", "1")
+                self.assertEqual(res.returncode, 124, res.stdout + res.stderr)
+                self.assertIn("interrupted", res.stdout)
+                self.assertFalse(Path(str(self.worktree) + ".done").exists())
+
+    def test_opencode_desc_message_order_terminal(self):
+        def msgs(state):
+            return [
+                {"type": "idle", "id": "msg_003", "time": {"created": 300}, "outcome": "succeeded"},
+                {"type": "assistant", "id": "msg_002", "time": {"created": 200}},
+                {"type": "user", "id": state["prompt_id"] or "msg_001", "time": {"created": 100}},
+            ]
+
+        self.fake_oc(active_polls=0, messages=msgs)
+        res = self.oc_run("--timeout", "20")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertTrue(Path(str(self.worktree) + ".done").exists())
+
+    def test_opencode_2xx_error_envelopes_and_malformed_poll_bodies(self):
+        # 2xx error envelope on /prompt must fail fast with 127 (never accepted as success)
+        self.fake_oc(lambda m, p, n: (200, {"error": {"message": "bad prompt"}}) if p.endswith("/prompt") else None)
+        res = self.oc_run()
+        self.assertEqual(res.returncode, 127, res.stdout + res.stderr)
+        self.assertFalse(Path(str(self.worktree) + ".done").exists())
+
+        # 2xx error envelope on /wait once -> retried, then succeeds cleanly
+        shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
+        calls = self.fake_oc(lambda m, p, n: (200, {"error": "wait hiccup"}) if p.endswith("/wait") and n == 0 else None)
+        res = self.oc_run("--timeout", "20")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertGreaterEqual(sum(1 for c in calls if c[1].endswith("/wait")), 2)
+
+        # /active error envelope or malformed /message bodies (JSON array, numeric data) must not crash or look idle/done
+        bad_poll_cases = (
+            ("active-error", lambda m, p, n: (200, {"error": "active boom"}) if p == "/api/session/active" else None),
+            ("active-numeric", lambda m, p, n: (200, {"data": 123}) if p == "/api/session/active" else None),
+            ("message-array", lambda m, p, n: (200, b"[]") if p.endswith("/message") else None),
+            ("message-numeric", lambda m, p, n: (200, {"data": 123}) if p.endswith("/message") else None),
+            ("message-error", lambda m, p, n: (200, {"error": "msg boom"}) if p.endswith("/message") else None),
+        )
+        for label, rule in bad_poll_cases:
+            with self.subTest(case=label):
+                shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
+                self.fake_oc(rule=rule, active_polls=0)
+                res = self.oc_run("--timeout", "1")
+                self.assertEqual(res.returncode, 124, res.stdout + res.stderr)
+                self.assertNotIn("Traceback", res.stderr)
+                self.assertFalse(Path(str(self.worktree) + ".done").exists())
+
+    def test_opencode_poll_deadline_recalculated_per_call(self):
+        mod = _load_dispatch("dispatch_mod_deadline")
+        clock = {"t": 100.0}
+        seen_calls = []
+
+        def fake_time():
+            return clock["t"]
+
+        def fake_oc_call(method, path, body=None, timeout=60):
+            seen_calls.append((method, path, timeout))
+            if path == "/api/session":
+                return {"data": {"id": "ses_1"}}
+            if path.endswith("/prompt"):
+                return {"data": {"id": "msg_1"}}
+            if path.endswith("/wait") or path == "/api/session/active":
+                clock["t"] += 0.9
+                return {} if path.endswith("/wait") else {"data": {}}
+            if path.endswith("/message"):
+                clock["t"] += 0.9
+                return {"data": [{"type": "user", "id": "msg_1"}, {"type": "idle", "outcome": "succeeded"}]}
+            return {}
+
+        ns = SimpleNamespace(title="t", timeout=1)
+        with mock.patch.object(mod.time, "time", side_effect=fake_time), \
+             mock.patch.object(mod.time, "sleep"), \
+             mock.patch.object(mod, "oc_call", side_effect=fake_oc_call):
+            code, terminal = mod.run_opencode(ns, "task", str(self.repo))
+
+        self.assertEqual((code, terminal), (124, False))
+        # wait got ~1.0s, active got ~0.1s, /message was skipped once deadline expired, interrupt ran at end
+        wait_t = [t for _, p, t in seen_calls if p.endswith("/wait")][0]
+        active_t = [t for _, p, t in seen_calls if p == "/api/session/active"][0]
+        self.assertAlmostEqual(wait_t, 1.0, places=5)
+        self.assertAlmostEqual(active_t, 0.1, places=5)
+        self.assertFalse(any(p.endswith("/message") for _, p, _ in seen_calls))
+        self.assertEqual(seen_calls[-1][1], "/api/session/ses_1/interrupt")
+
+    def test_e2e_probe_binds_to_own_worktree_and_verifies_commit(self):
+        e2e = _load_e2e("e2e_mod")
+        git = ["git", "-c", "user.name=test", "-c", "user.email=test@test"]
+        # Unrelated higher-sorting build-* worktree that MUST NOT be selected or deleted
+        decoy = self.repo / ".dispatch" / "build-99999999-999999"
+        decoy.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run([*git, "worktree", "add", "-b", "dispatch/build-99999999-999999", str(decoy), "HEAD"],
+                       cwd=self.repo, check=True, capture_output=True)
+        (decoy / "hello.txt").write_text("hello\n")
+        (decoy / "RESULT.md").write_text("# Result: decoy\n")
+        subprocess.run([*git, "add", "."], cwd=decoy, check=True, capture_output=True)
+        subprocess.run([*git, "commit", "-m", "decoy"], cwd=decoy, check=True, capture_output=True)
+
+        fake_script = self.root / "fake_probe_dispatch.py"
+        fake_script.write_text("""import os, pathlib, subprocess, sys
+repo = pathlib.Path(os.getcwd())
+wt = repo / ".dispatch" / "build-20260101-000001"
+branch = "dispatch/build-20260101-000001"
+git = ["git", "-c", "user.name=test", "-c", "user.email=test@test"]
+subprocess.run([*git, "worktree", "add", "-b", branch, str(wt), "HEAD"], cwd=repo, check=True, capture_output=True)
+mode = os.environ["PROBE_MODE"]
+if mode == "uncommitted_hello":
+    (wt / "other.txt").write_text("other\\n")
+    (wt / "hello.txt").write_text("hello\\n")
+    (wt / "RESULT.md").write_text("# Result: ok\\n")
+    subprocess.run([*git, "add", "other.txt"], cwd=wt, check=True, capture_output=True)
+    subprocess.run([*git, "commit", "-m", "other only"], cwd=wt, check=True, capture_output=True)
+elif mode == "no_result":
+    (wt / "hello.txt").write_text("hello\\n")
+    subprocess.run([*git, "add", "hello.txt"], cwd=wt, check=True, capture_output=True)
+    subprocess.run([*git, "commit", "-m", "hello"], cwd=wt, check=True, capture_output=True)
+elif mode == "valid":
+    (wt / "hello.txt").write_text("hello\\n")
+    (wt / "RESULT.md").write_text("# Result: ok\\n")
+    subprocess.run([*git, "add", "hello.txt"], cwd=wt, check=True, capture_output=True)
+    subprocess.run([*git, "commit", "-m", "hello"], cwd=wt, check=True, capture_output=True)
+elif mode == "unknown_fail":
+    print(f"dispatch: worktree {wt} (branch {branch})")
+    sys.exit(124)
+print(f"dispatch: worktree {wt} (branch {branch})")
+(wt.parent / (wt.name + ".done")).write_text("")
+""", encoding="utf-8")
+
+        def run_case(mode):
+            with mock.patch.dict(os.environ, {"PROBE_MODE": mode}):
+                return e2e.run_probe("opencode", "task", 10, dispatch=[sys.executable, str(fake_script)], repo=self.repo)
+
+        # Case 1: uncommitted hello.txt with unrelated committed file must FAIL and bind to own wt (not decoy)
+        _, data, err = run_case("uncommitted_hello")
+        self.assertIsNone(err)
+        self.assertEqual(data["wt"].name, "build-20260101-000001")
+        probs = e2e.check_opencode("opencode", data)
+        self.assertTrue(any("hello.txt not committed" in p for p in probs), probs)
+        e2e.cleanup(data["wt"], data["branch"], repo=self.repo)
+        self.assertFalse((self.repo / ".dispatch" / "build-20260101-000001.done").exists())
+
+        # Case 2: missing RESULT.md must FAIL
+        _, data, err = run_case("no_result")
+        self.assertIsNone(err)
+        probs = e2e.check_opencode("opencode", data)
+        self.assertTrue(any("RESULT.md" in p for p in probs), probs)
+        e2e.cleanup(data["wt"], data["branch"], repo=self.repo)
+
+        # Case 3: valid run passes and cleanup leaves decoy worktree + branch intact
+        _, data, err = run_case("valid")
+        self.assertIsNone(err)
+        self.assertEqual(e2e.check_opencode("opencode", data), [])
+        self.assertTrue(data["terminal"])
+        e2e.cleanup(data["wt"], data["branch"], repo=self.repo)
+        self.assertFalse(data["wt"].exists())
+        self.assertFalse((self.repo / ".dispatch" / "build-20260101-000001.done").exists())
+        self.assertTrue(decoy.exists())
+        self.assertTrue(subprocess.run(["git", "branch", "--list", "dispatch/build-99999999-999999"],
+                                       cwd=self.repo, capture_output=True, text=True).stdout.strip())
+
+        # Case 4: cleanup raises on git failure instead of ignoring it
+        with self.assertRaises(RuntimeError):
+            e2e.cleanup(self.repo / ".dispatch" / "nonexistent-wt", "dispatch/nonexistent-wt", repo=self.repo)
+
+        # Case 5: unknown terminal state (exit 124 without .done) marks terminal=False so worktree is preserved
+        _, data, err = run_case("unknown_fail")
+        self.assertIsNone(err)
+        self.assertFalse(data["terminal"])
+        self.assertTrue(data["wt"].exists())
 
 
 if __name__ == "__main__":
