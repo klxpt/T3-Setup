@@ -334,7 +334,7 @@ def latest_worktree(route: str) -> Path | None:
     d = REPO / ".dispatch"
     if not d.exists():
         return None
-    found = sorted(d.glob(f"{route}-*"))
+    found = sorted(p for p in d.glob(f"{route}-*") if p.is_dir())
     return found[-1] if found else None
 
 
