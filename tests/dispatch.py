@@ -735,6 +735,20 @@ class DispatchTest(unittest.TestCase):
                 self.assertEqual(res.returncode, 124 if want is None else want, res.stdout + res.stderr)
                 self.assertEqual(Path(str(self.worktree) + ".done").exists(), want is not None)
 
+    def test_opencode_idle_does_not_carry_past_later_user(self):
+        def msgs(st):
+            return [
+                {"type": "idle", "outcome": "succeeded"},
+                {"type": "user", "id": "msg_next"},
+                {"type": "user", "id": st["prompt_id"]},
+            ]
+
+        self.fake_oc(active_polls=0, messages=msgs)
+        res = self.oc_run("--timeout", "1")
+        self.assertEqual(res.returncode, 124, res.stdout + res.stderr)
+        self.assertIn("interrupted", res.stdout)
+        self.assertFalse(Path(str(self.worktree) + ".done").exists())
+
     def test_opencode_prompt_on_page_21_found_within_deadline(self):
         def msgs(st):  # 24 newer records then the user message: page size 1 -> the prompt is on page 25
             return [{"type": "idle", "outcome": "succeeded"}] + [{"type": "assistant"}] * 23 + [{"type": "user", "id": st["prompt_id"]}]
@@ -935,7 +949,7 @@ print(f"dispatch: worktree {wt} (branch {branch})")
         e2e.cleanup(data["wt"], data["branch"], repo=self.repo)
 
         # Case 8 (finding 4): an unchanged inherited RESULT.md with a dirty index is not a fresh result
-        (self.repo / "RESULT.md").write_text("# Result: inherited\n")
+        (self.repo / "RESULT.md").write_text("# Result: café\n", encoding="utf-8")
         for a in (["add", "RESULT.md"], ["commit", "-m", "inherited result"]):
             subprocess.run([*git, *a], cwd=self.repo, check=True, capture_output=True)
         _, data, err = run_case("inherited_result")
@@ -944,8 +958,8 @@ print(f"dispatch: worktree {wt} (branch {branch})")
         self.assertTrue(any("RESULT.md missing" in p for p in probs), probs)
         e2e.cleanup(data["wt"], data["branch"], repo=self.repo)
 
-    def test_reserve_clears_a_stale_done_marker_for_a_reused_name(self):
-        """Finding 3: a `.done` left without its worktree/branch must not vouch for the replacement run."""
+    def test_reserve_skips_a_stale_done_marker_without_worktree(self):
+        """A `.done` left without its worktree must keep the name occupied for a replacement run."""
         mod = _load_dispatch("dispatch_mod_reserve")
         d = self.repo / ".dispatch"
         d.mkdir(exist_ok=True)
@@ -954,8 +968,9 @@ print(f"dispatch: worktree {wt} (branch {branch})")
         marker = d / f"build-{stamp}.done"
         marker.write_text("")
         got_stamp, wt = mod.reserve(str(self.repo), "build", now=now)
-        self.assertEqual(got_stamp, stamp)  # the name was reused...
-        self.assertFalse(marker.exists())  # ...and the old marker is gone
+        self.assertNotEqual(got_stamp, stamp)
+        self.assertFalse(Path(wt + ".done").exists())
+        self.assertTrue(marker.exists())
 
 
 if __name__ == "__main__":

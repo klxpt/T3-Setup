@@ -82,10 +82,6 @@ def parse_worktree(out):
     return wt, branch
 
 
-def branch_head(wt):
-    return sh(["git", "rev-parse", "HEAD"], cwd=wt).stdout.strip()
-
-
 def changed_files(wt, base, head):
     """Paths changed between base and head (empty list when nothing changed)."""
     if not head or head == base:
@@ -141,7 +137,9 @@ def run_probe(name, task, timeout, extra=(), dispatch=None, repo=None):
     text = result.read_text(encoding="utf-8", errors="replace") if result.exists() else ""
     # dispatch deletes an inherited RESULT.md before the worker starts, so a fresh one differs from the
     # base's copy (index state such as `git rm --cached` proves nothing).
-    base_result = sh(["git", "show", f"{base}:RESULT.md"], cwd=wt) if base else None
+    base_result = (subprocess.run(["git", "show", f"{base}:RESULT.md"], capture_output=True,
+                                  text=True, encoding="utf-8", errors="replace", cwd=wt)
+                   if base else None)
     inherited = base_result is not None and base_result.returncode == 0 and base_result.stdout == text
     result_fresh = (result.exists() and bool(text.strip())
                     and "dispatch: worker wrote no RESULT.md" not in out and not inherited)
