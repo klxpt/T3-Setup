@@ -317,7 +317,7 @@ class DispatchTest(unittest.TestCase):
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("no task", res.stderr)
 
-    def fake_opencode(self, active_polls=1):
+    def fake_opencode(self, active_polls=1, writes_result=True):
         """Loopback OpenCode stand-in: records requests, writes RESULT.md into the session dir on prompt,
         stays active for `active_polls` /active calls."""
         calls, state = [], {"left": active_polls}
@@ -333,7 +333,7 @@ class DispatchTest(unittest.TestCase):
             def do_POST(self):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 calls.append((self.path, body, self.headers.get("Authorization")))
-                if self.path.endswith("/prompt"):
+                if writes_result and self.path.endswith("/prompt"):
                     Path(calls[0][1]["location"]["directory"], "RESULT.md").write_text("# Result: oc ok\n")
                 self.reply({"data": {"id": "ses_1"}} if self.path == "/api/session" else {})
 
@@ -383,6 +383,18 @@ class DispatchTest(unittest.TestCase):
         res = self.run_dispatch("--file", str(self.task))
         self.assertNotEqual(res.returncode, 0)
         self.assertIn("--route", res.stderr)
+
+    def test_stale_tracked_result_md_is_not_reported(self):
+        """RESULT.md committed to the base branch (an earlier worker's) must not pass for this worker's
+        result: the worker here never writes one, so dispatch has to say so (2027-01-02 stale-session bug)."""
+        git = ["git", "-c", "user.name=test", "-c", "user.email=test@test"]
+        (self.repo / "RESULT.md").write_text("# Result: STALE from an earlier run\n")
+        for a in (["add", "."], ["commit", "-m", "stale result"]):
+            subprocess.run([*git, *a], cwd=self.repo, check=True, capture_output=True)
+        self.fake_opencode(writes_result=False)
+        res = self.run_dispatch("--route", "build", "--backend", "opencode", "--file", str(self.task))
+        self.assertNotIn("STALE", res.stdout)
+        self.assertIn("dispatch: worker wrote no RESULT.md", res.stdout)
 
 
 if __name__ == "__main__":
