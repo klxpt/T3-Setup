@@ -135,7 +135,7 @@ class DispatchTest(unittest.TestCase):
 
     @property
     def worktree(self):
-        found = list((self.repo / ".dispatch").glob("build-*")) if (self.repo / ".dispatch").exists() else []
+        found = [p for p in (self.repo / ".dispatch").glob("build-*") if p.is_dir()] if (self.repo / ".dispatch").exists() else []
         return found[0] if found else None
 
     def t3_argv(self):
