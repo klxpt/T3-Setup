@@ -38,6 +38,16 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 _OC_OPENER = urllib.request.build_opener(_NoRedirect)
 
+
+class _OCHTTPError(Exception):
+    def __init__(self, status, body):
+        self.status, self.body = status, body
+        super().__init__(f"HTTP {status}: {body or '<empty body>'}")
+
+
+class _OCApplicationError(ValueError):
+    pass
+
 # RESULT.md echoes worker text; Windows consoles can be cp1250 and die on non-ASCII.
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
@@ -291,16 +301,16 @@ def run_backend(args, start, text, wt):
 def _oc_check_obj(data, path):
     """Validate an OpenCode JSON object response and reject top-level error envelopes."""
     if not isinstance(data, dict):
-        raise ValueError(f"expected JSON object from {path}, got {type(data).__name__}")
+        raise _OCApplicationError(f"expected JSON object from {path}, got {type(data).__name__}")
     err = data.get("error")
     if (err is not None and err is not False) or str(data.get("_tag", "")).endswith("Error"):
-        raise ValueError(f"opencode error on {path}: {err if err is not None else data}")
+        raise _OCApplicationError(f"opencode error on {path}: {err if err is not None else data}")
     return data
 
 
 def oc_call(method, path, body=None, timeout=CALL_S):
     """One OpenCode HTTP call (stdlib only); returns the parsed JSON object, {} when empty.
-    A truncated body (http.client.IncompleteRead, a bad status line) surfaces as OSError: a retryable poll failure."""
+    Reachable HTTP/application failures are explicit; connection failures remain OSError."""
     req = urllib.request.Request(OPENCODE_HOST + path, method=method,
                                  data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
@@ -310,19 +320,39 @@ def oc_call(method, path, body=None, timeout=CALL_S):
     try:
         with _OC_OPENER.open(req, timeout=max(timeout, 0.1)) as r:
             raw = r.read()
+    except urllib.error.HTTPError as e:
+        status = e.code
+        try:
+            try:
+                detail = e.read().decode("utf-8", "replace").strip()
+            except (http.client.IncompleteRead, OSError) as read_error:
+                detail = getattr(read_error, "partial", b"").decode("utf-8", "replace").strip()
+        finally:
+            e.close()
+        raise _OCHTTPError(status, detail) from e
     except http.client.HTTPException as e:
+        # A dropped or truncated response is a transient network failure, not a
+        # valid application response. Polling can retry it until its deadline.
         raise OSError(f"incomplete or malformed HTTP response on {path}: {e!r}") from e
-    return _oc_check_obj(json.loads(raw) if raw.strip() else {}, path)
+    try:
+        data = json.loads(raw) if raw.strip() else {}
+    except (TypeError, ValueError) as e:
+        raise _OCApplicationError(f"invalid JSON from {path}: {e}") from e
+    return _oc_check_obj(data, path)
 
 
 def oc_active(sid, timeout):
-    """True while the session is running. Documented shape: `{data: Record<sessionID, unknown>}`, `data` = {}
-    when nothing runs; anything else (no data, a list, ...) is a polling failure, never 'idle'."""
+    """True while the session is running across the known active-response shapes."""
     resp = _oc_check_obj(oc_call("GET", "/api/session/active", timeout=timeout), "/api/session/active")
     data = resp.get("data")
-    if not isinstance(data, dict):
-        raise ValueError(f"invalid /api/session/active response: {resp!r}")
-    return sid in data
+    if isinstance(data, dict):
+        return sid in data or data.get("id") == sid
+    if isinstance(data, list):
+        if not all(isinstance(item, str) or (isinstance(item, dict) and isinstance(item.get("id"), str))
+                   for item in data):
+            raise _OCApplicationError(f"invalid /api/session/active response: {resp!r}")
+        return any(item == sid or (isinstance(item, dict) and item.get("id") == sid) for item in data)
+    raise _OCApplicationError(f"invalid /api/session/active response: {resp!r}")
 
 
 def _oc_check_terminal(sid, deadline, prompt_id):
@@ -340,7 +370,7 @@ def _oc_check_terminal(sid, deadline, prompt_id):
         resp = oc_call("GET", path, timeout=min(CALL_S, left))
         data = resp.get("data")
         if not isinstance(data, list) or not all(isinstance(m, dict) for m in data):
-            raise ValueError(f"invalid /message data shape: {resp!r}")
+            raise _OCApplicationError(f"invalid /message data shape: {resp!r}")
         for m in data:
             if m.get("type") == "user" and m.get("id") == prompt_id:
                 return None if idle is None else _oc_outcome(sid, idle)
@@ -364,7 +394,16 @@ def _oc_outcome(sid, idle):
         detail = err.get("message") if isinstance(err, dict) else err
         print(f"dispatch: backend opencode session {sid} {outcome}" + (f": {detail}" if detail else ""))
         return 1, True
-    raise ValueError(f"unexpected idle outcome on session {sid}: {outcome!r}")
+    raise _OCApplicationError(f"unexpected idle outcome on session {sid}: {outcome!r}")
+
+
+def _oc_interrupt(sid, failure_label="interrupt"):
+    try:
+        oc_call("POST", f"/api/session/{sid}/interrupt", timeout=10)
+    except Exception as e:
+        print(f"dispatch: session {sid} {failure_label} failed: {e}")
+        return False
+    return True
 
 
 def run_opencode(args, text, wt):
@@ -372,32 +411,50 @@ def run_opencode(args, text, wt):
     print("dispatch: backend opencode")
     sys.stdout.flush()
     prompt_id = f"msg_{uuid.uuid4().hex}"
+    sid = None
     try:
         made = oc_call("POST", "/api/session", {"title": args.title or os.path.basename(wt),
                                                 "location": {"directory": wt}}, timeout=30)
         obj = made["data"] if "data" in made else made
         if not isinstance(obj, dict) or not isinstance(obj.get("id"), str) or not obj["id"]:
-            raise ValueError(f"invalid session create response: {made!r}")
+            raise _OCApplicationError(f"invalid session create response: {made!r}")
         sid = obj["id"]
         prompt_res = oc_call("POST", f"/api/session/{sid}/prompt", {"id": prompt_id, "text": text}, timeout=30)
         prompt_data = prompt_res.get("data")
         if prompt_data is not None and not isinstance(prompt_data, dict):
-            raise ValueError(f"invalid prompt response data: {prompt_res!r}")
+            raise _OCApplicationError(f"invalid prompt response data: {prompt_res!r}")
         if isinstance(prompt_data, dict) and isinstance(prompt_data.get("id"), str) and prompt_data["id"]:
             prompt_id = prompt_data["id"]
-    except (OSError, ValueError, KeyError, TypeError) as e:
-        print(f"dispatch: backend opencode: {OPENCODE_HOST} unreachable or refused: {e}")
+    except _OCHTTPError as e:
+        if sid:
+            print(f"dispatch: session {sid}")
+            _oc_interrupt(sid, "cleanup")
+        detail = str(e)
+        if not os.environ.get("OPENCODE_PASSWORD") and e.status == 401:
+            detail += " (set OPENCODE_PASSWORD)"
+        print(f"dispatch: backend opencode: {detail}")
+        return 1, False
+    except (ValueError, KeyError, TypeError) as e:
+        if sid:
+            print(f"dispatch: session {sid}")
+            _oc_interrupt(sid, "cleanup")
+        print(f"dispatch: backend opencode application error: {e}")
+        return 1, False
+    except OSError as e:
+        if sid:
+            print(f"dispatch: session {sid}")
+            _oc_interrupt(sid, "cleanup")
+            print(f"dispatch: backend opencode prompt failed: {e}")
+            return 127, False
+        print(f"dispatch: backend opencode: {OPENCODE_HOST} unreachable: {e}")
         return 127, False
     print(f"dispatch: session {sid}")
     deadline = time.time() + args.timeout
     while True:
         left = deadline - time.time()
         if left <= 0:
-            print(f"dispatch: timeout after {args.timeout}s; session {sid} interrupted")
-            try:
-                oc_call("POST", f"/api/session/{sid}/interrupt", timeout=10)
-            except (OSError, ValueError):
-                pass
+            state = "interrupted" if _oc_interrupt(sid) else "interrupt failed"
+            print(f"dispatch: timeout after {args.timeout}s; session {sid} {state}")
             return 124, False
         try:  # experimental wait returns at once when idle; active + terminal idle record confirm THIS run ended
             oc_call("POST", f"/api/experimental/session/{sid}/wait", timeout=min(CALL_S, left))
@@ -412,8 +469,22 @@ def run_opencode(args, text, wt):
                 if done is not None:
                     if deadline - time.time() <= 0:
                         continue
+                    if done[0] == 0 and not os.path.isfile(os.path.join(wt, "RESULT.md")):
+                        print("dispatch: idle session wrote no RESULT.md")
+                        return 1, True
                     return done
-        except (OSError, ValueError):  # a wait timeout or hiccup: poll again until the deadline
+        except _OCHTTPError as e:
+            if e.status == 429 or e.status >= 500:
+                pass
+            else:
+                print(f"dispatch: backend opencode poll failed: {e}")
+                _oc_interrupt(sid)
+                return 1, False
+        except _OCApplicationError as e:
+            print(f"dispatch: backend opencode poll failed: {e}")
+            _oc_interrupt(sid)
+            return 1, False
+        except OSError:  # a network hiccup: poll again until the deadline
             pass
         time.sleep(min(POLL_S, max(deadline - time.time(), 0)))
 
