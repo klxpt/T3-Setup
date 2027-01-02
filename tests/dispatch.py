@@ -397,11 +397,15 @@ class DispatchTest(unittest.TestCase):
         self.assertIn("dispatch: worker wrote no RESULT.md", res.stdout)
 
     # --- OpenCode API-gap cases (v2.5.1: wait=204 empty, errors 400/401/404/503; prompt/create 200, 400/401/404/409/502) ---
-    def fake_oc(self, rule=None, active_polls=1, result=True, password="pw"):
+    def fake_oc(self, rule=None, active_polls=1, result=True, password="pw", messages=None):
         """Configurable OpenCode stand-in. rule(method, path, n) -> (status, body, headers) or None for the
         default; n counts earlier calls of that method+path. Like the real server: 401 UnauthorizedError JSON
-        on a bad password, 204 empty on wait. Returns the call log [(method, path, body, auth)]."""
+        on a bad password, 204 empty on wait. `messages`: list of {"type": ...} message bodies served at
+        GET /api/session/{id}/message (default one assistant message = the prompt ran). Returns the call log
+        [(method, path, body, auth)]."""
         calls, seen, state = [], {}, {"left": active_polls, "dir": None}
+        if messages is None:
+            messages = [{"type": "assistant"}]
 
         class H(BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -427,6 +431,8 @@ class DispatchTest(unittest.TestCase):
                 if self.path == "/api/session":
                     state["dir"] = body["location"]["directory"]
                     return self.reply(200, {"data": {"id": "ses_1"}})
+                if self.path.endswith("/message"):
+                    return self.reply(200, {"data": messages})
                 if self.path.endswith("/prompt") and result:
                     Path(state["dir"], "RESULT.md").write_text("# Result: oc ok\n")
                 self.reply(204 if self.path.endswith("/wait") else 200, None if self.path.endswith("/wait") else {})
@@ -570,6 +576,16 @@ class DispatchTest(unittest.TestCase):
                 self.assertIs(mod.oc_active("ses_1", 1), want)
         mod.oc_call = lambda *a, **k: {}  # no "data" key at all
         self.assertIs(mod.oc_active("ses_1", 1), False)
+
+    def test_opencode_premature_idle_before_assistant_message(self):
+        """Red test for the inbox race: prompts go through a session inbox, so the wait endpoint returns at
+        once and /api/session/active can be empty while the prompt is still queued. Without a real
+        assistant message the run must NOT exit 0 — it polls until the deadline and interrupts."""
+        self.fake_oc(active_polls=0, messages=[])  # idle + no assistant message ever
+        res = self.oc_run("--timeout", "2")
+        self.assertEqual(res.returncode, 124, res.stderr)
+        self.assertIn("interrupted", res.stdout)
+        self.assertFalse(Path(str(self.worktree) + ".done").exists())  # not terminal: gc must not reclaim it
 
 
 if __name__ == "__main__":

@@ -332,7 +332,11 @@ def run_opencode(args, text, wt):
         try:  # experimental wait returns at once when idle; the active list confirms it
             oc_call("POST", f"/api/experimental/session/{sid}/wait", timeout=min(CALL_S, left))
             if not oc_active(sid, min(CALL_S, left)):
-                return 0, True
+                # idle can also mean the inbox race: prompts are enqueued, so an idle report before the
+                # first assistant message must not count as done.
+                data = oc_call("GET", f"/api/session/{sid}/message", timeout=min(CALL_S, left)).get("data") or []
+                if any(isinstance(m, dict) and m.get("type") == "assistant" for m in data):
+                    return 0, True
         except (OSError, ValueError):  # a wait timeout or hiccup: poll again until the deadline
             pass
         time.sleep(min(POLL_S, max(deadline - time.time(), 0)))
