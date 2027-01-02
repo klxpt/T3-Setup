@@ -553,6 +553,25 @@ class DispatchTest(unittest.TestCase):
         self.assertEqual(os.path.normpath(calls[0][2]["location"]["directory"]), os.path.normpath(str(self.worktree)))
         self.assertFalse(Path(str(self.worktree) + ".done").exists())
 
+    def test_opencode_prompt_network_failure_interrupts_and_returns_127(self):
+        mod = _load_dispatch("dispatch_mod_prompt_network")
+        calls = []
+
+        def fake_oc_call(method, path, body=None, timeout=60):
+            calls.append(path)
+            if path == "/api/session":
+                return {"data": {"id": "ses_1"}}
+            if path.endswith("/prompt"):
+                raise OSError("connection reset")
+            return {}
+
+        ns = SimpleNamespace(title="t", timeout=1)
+        with mock.patch.object(mod, "oc_call", side_effect=fake_oc_call):
+            code, terminal = mod.run_opencode(ns, "task", str(self.repo))
+        self.assertEqual((code, terminal), (127, False))
+        self.assertEqual(calls, ["/api/session", "/api/session/ses_1/prompt",
+                                 "/api/session/ses_1/interrupt"])
+
     def test_opencode_timeout_interrupt_failure_still_124(self):
         calls = self.fake_oc(lambda m, p, n: (500, {"message": "x"}) if p.endswith("/interrupt") else None, active_polls=10**6)
         res = self.oc_run("--timeout", "1")
@@ -563,20 +582,27 @@ class DispatchTest(unittest.TestCase):
         self.assertFalse(Path(str(self.worktree) + ".done").exists())
 
     def test_opencode_wait_http_errors_fail_fast(self):
-        for status in (404, 503):  # session unknown / wait refused: swallowed, polled again, then interrupted
-            with self.subTest(status=status):
-                calls = self.fake_oc(lambda m, p, n, s=status: (s, {"message": "x"}) if p.endswith("/wait") else None)
-                shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
-                res = self.oc_run("--timeout", "1")
-                self.assertEqual(res.returncode, 1, res.stderr)
-                self.assertEqual(len([c for c in calls if c[1].endswith("/wait")]), 1)
-                self.assertNotEqual(calls[-1][1], "/api/session/ses_1/interrupt")
+        calls = self.fake_oc(lambda m, p, n: (404, {"message": "x"}) if p.endswith("/wait") else None)
+        res = self.oc_run("--timeout", "1")
+        self.assertEqual(res.returncode, 1, res.stderr)
+        self.assertEqual(len([c for c in calls if c[1].endswith("/wait")]), 1)
+        self.assertEqual(calls[-1][1], "/api/session/ses_1/interrupt")
+        self.assertFalse(Path(str(self.worktree) + ".done").exists())
+
+    def test_opencode_transient_wait_503_times_out_and_interrupts(self):
+        calls = self.fake_oc(lambda m, p, n: (503, {"message": "busy"}) if p.endswith("/wait") else None)
+        res = self.oc_run("--timeout", "1")
+        self.assertEqual(res.returncode, 124, res.stderr)
+        self.assertGreater(sum(1 for c in calls if c[1].endswith("/wait")), 1)
+        self.assertEqual(calls[-1][1], "/api/session/ses_1/interrupt")
+        self.assertIn("session ses_1 interrupted", res.stdout)
+        self.assertFalse(Path(str(self.worktree) + ".done").exists())
 
     def test_opencode_transient_wait_error_then_done(self):
         calls = self.fake_oc(lambda m, p, n: (503, {"message": "busy"}) if p.endswith("/wait") and n == 0 else None)
         res = self.oc_run("--timeout", "20")
-        self.assertEqual(res.returncode, 1, res.stderr)
-        self.assertIn("HTTP 503", res.stdout)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertGreaterEqual(sum(1 for c in calls if c[1].endswith("/wait")), 2)
 
     def test_opencode_idle_without_result_md(self):
         self.fake_oc(result=False)
@@ -793,12 +819,17 @@ class DispatchTest(unittest.TestCase):
         for label, rule in bad_poll_cases:
             with self.subTest(case=label):
                 shutil.rmtree(self.repo / ".dispatch", ignore_errors=True)
-                self.fake_oc(rule=rule, active_polls=0)
+                calls = self.fake_oc(rule=rule, active_polls=0)
                 res = self.oc_run("--timeout", "1")
-                self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
-                self.assertIn("poll failed", res.stdout)
+                if label.endswith("truncated"):
+                    self.assertEqual(res.returncode, 124, res.stdout + res.stderr)
+                    self.assertIn("timeout after 1s", res.stdout)
+                else:
+                    self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+                    self.assertIn("poll failed", res.stdout)
                 self.assertNotIn("Traceback", res.stderr)
-                self.assertTrue(Path(str(self.worktree) + ".done").exists())
+                self.assertEqual(calls[-1][1], "/api/session/ses_1/interrupt")
+                self.assertFalse(Path(str(self.worktree) + ".done").exists())
 
     def test_opencode_poll_deadline_recalculated_per_call(self):
         mod = _load_dispatch("dispatch_mod_deadline")

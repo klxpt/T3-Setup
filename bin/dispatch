@@ -327,7 +327,9 @@ def oc_call(method, path, body=None, timeout=CALL_S):
             e.close()
         raise _OCHTTPError(e.code, detail) from e
     except http.client.HTTPException as e:
-        raise _OCApplicationError(f"incomplete or malformed HTTP response on {path}: {e!r}") from e
+        # A dropped or truncated response is a transient network failure, not a
+        # valid application response. Polling can retry it until its deadline.
+        raise OSError(f"incomplete or malformed HTTP response on {path}: {e!r}") from e
     try:
         data = json.loads(raw) if raw.strip() else {}
     except (TypeError, ValueError) as e:
@@ -391,6 +393,15 @@ def _oc_outcome(sid, idle):
     raise _OCApplicationError(f"unexpected idle outcome on session {sid}: {outcome!r}")
 
 
+def _oc_interrupt(sid, failure_label="interrupt"):
+    try:
+        oc_call("POST", f"/api/session/{sid}/interrupt", timeout=10)
+    except Exception as e:
+        print(f"dispatch: session {sid} {failure_label} failed: {e}")
+        return False
+    return True
+
+
 def run_opencode(args, text, wt):
     """OpenCode session over HTTP, same (exit code, terminal) contract as the other backends."""
     print("dispatch: backend opencode")
@@ -413,10 +424,7 @@ def run_opencode(args, text, wt):
     except _OCHTTPError as e:
         if sid:
             print(f"dispatch: session {sid}")
-            try:
-                oc_call("POST", f"/api/session/{sid}/interrupt", timeout=10)
-            except Exception as cleanup:
-                print(f"dispatch: session {sid} cleanup failed: {cleanup}")
+            _oc_interrupt(sid, "cleanup")
         detail = str(e)
         if not os.environ.get("OPENCODE_PASSWORD") and e.status == 401:
             detail += " (set OPENCODE_PASSWORD)"
@@ -425,13 +433,15 @@ def run_opencode(args, text, wt):
     except (ValueError, KeyError, TypeError) as e:
         if sid:
             print(f"dispatch: session {sid}")
-            try:
-                oc_call("POST", f"/api/session/{sid}/interrupt", timeout=10)
-            except Exception as cleanup:
-                print(f"dispatch: session {sid} cleanup failed: {cleanup}")
+            _oc_interrupt(sid, "cleanup")
         print(f"dispatch: backend opencode application error: {e}")
         return 1, False
     except OSError as e:
+        if sid:
+            print(f"dispatch: session {sid}")
+            _oc_interrupt(sid, "cleanup")
+            print(f"dispatch: backend opencode prompt failed: {e}")
+            return 127, False
         print(f"dispatch: backend opencode: {OPENCODE_HOST} unreachable: {e}")
         return 127, False
     print(f"dispatch: session {sid}")
@@ -439,11 +449,8 @@ def run_opencode(args, text, wt):
     while True:
         left = deadline - time.time()
         if left <= 0:
-            print(f"dispatch: timeout after {args.timeout}s; session {sid} interrupted")
-            try:
-                oc_call("POST", f"/api/session/{sid}/interrupt", timeout=10)
-            except Exception as e:
-                print(f"dispatch: session {sid} interrupt failed: {e}")
+            state = "interrupted" if _oc_interrupt(sid) else "interrupt failed"
+            print(f"dispatch: timeout after {args.timeout}s; session {sid} {state}")
             return 124, False
         try:  # experimental wait returns at once when idle; active + terminal idle record confirm THIS run ended
             oc_call("POST", f"/api/experimental/session/{sid}/wait", timeout=min(CALL_S, left))
@@ -462,9 +469,17 @@ def run_opencode(args, text, wt):
                         print("dispatch: idle session wrote no RESULT.md")
                         return 1, True
                     return done
-        except (_OCHTTPError, _OCApplicationError) as e:
+        except _OCHTTPError as e:
+            if e.status == 429 or e.status >= 500:
+                pass
+            else:
+                print(f"dispatch: backend opencode poll failed: {e}")
+                _oc_interrupt(sid)
+                return 1, False
+        except _OCApplicationError as e:
             print(f"dispatch: backend opencode poll failed: {e}")
-            return 1, True
+            _oc_interrupt(sid)
+            return 1, False
         except OSError:  # a network hiccup: poll again until the deadline
             pass
         time.sleep(min(POLL_S, max(deadline - time.time(), 0)))
